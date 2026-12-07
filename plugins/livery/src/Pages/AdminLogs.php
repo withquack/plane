@@ -21,7 +21,7 @@ class AdminLogs extends ListLogs
     {
         $table = parent::table($table);
 
-        // LevelColumn makes plain text columns, labelled with a picture of their level.
+        // LevelColumn makes plain text columns, labeled with a picture of their level.
         foreach ($table->getColumns() as $column) {
             if ($column instanceof TextColumn && isset(self::LEVELS[$column->getName()])) {
                 $column->label(self::LEVELS[$column->getName()])->tooltip(null);

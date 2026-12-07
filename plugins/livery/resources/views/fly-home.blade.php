@@ -1,5 +1,5 @@
 {{-- "Fly home": the way back to quack.host, drawn as on QuackVault and the design site. GooseQuack in flight on a tile
-     of sky, heading left, towards the front of the site; pointed at, the wings come down. --}}
+     of sky, heading left, toward the front of the site; pointed at, the wings come down. --}}
 <a href="https://quack.host" class="lv-item lv-fly" aria-label="Fly home to quack.host">
     <span class="lv-fly-words">Fly home</span>
     <svg viewBox="0 0 16 16" width="32" height="32" shape-rendering="crispEdges" aria-hidden="true">

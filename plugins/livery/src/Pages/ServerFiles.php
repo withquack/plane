@@ -19,7 +19,7 @@ use QuackHost\Livery\Words;
 /**
  * Pelican's file manager, as the drawing's Files: the folder's path at the head of its box with how many items it
  * holds, each step of the path a way back up; names in Plex Mono, a folder's ending in "/", with no pictures; sizes as
- * "1.2 KiB" and times as "Today, 01:19". The toolbar is in words where Pelican shows coloured pictures, with one
+ * "1.2 KiB" and times as "Today, 01:19". The toolbar is in words where Pelican shows colored pictures, with one
  * search, for this folder, and no SFTP link; a row's actions are one menu, Delete last in it. LiveryProvider puts this in Pelican's page's place.
  */
 class ServerFiles extends ListFiles
@@ -118,7 +118,7 @@ class ServerFiles extends ListFiles
         return ($step === 0 ? (string) $bytes : number_format($value, $value < 100 ? 1 : 0)) . ' ' . $units[$step];
     }
 
-    /** As the drawing writes times: "Today, 01:19", "Yesterday, 04:00", "Saturday, 18:20", "12 November". */
+    /** As the drawing writes times: "Today, 01:19", "Yesterday, 04:00", "Saturday, 18:20", "November 12". */
     public static function when(mixed $state): string
     {
         if (blank($state)) {
@@ -133,7 +133,7 @@ class ServerFiles extends ListFiles
             $at->isSameDay($now) => 'Today, ' . $at->format('H:i'),
             $at->isSameDay($now->copy()->subDay()) => 'Yesterday, ' . $at->format('H:i'),
             $at->greaterThan($now->copy()->subDays(6)->startOfDay()) => $at->format('l, H:i'),
-            default => $at->format($at->year === $now->year ? 'j F' : 'j F Y'),
+            default => $at->format($at->year === $now->year ? 'F j' : 'F j, Y'),
         };
     }
 

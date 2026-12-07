@@ -1,6 +1,6 @@
 {{--
     Pelican v1.0.0-rc.4's Health page (resources/views/filament/pages/health.blade.php), drawn as every list in
-    QuackPlane is, where Pelican has rounded cards with coloured circles: one box, its head saying what it is, how many
+    QuackPlane is, where Pelican has rounded cards with colored circles: one box, its head saying what it is, how many
     checks need something done and when they last ran, a line under it saying what the checks are, then a row a check,
     the ones that need something first: its name, its state as a tag, and what it found. LiveryProvider puts this ahead
     of Pelican's own. When Pelican moves to a new version, compare its file and keep what it shows.

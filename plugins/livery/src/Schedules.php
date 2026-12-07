@@ -186,7 +186,7 @@ final class Schedules
         }
     }
 
-    /** A time to come, as the drawing writes one: "Today, 12:00", "Tomorrow, 04:00", "Friday, 18:30", "1 January, 03:00". */
+    /** A time to come, as the drawing writes one: "Today, 12:00", "Tomorrow, 04:00", "Friday, 18:30", "January 1, 03:00". */
     public static function upcoming(mixed $at, ?CarbonInterface $after = null): string
     {
         if (blank($at)) {
@@ -207,7 +207,7 @@ final class Schedules
             $at->isSameDay($now->copy()->addDay()) => 'Tomorrow, ' . $at->format('H:i'),
             $at->isSameDay($now->copy()->subDay()) => 'Yesterday, ' . $at->format('H:i'),
             $at->between($now, $now->copy()->addDays(6)->endOfDay()) => $at->format('l, H:i'),
-            default => $at->format($at->year === $now->year ? 'j F, H:i' : 'j F Y, H:i'),
+            default => $at->format($at->year === $now->year ? 'F j, H:i' : 'F j, Y, H:i'),
         };
     }
 

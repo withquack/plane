@@ -18,7 +18,7 @@ use Illuminate\Support\HtmlString;
  * - Name and description, saved as they are left. Pelican's picture for a server is not here: QuackPlane shows it
  *   nowhere, so choosing one would change nothing.
  * - Size: CPU in threads ("2 threads", where Pelican writes "200%"), memory, disk, and how many backups, databases
- *   and ports the server has of how many it may, as figures, not as greyed-out fields; beside the title, the way to
+ *   and ports the server has of how many it may, as figures, not as grayed-out fields; beside the title, the way to
  *   change it, the Client Portal, where a size is ordered.
  * - SFTP: the address and username to copy, and which password.
  * - Under them, in small print, the server's ID, node and UUID.

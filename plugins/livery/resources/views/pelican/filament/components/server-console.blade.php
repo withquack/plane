@@ -1,6 +1,6 @@
 {{--
     Pelican v1.0.0-rc.4's console (resources/views/filament/components/server-console.blade.php), unchanged but where it
-    is marked "livery": the drawing's colours, type and prompt, copy and download in words across the console's top,
+    is marked "livery": the drawing's colors, type and prompt, copy and download in words across the console's top,
     "Copied" said there rather than in a toast, xterm's plain renderer, graphs drawn as the drawing's lines over a longer
     time, and CPU as a share of the server's limit. LiveryProvider puts this ahead of Pelican's own. When Pelican moves
     to a new version, copy its file again and make the same changes.
@@ -59,8 +59,8 @@
 
     @script
     <script>
-        // livery: the drawing's console. Near-black, its text Carbon's secondary gray, and Carbon's Gray 100 colours
-        // for what a server prints in colour; a selection in the mascot's orange.
+        // livery: the drawing's console. Near-black, its text Carbon's secondary gray, and Carbon's Gray 100 colors
+        // for what a server prints in color; a selection in the mascot's orange.
         let theme = {
             background: '#0b0b0b',
             foreground: '#c6c6c6',
@@ -145,7 +145,7 @@
             return true;
         });
 
-        // The whole scrollback as plain text: xterm keeps the text without its colour codes,
+        // The whole scrollback as plain text: xterm keeps the text without its color codes,
         // and a line the terminal wrapped to fit its width is joined back to the one before it.
         const consoleText = () => {
             const buffer = terminal.buffer.active;
@@ -212,9 +212,9 @@
         // livery: the server's name as a JavaScript string, not HTML, so "Steve's world" is not printed "Steve&#039;s world".
         const TERMINAL_PRELUDE = '\u001b[1m\u001b[33m{{ $terminalPrelude }}@' + @js(\Filament\Facades\Filament::getTenant()->name) + ' ~ \u001b[0m';
 
-        // livery: a log read at a glance. A line the game has not coloured itself gets its time and level in gray, a
+        // livery: a log read at a glance. A line the game has not colored itself gets its time and level in gray, a
         // warning yellow, an error red, "Done (8.550s)!", the server ready, green, and a link blue, as links are on every
-        // page of the family, then the line's own colour again.
+        // page of the family, then the line's own color again.
         //
         // And its time in the reader's own: servers keep UTC (their containers' clock, the same for everyone), and a
         // line's "[17:52:56 INFO]" is shown as the browser's local time, as the panel's other times are.
@@ -231,9 +231,9 @@
         // A web address, less what ends the sentence around it.
         const LINK = /https?:\/\/[^\s"'<>]*[^\s"'<>.,;:!?)\]]/g;
         const linked = (text, back = '39m') => text.replace(LINK, (link) => `${ESC}34m${link}${ESC}${back}`);
-        const colourLine = (raw) => {
-            // Paper ends its lines with a reset, which says nothing; a colour code means the game coloured the line. Its
-            // colours stay, and its time is the reader's too, as on every other line.
+        const colorLine = (raw) => {
+            // Paper ends its lines with a reset, which says nothing; a color code means the game colored the line. Its
+            // colors stay, and its time is the reader's too, as on every other line.
             if (/\u001b\[[0-9;]*(3[0-7]|9[0-7]|38;)[0-9;]*m/.test(raw)) {
                 return raw.replace(
                     /^((?:\u001b\[[0-9;]*m)*)\[([0-9]{2}:[0-9]{2}:[0-9]{2}) (INFO|WARN|WARNING|ERROR|SEVERE|FATAL)\]/,
@@ -253,7 +253,7 @@
         };
 
         const handleConsoleOutput = (line, prelude = false) =>
-            terminal.writeln((prelude ? TERMINAL_PRELUDE : '') + colourLine(line.replace(/(?:\r\n|\r|\n)$/im, '')) + '\u001b[0m');
+            terminal.writeln((prelude ? TERMINAL_PRELUDE : '') + colorLine(line.replace(/(?:\r\n|\r|\n)$/im, '')) + '\u001b[0m');
 
         const handleTransferStatus = (status) =>
             status === 'failure' && terminal.writeln(TERMINAL_PRELUDE + 'Transfer has failed.\u001b[0m');
@@ -297,15 +297,15 @@
         const cpuShare = (value) => Math.min(100, (Number(value) || 0) / (Number($wire.$el.dataset.cpuLimit) || 100) * 100);
 
         // livery: each graph as the drawing draws one, a straight 1.5px line with a faint fill under it and no marks,
-        // in the design's colours: CPU cyan and memory purple, as the drawing has them; traffic in gold and read
+        // in the design's colors: CPU cyan and memory purple, as the drawing has them; traffic in gold and read
         // or written in light blue.
-        const asLines = (data, colours, scale = (value) => value) => ({
+        const asLines = (data, colors, scale = (value) => value) => ({
             ...data,
             datasets: data.datasets.map((dataset, index) => ({
                 ...dataset,
                 data: dataset.data.map(scale),
-                borderColor: colours[index % colours.length],
-                backgroundColor: colours[index % colours.length] + '2e',
+                borderColor: colors[index % colors.length],
+                backgroundColor: colors[index % colors.length] + '2e',
                 borderWidth: 1.5,
                 pointRadius: 0,
                 pointHoverRadius: 0,
@@ -430,7 +430,7 @@
 
             if (latest) {
                 // livery: each graph's reading under its name, as the drawing's gauges.
-                const keyed = (pairs) => pairs.map(([colour, words]) => `<span><i style="background:${colour}"></i>${words}</span>`).join('');
+                const keyed = (pairs) => pairs.map(([color, words]) => `<span><i style="background:${color}"></i>${words}</span>`).join('');
                 const setReading = (id, html) => {
                     const element = document.getElementById(id);
                     if (element) {

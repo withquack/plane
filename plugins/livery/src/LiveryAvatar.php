@@ -6,8 +6,8 @@ use App\Extensions\Avatar\AvatarSchemaInterface;
 use App\Models\User;
 
 /**
- * A person's picture: GooseQuack looking straight at you, on a tile coloured by the first letter of their name, in one
- * of four colours. It is drawn square by square
+ * A person's picture: GooseQuack looking straight at you, on a tile colored by the first letter of their name, in one
+ * of four colors. It is drawn square by square
  * on a 16 by 16 grid with hard edges, like the goose on quack.host's account button, which shows the goose in profile
  * to someone not yet logged in. Made on the page itself: Pelican's other avatars come from Gravatar or UI Avatars,
  * which would tell either one who is logged in.

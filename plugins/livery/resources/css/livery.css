@@ -1,5 +1,5 @@
 /*
- * QuackPlane on Pelican. Its header, colours, type and goose are the family's (design.md, land's src/styles/global.css
+ * QuackPlane on Pelican. Its header, colors, type and goose are the family's (design.md, land's src/styles/global.css
  * and src/components); its working pages are as dense as the drawing of QuackPlane (plane/plane-app.astro in land),
  * which is the spec for the real one: an application, more useful than a site to read. Its login page, the door in
  * from the family's sites, keeps their scale. What Filament's own settings can say is in LiveryTheme.php.
@@ -26,7 +26,7 @@
     --color-white: #f4f4f4;
     /* The header is a 48px strip. */
     --topbar-height: 3rem;
-    /* A colour change takes 70ms, on ease-productive. */
+    /* A color change takes 70ms, on ease-productive. */
     --default-transition-duration: 70ms;
     --default-transition-timing-function: cubic-bezier(0.2, 0, 0.38, 0.9);
     /* Plex in light, regular and semibold only: Filament's medium is set as regular and its bold as semibold, and
@@ -122,7 +122,7 @@ svg.fi-icon,
  * pointed at.
  *
  * QuackPlane is a tool, not a page to read, so unlike quack.host's header and QuackVault's shell it is not held to
- * 99rem and centred: the list stays against the window's left edge, where it is easiest to reach, at every width. */
+ * 99rem and centered: the list stays against the window's left edge, where it is easiest to reach, at every width. */
 
 .lv-corner {
     display: flex;
@@ -349,7 +349,7 @@ svg.fi-icon,
  * As QuackVault's and the design site's: down the left on the page's own background, straight under the goose and the
  * name and level with the page's top, rows 40px tall whose words stand under the goose, 12px in, as the header's. A group's
  * title is small print over its rows. The page the reader is on keeps the lighter fill with a 1px orange rail down its
- * left edge, and its weight stays its neighbours', as design.md has it. */
+ * left edge, and its weight stays its neighbors', as design.md has it. */
 
 .fi-sidebar {
     background: #161616;
@@ -508,7 +508,7 @@ svg.fi-icon,
 }
 
 /* Level with its buttons where it stands beside them (Filament's own sm:items-center); over them, on a phone, it keeps to
-   the left edge as every other line does. Centred there, the server's head slid sideways whenever its state grew
+   the left edge as every other line does. Centered there, the server's head slid sideways whenever its state grew
    ("Running (1h 28m)"). */
 .fi-header {
     align-items: stretch;
@@ -1172,7 +1172,7 @@ svg.fi-icon,
     font-size: 0.8125rem;
 }
 
-/* Files' drop strip, as the drawing's: a dashed frame the width of the box, its words centred, lit when pointed at. */
+/* Files' drop strip, as the drawing's: a dashed frame the width of the box, its words centered, lit when pointed at. */
 .lv-drop {
     display: flex;
     align-items: center;
@@ -1352,7 +1352,7 @@ svg.fi-icon,
 
 /* ---- Buttons -----------------------------------------------------------------------------------------------------
  * As in the drawing: 40px tall, the label on the left in 14px with room after it. Orange with black text is the main
- * action; a white outline the second, and a button with no colour of its own is that. Each colour is its 500 step,
+ * action; a white outline the second, and a button with no color of its own is that. Each color is its 500 step,
  * one darker when pointed at and two when pressed. A label needs no picture beside it. */
 
 .fi-btn {
@@ -1443,7 +1443,7 @@ svg.fi-icon,
 }
 
 /* ---- Links -------------------------------------------------------------------------------------------------------
- * Underlined, in the link colour, so they read as links without an icon. */
+ * Underlined, in the link color, so they read as links without an icon. */
 
 .fi-link {
     font-weight: 400;
@@ -1511,7 +1511,7 @@ div.fi-select-input {
     padding-inline-end: 1rem;
 }
 
-/* A field the browser filled in keeps the page's colours: no browser tint over it. */
+/* A field the browser filled in keeps the page's colors: no browser tint over it. */
 .fi-input:-webkit-autofill,
 .fi-input:-webkit-autofill:hover,
 .fi-input:-webkit-autofill:focus {
@@ -1849,7 +1849,7 @@ div.fi-select-input {
         color: #c6c6c6;
     }
 
-    /* Pressed, until the node has the word: each its own colour a step darker, as Carbon's buttons are pressed, with
+    /* Pressed, until the node has the word: each its own color a step darker, as Carbon's buttons are pressed, with
        its label white, not the gray of a button out of use. */
     & > .fi-btn.fi-disabled:not([disabled]) {
         color: #ffffff;
@@ -1984,7 +1984,7 @@ div.fi-select-input {
     letter-spacing: 0;
 }
 
-/* A state: a dot in its colour, then its word. */
+/* A state: a dot in its color, then its word. */
 .lv-state {
     display: flex;
     align-items: center;
@@ -2089,7 +2089,7 @@ div.fi-select-input {
 }
 
 /* The graphs as the drawing's gauges: the name in small print, the reading under it, and for two lines, a dot in each
-   line's colour before its reading. */
+   line's color before its reading. */
 .fi-wi-chart .fi-section-header-heading {
     display: grid;
     gap: 0.125rem;
@@ -2126,7 +2126,7 @@ div.fi-select-input {
 
 /* ---- The console ------------------------------------------------------------------------------------------------
  * As in the drawing: the server's output on near-black in Plex Mono, square, and the prompt a strip of the layer's
- * fill along its foot, what is typed in line with the output above. (Its colours and type are set in the console's
+ * fill along its foot, what is typed in line with the output above. (Its colors and type are set in the console's
  * own view.) */
 
 /* Its full height from the first frame: the strip of copy and download, then 29 lines of 28px and the padding, what
@@ -2304,7 +2304,7 @@ div.fi-select-input {
 /* ---- Choices, hints, switches and steps --------------------------------------------------------------------------
  * The admin side's forms, mostly. A choice between a few options is Carbon's content switcher: the options touching,
  * each 40px tall with a strong line round it, the one chosen white with dark words, as Carbon marks a selection.
- * Orange stays for what is pressed to act, and a colour per option (Pelican paints "Writable" yellow and "User
+ * Orange stays for what is pressed to act, and a color per option (Pelican paints "Writable" yellow and "User
  * Mountable" green) says nothing the words do not. */
 
 .fi-fo-toggle-buttons {
@@ -2628,7 +2628,7 @@ div.fi-select-input {
     color: #161616;
 }
 
-/* In a list, Pelican tags names and kinds in its main colour (a backup host's "wings", a node's name, "Root Admin"):
+/* In a list, Pelican tags names and kinds in its main color (a backup host's "wings", a node's name, "Root Admin"):
    they say no state, so they are gray, and orange is left to the list's main button. */
 .fi-ta .fi-badge.fi-color-primary {
     background: #525252;
@@ -2968,7 +2968,7 @@ div.fi-select-input {
     display: none;
 }
 
-/* A dialog's title and words start at its left edge, as text does everywhere here. Filament centres them in a dialog
+/* A dialog's title and words start at its left edge, as text does everywhere here. Filament centers them in a dialog
    that asks to be sure (Kill, Delete), and moves the title in by the close button's width to keep it in the middle. */
 .fi-modal-window.fi-align-center .fi-modal-header {
     align-items: stretch;

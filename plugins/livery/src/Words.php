@@ -9,7 +9,7 @@ use Filament\Tables\Table;
 use Illuminate\Support\HtmlString;
 
 /**
- * Buttons say what they do, and stand where the drawing puts them. Pelican draws a table's toolbar buttons as coloured
+ * Buttons say what they do, and stand where the drawing puts them. Pelican draws a table's toolbar buttons as colored
  * pictures whose words show only when pointed at, on the left of the box; here they are those words, at the far end
  * of the box's head, the way the drawing has "Backups … Back up now", the list's main one orange. The head's near end
  * says what the list is, and how many it holds; its search stands before the buttons (see livery.css). What acts on

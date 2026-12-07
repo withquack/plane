@@ -1,7 +1,7 @@
 {{--
     Pelican v1.0.0-rc.4's Monaco editor (resources/views/filament/components/monaco-editor.blade.php), unchanged but for
     the editor's options, each marked "livery" below: the drawing's editor, in Plex Mono with no minimap, whatever theme
-    the browser last chose. Its colours are the theme "livery" that LiveryProvider adds to Pelican's Monaco settings.
+    the browser last chose. Its colors are the theme "livery" that LiveryProvider adds to Pelican's Monaco settings.
     When Pelican moves to a new version, copy its file again and make the same changes.
 --}}
 @script

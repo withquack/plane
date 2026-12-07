@@ -325,7 +325,7 @@ class LiveryProvider extends ServiceProvider
         // A server's ports: opened by number, chosen by its owner.
         AllocationResource::modifyTable(fn (Table $table) => Network::table($table));
 
-        // The file editor's colours, as the drawing's: the file on near black in Carbon's gray, its line numbers
+        // The file editor's colors, as the drawing's: the file on near black in Carbon's gray, its line numbers
         // gray, the line with the caret a shade lighter, the caret orange; strings cyan, numbers purple, comments gray.
         config([
             'monaco-editor.general.default-theme' => 'livery',

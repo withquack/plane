@@ -225,7 +225,7 @@ class LiveryTheme implements HasTheme
 
     /**
      * Carbon's families, laid on Filament's shade numbers so the shade Filament uses for text on a dark page (400) is
-     * Carbon's colour for that role on Gray 100, and the page (gray 950) and its panels (gray 900) are Background and
+     * Carbon's color for that role on Gray 100, and the page (gray 950) and its panels (gray 900) are Background and
      * Layer.
      */
     public function getThemeColors(): array
