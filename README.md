@@ -1,6 +1,6 @@
-Built for [Pelican]: QuackPlane's theme and pages.
+![](https://quack.host/art/plane.svg)
 
-The cockpit ducks and geese at [QuackHost] fly their game servers from.
+Built for [Pelican]: the plugin that makes it QuackPlane, where customers of [QuackHost] run their game servers.
 
 [Pelican]: https://pelican.dev
 [QuackHost]: https://quack.host
