@@ -1,6 +1,6 @@
 Built for [Pelican]: QuackPlane's theme and pages.
 
-The paint shop where ducks and geese at [QuackHost] try on the plane's colours before it flies.
+The cockpit ducks and geese at [QuackHost] fly their game servers from.
 
 [Pelican]: https://pelican.dev
 [QuackHost]: https://quack.host

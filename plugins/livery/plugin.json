@@ -5,7 +5,7 @@
     "version": "1.0.0",
     "description": "QuackPlane's colours, type and shapes.",
     "category": "theme",
-    "url": "https://github.com/withquack/livery",
+    "url": "https://github.com/withquack/plane",
     "update_url": null,
     "namespace": "QuackHost\\Livery",
     "class": "LiveryTheme",
