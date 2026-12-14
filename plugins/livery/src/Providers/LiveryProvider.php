@@ -69,6 +69,7 @@ use QuackHost\Livery\Pages\AdminPlugins;
 use QuackHost\Livery\Pages\AdminServers;
 use QuackHost\Livery\LiveryAvatar;
 use QuackHost\Livery\Network;
+use QuackHost\Livery\SingleLogout;
 use QuackHost\Livery\Words;
 use QuackHost\Livery\Pages\ServerBackups;
 use QuackHost\Livery\Pages\ServerConsolePage;
@@ -416,5 +417,8 @@ class LiveryProvider extends ServiceProvider
         Route::get('livery/goose.svg', fn () => is_file($goose = plugin_path('livery', 'resources', 'goose.svg'))
             ? response()->file($goose, ['Content-Type' => 'image/svg+xml', 'Cache-Control' => 'public, max-age=604800'])
             : abort(404))->name('livery.goose');
+
+        // Logged out at the account provider, logged out here too (SingleLogout).
+        SingleLogout::boot();
     }
 }
