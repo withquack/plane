@@ -32,7 +32,7 @@ use Filament\Tables\Table;
  * in words at the far end, and, under the row, what its things are, in a sentence or two, for an admin who has not met
  * them before. A row opens where its things are changed, by a click anywhere on it.
  *
- * The sentences say what Pelican does, read from its code (v1.0.0-rc.4): which host a backup or a database goes on,
+ * The sentences say what Pelican does, read from its code (v1.0.0): which host a backup or a database goes on,
  * who may attach a mount. When Pelican changes that, they change with it.
  */
 final class Admin
@@ -64,7 +64,7 @@ final class Admin
 
         self::list(DatabaseHostResource::class, 'Database Hosts', fn () => DatabaseHost::query()->count(),
             "MySQL and MariaDB servers that server owners' databases are made on. A new database goes on a host linked to "
-            . "the server's node.",
+            . "the server's node that still has room; a node linked to none uses any host.",
             ['create' => 'New database host']);
 
         self::list(MountResource::class, 'Mounts', fn () => Mount::query()->count(),

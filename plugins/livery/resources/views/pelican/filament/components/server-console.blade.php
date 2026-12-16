@@ -1,5 +1,5 @@
 {{--
-    Pelican v1.0.0-rc.4's console (resources/views/filament/components/server-console.blade.php), unchanged but where it
+    Pelican v1.0.0's console (resources/views/filament/components/server-console.blade.php), unchanged but where it
     is marked "livery": the drawing's colors, type and prompt, copy and download in words across the console's top,
     "Copied" said there rather than in a toast, xterm's plain renderer, graphs drawn as the drawing's lines over a longer
     time, and CPU as a share of the server's limit. LiveryProvider puts this ahead of Pelican's own. When Pelican moves

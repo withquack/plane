@@ -1,5 +1,5 @@
 {{--
-    livery's server card, in place of Pelican v1.0.0-rc.4's (resources/views/livewire/server-entry.blade.php), which
+    livery's server card, in place of Pelican v1.0.0's (resources/views/livewire/server-entry.blade.php), which
     LiveryProvider finds this ahead of. Drawn as the head and gauges of QuackPlane's drawing (plane/plane-app.astro in
     land): the server's name and state, its address and uptime, and CPU, memory and disk as a figure over a meter.
     The whole card opens the server. CPU is a share of what the server may use, 100 % at most.

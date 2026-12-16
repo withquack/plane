@@ -14,7 +14,7 @@ root=$(cd "$(dirname "$0")" && pwd)
 here=$root/.local
 panel=$here/panel
 # The Pelican QuackPlane runs; when it moves to a new one, this moves with it.
-tag=v1.0.0-rc.4
+tag=v1.0.0
 win() { cygpath -w "$1"; }
 
 # Every download and cache stays in .local/.

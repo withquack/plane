@@ -1,7 +1,7 @@
 {{--
-    Pelican v1.0.0-rc.4's Monaco editor (resources/views/filament/components/monaco-editor.blade.php), unchanged but for
-    the editor's options, each marked "livery" below: the drawing's editor, in Plex Mono with no minimap, whatever theme
-    the browser last chose. Its colors are the theme "livery" that LiveryProvider adds to Pelican's Monaco settings.
+    Pelican v1.0.0's Monaco editor (resources/views/filament/components/monaco-editor.blade.php), unchanged but for the
+    editor's options, each marked "livery" below: the drawing's editor, in Plex Mono with no minimap, whatever theme the
+    page is in. Its colors are the theme "livery" that LiveryProvider adds to Pelican's Monaco settings.
     When Pelican moves to a new version, copy its file again and make the same changes.
 --}}
 @script
@@ -55,15 +55,6 @@
         },
 
     }" x-init="
-        $el.style.height = '650px';
-        $watch('fullScreenModeEnabled', value => {
-            if (value) {
-                $el.style.height = '100vh';
-            } else {
-                $el.style.height = '650px';
-            }
-        });
-
         if(typeof _amdLoaderGlobal == 'undefined'){
             monacoEditorAddLoaderScriptToHead();
         }
@@ -79,6 +70,8 @@
                 require(['vs/editor/editor.main'], () => {
 
                     monaco.editor.defineTheme('custom', {{ $editorTheme() }});
+                    {{-- livery: no switching to Pelican's light theme with the page's dark mode; the drawing's editor has one. --}}
+
                     document.getElementById(monacoId).editor = monaco.editor.create($refs.monacoEditorElement, {
                         value: monacoContent,
                         {{-- livery: always the drawing's editor, in Plex Mono, 24px lines, no minimap. --}}
@@ -103,7 +96,6 @@
                         wrappingIndent: 'same',
                         readOnly: {{ $isDisabled() ? 'true' : 'false' }},
                     });
-                    $el.style.zIndex = '1';
                     monacoEditor(document.getElementById(monacoId).editor);
                     {{-- livery: measured again once Plex Mono has loaded, or the caret drifts off the letters. --}}
                     document.fonts.ready.then(() => monaco.editor.remeasureFonts());
@@ -113,6 +105,8 @@
                 monacoLoader = false;
             }
         }, 5); " :id="monacoId"
+         {{-- Bound with Alpine so a Livewire re-render (e.g. after saving) does not drop the height --}}
+         :style="{ height: fullScreenModeEnabled ? '100vh' : '650px', zIndex: 1 }"
          class="fme-wrapper"
          :class="{ 'fme-full-screen': fullScreenModeEnabled }" x-cloak>
         {{--        <div class="fme-control-section">--}}

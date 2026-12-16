@@ -1,5 +1,5 @@
 {{--
-    Pelican v1.0.0-rc.4's Files page (resources/views/filament/server/pages/list-files.blade.php), unchanged but where it
+    Pelican v1.0.0's Files page (resources/views/filament/server/pages/list-files.blade.php), unchanged but where it
     is marked "livery": what shows while files are dragged over the page. LiveryProvider puts this ahead of Pelican's
     own. When Pelican moves to a new version, copy its file again and make the same change.
 --}}

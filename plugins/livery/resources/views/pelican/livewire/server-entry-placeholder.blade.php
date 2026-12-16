@@ -1,5 +1,5 @@
 {{--
-    livery's stand-in while a server's card loads, in place of Pelican v1.0.0-rc.4's
+    livery's stand-in while a server's card loads, in place of Pelican v1.0.0's
     (resources/views/livewire/server-entry-placeholder.blade.php): the card itself, as server-entry.blade.php draws it,
     with what is not known yet left empty, so nothing moves when the figures arrive.
 --}}
