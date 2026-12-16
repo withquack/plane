@@ -72,6 +72,7 @@ use QuackHost\Livery\LiveryAvatar;
 use QuackHost\Livery\Network;
 use QuackHost\Livery\SingleLogout;
 use QuackHost\Livery\StaleCallback;
+use QuackHost\Livery\UnknownProvider;
 use QuackHost\Livery\Words;
 use QuackHost\Livery\Pages\ServerBackups;
 use QuackHost\Livery\Pages\ServerConsolePage;
@@ -425,5 +426,8 @@ class LiveryProvider extends ServiceProvider
 
         // Sent back from the account provider a second time for one log-in: on to the panel, not a 500 (StaleCallback).
         StaleCallback::boot($this->app->make(ExceptionHandler::class));
+
+        // Sent out to an account provider the panel doesn't have: to the login page, not a 500 (UnknownProvider).
+        UnknownProvider::boot();
     }
 }
