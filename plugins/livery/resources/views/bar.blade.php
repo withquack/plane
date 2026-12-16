@@ -1,6 +1,7 @@
 {{-- The header of the login page, quack.host's own: the goose and the name at the near end, which lead home, as on every
      site in the family; at the far end the way home to quack.host, and Log in, whose menu is quack.host's, for whoever
-     meant the Client Portal. At the same pixels as the header on every page once logged in. --}}
+     meant the Client Portal, with QuackPlane's source as the AGPL offers it. At the same pixels as the header on every
+     page once logged in. --}}
 <header class="lv-bar">
     <div class="lv-bar-inner">
         <a href="{{ url('/') }}" class="lv-item">@include('livery::brand')</a>
@@ -21,6 +22,7 @@
                 <div id="lv-login-menu" class="lv-login-menu" x-show="open" x-cloak>
                     <a href="https://client.quack.host">@include('livery::menu-item', ['name' => 'Client Portal', 'does' => 'Orders and invoices', 'key' => 'C'])</a>
                     <a href="{{ url('/') }}">@include('livery::menu-item', ['name' => 'QuackPlane', 'does' => 'Run your server', 'key' => 'Q'])</a>
+                    <a href="{{ config('livery.source_url') }}">@include('livery::menu-item', ['name' => 'Source code', 'does' => "QuackPlane's, free under the AGPL", 'key' => null])</a>
                 </div>
             </div>
         </div>

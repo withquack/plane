@@ -72,7 +72,8 @@ class LiveryTheme implements HasTheme
         }
 
         // The profile is a page in the list down the left. The account menu is quack.host's: the Client Portal, where
-        // servers are ordered and paid for, and logging out.
+        // servers are ordered and paid for, and logging out. And QuackPlane's source, which the AGPL offers to everyone
+        // who uses it, with no key of its own: the keys are the family's.
         if ($panel->hasProfile()) {
             $panel->profile(Profile::class, isSimple: false);
         }
@@ -83,6 +84,9 @@ class LiveryTheme implements HasTheme
                 ->label(fn () => new HtmlString(view('livery::menu-item', ['name' => 'Client Portal', 'does' => 'Orders and invoices', 'key' => 'C'])->render()))
                 ->url('https://client.quack.host')
                 ->sort(-1),
+            'source' => Action::make('source')
+                ->label(fn () => new HtmlString(view('livery::menu-item', ['name' => 'Source code', 'does' => "QuackPlane's, free under the AGPL", 'key' => null])->render()))
+                ->url(fn () => config('livery.source_url')),
             'logout' => fn (Action $action) => $action
                 ->label(fn () => new HtmlString(view('livery::menu-item', ['name' => 'Log out', 'does' => 'From QuackPlane, in this browser', 'key' => 'X'])->render())),
         ]);
