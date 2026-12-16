@@ -72,6 +72,7 @@ use QuackHost\Livery\LiveryAvatar;
 use QuackHost\Livery\Network;
 use QuackHost\Livery\SingleLogout;
 use QuackHost\Livery\StaleCallback;
+use QuackHost\Livery\ServerProfile;
 use QuackHost\Livery\UnknownProvider;
 use QuackHost\Livery\Words;
 use QuackHost\Livery\Pages\ServerBackups;
@@ -429,5 +430,8 @@ class LiveryProvider extends ServiceProvider
 
         // Sent out to an account provider the panel doesn't have: to the login page, not a 500 (UnknownProvider).
         UnknownProvider::boot();
+
+        // The server panel's own profile, which nothing links to: the app's, not a 500 (ServerProfile).
+        ServerProfile::boot();
     }
 }
