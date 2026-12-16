@@ -46,6 +46,7 @@ use GuzzleHttp\TransportSharing;
 use GuzzleHttp\Utils;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Auth\Events\Authenticated;
+use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Event;
@@ -70,6 +71,7 @@ use QuackHost\Livery\Pages\AdminServers;
 use QuackHost\Livery\LiveryAvatar;
 use QuackHost\Livery\Network;
 use QuackHost\Livery\SingleLogout;
+use QuackHost\Livery\StaleCallback;
 use QuackHost\Livery\Words;
 use QuackHost\Livery\Pages\ServerBackups;
 use QuackHost\Livery\Pages\ServerConsolePage;
@@ -420,5 +422,8 @@ class LiveryProvider extends ServiceProvider
 
         // Logged out at the account provider, logged out here too (SingleLogout).
         SingleLogout::boot();
+
+        // Sent back from the account provider a second time for one log-in: on to the panel, not a 500 (StaleCallback).
+        StaleCallback::boot($this->app->make(ExceptionHandler::class));
     }
 }
