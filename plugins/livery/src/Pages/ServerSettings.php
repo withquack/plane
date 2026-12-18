@@ -19,7 +19,8 @@ use Illuminate\Support\HtmlString;
  *   nowhere, so choosing one would change nothing.
  * - Size: CPU in threads ("2 threads", where Pelican writes "200%"), memory, disk, and how many backups, databases
  *   and ports the server has of how many it may, as figures, not as grayed-out fields; beside the title, the way to
- *   change it, the Client Portal, where a size is ordered.
+ *   change it: the Client Portal, where a size is ordered, or an email to us for a server made by hand, which has no
+ *   order. The Client Portal gives each server it makes its order's number as external_id, so one without is ours.
  * - SFTP: the address and username to copy, and which password.
  * - Under them, in small print, the server's ID, node and UUID.
  * Pelican's page also has email notifications (QuackPlane sends no mail yet) and Reinstall, which stands on Startup,
@@ -52,7 +53,7 @@ class ServerSettings extends Settings
                         ->live(onBlur: true)
                         ->afterStateUpdated(fn ($state, Server $server) => $this->updateDescription($state ?? '', $server)),
                 ]),
-            Section::make(new HtmlString(view('livery::size-legend')->render()))
+            Section::make(fn (Server $server) => new HtmlString(view('livery::size-legend', ['server' => $server])->render()))
                 ->columnSpanFull()
                 ->schema([
                     TextEntry::make('size')
