@@ -20,7 +20,8 @@
 
     $user = filament()->auth()->user();
 
-    $userName = filament()->getUserName($user);
+    // livery: the name on the account they log in with, where the panel was told it.
+    $userName = $user instanceof \App\Models\User ? \QuackHost\Livery\People::name($user) : filament()->getUserName($user);
 
     $items = $this->getUserMenuItems();
 
