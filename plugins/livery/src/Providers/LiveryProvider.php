@@ -2,6 +2,7 @@
 
 namespace QuackHost\Livery\Providers;
 
+use App\Enums\BackupStatus;
 use App\Extensions\Avatar\AvatarService;
 use App\Extensions\Features\FeatureService;
 use App\Filament\Admin\Pages\ListLogs as AdminListLogs;
@@ -25,8 +26,10 @@ use App\Filament\Server\Resources\Schedules\ScheduleResource;
 use App\Filament\Server\Resources\Subusers\Pages\ListSubusers;
 use App\Filament\Server\Resources\Subusers\SubuserResource;
 use App\Filament\Server\Resources\Webhooks\WebhookResource;
+use App\Models\Backup;
 use App\Models\Server;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\CreateAction;
 use Filament\Auth\Http\Responses\Contracts\LogoutResponse;
 use Filament\Facades\Filament;
@@ -59,6 +62,7 @@ use QuackHost\Livery\Language;
 use QuackHost\Livery\LiveryAvatar;
 use QuackHost\Livery\Livewire\Corner;
 use QuackHost\Livery\Livewire\Navbar;
+use QuackHost\Livery\LockedBackups;
 use QuackHost\Livery\Livewire\ServerHead;
 use QuackHost\Livery\Pages\AdminEggs;
 use QuackHost\Livery\Pages\AdminLogs;
@@ -269,6 +273,9 @@ class LiveryProvider extends ServiceProvider
         // Setting a server up again goes on as Wings says each step is done, without the page (SetUpAgain).
         SetUpAgain::boot();
 
+        // A locked backup's tag beside its name, in place of Pelican's padlocks (LockedBackups).
+        LockedBackups::boot();
+
         // Backups, as the drawing's: the box headed by its title and how many it holds of how many it may, with "Back up
         // now" at the head's other end; times as "Today, 04:00"; and the empty list says what a backup is.
         BackupResource::modifyTable(function (Table $table): Table {
@@ -290,6 +297,17 @@ class LiveryProvider extends ServiceProvider
                         'title' => 'Backups',
                         'count' => $server->backups()->count() . ' of ' . $server->backup_limit,
                     ])->render()));
+            }
+
+            // Delete is out of use on a locked backup, unless it failed: it says why.
+            foreach ($table->getRecordActions() as $group) {
+                foreach ($group instanceof ActionGroup ? $group->getActions() : [$group] as $action) {
+                    if ($action instanceof Action && $action->getName() === 'exclude_delete') {
+                        $action->tooltip(fn (Backup $backup) => $backup->is_locked && $backup->status !== BackupStatus::Failed
+                            ? 'This backup is locked. Unlock it to delete it.'
+                            : null);
+                    }
+                }
             }
 
             // A server keeps eight or so: a list that short is read, not searched.

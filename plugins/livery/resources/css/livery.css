@@ -2145,6 +2145,15 @@ div.fi-select-input {
     color: #fddc69;
 }
 
+/* A locked backup's tag, on its name's line (LockedBackups). */
+.fi-badge.lv-locked {
+    min-height: 1.25rem;
+    margin-block: -1px;
+    margin-inline-start: 0.25rem;
+    padding-block: 0;
+    vertical-align: middle;
+}
+
 /* A count is no tag, as in the drawing: a small gray figure after the name, in the list of pages and on a tab. */
 .fi-sidebar-item .fi-badge,
 .fi-tabs-item .fi-badge {
