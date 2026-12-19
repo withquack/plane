@@ -290,6 +290,10 @@ class ServerHead extends Component
                 'stop' => $may(SubuserPermission::ControlStop) ? ['Stop', $free && in_array($status, [ContainerStatus::Running, ContainerStatus::Starting], true)] : null,
             ]),
             'stopping' => $free && $status === ContainerStatus::Stopping && $may(SubuserPermission::ControlStop),
+            // A phone has two places for the three: Stop in one, and in the other Start or Restart, whichever the server can
+            // take or is on its way to take, so no button comes where another was pressed. This one is left out there.
+            'spare' => !$may(SubuserPermission::ControlStart) || !$may(SubuserPermission::ControlRestart) ? null
+                : (in_array($status, [ContainerStatus::Running, ContainerStatus::Starting, ContainerStatus::Restarting, ContainerStatus::Stopping], true) ? 'start' : 'restart'),
         ]);
     }
 }

@@ -45,6 +45,9 @@ class Navbar extends Component implements HasActions, HasSchemas
     /** Pelican's pages that are part of another screen here, and the ones QuackPlane leaves out. */
     private const LEFT_OUT = ['startup', 'ports', 'databases', 'activities', 'webhooks', 'mounts'];
 
+    /** Those that say what waits for the reader there, as their page's badge, in words: "1 update", "2 asking to join". */
+    private const NOTED = ['plugins', 'mods', 'players'];
+
     private ?Collection $screens = null;
 
     /** Where the reader is, kept from the page's own address: the requests the strip makes after have another. */
@@ -96,13 +99,13 @@ class Navbar extends Component implements HasActions, HasSchemas
         $current = self::UNDER[$this->here] ?? [$this->here];
 
         return $items
-            ->map(fn (NavigationItem $item) => ['screen' => self::screenOf((string) $item->getUrl()), 'label' => $item->getLabel(), 'url' => $item->getUrl()])
+            ->map(fn (NavigationItem $item) => ['screen' => $screen = self::screenOf((string) $item->getUrl()), 'label' => $item->getLabel(), 'url' => $item->getUrl(), 'note' => in_array($screen, self::NOTED, true) ? (string) $item->getBadge() : ''])
             ->reject(fn (array $item) => $item['screen'] === '' || in_array($item['screen'], self::LEFT_OUT, true))
             // Filament asks Pelican's own page who may open it, which lets everyone into Settings; ours has the say.
             ->reject(fn (array $item) => $item['screen'] === 'settings' && !ServerSettings::canAccess())
             // A page some other plugin adds stands after ours, rather than nowhere.
             ->sortBy(fn (array $item) => ($at = array_search($item['screen'], self::SCREENS, true)) === false ? count(self::SCREENS) : $at)
-            ->map(fn (array $item) => ['label' => $item['label'], 'url' => $item['url'], 'current' => in_array($item['screen'], $current, true)])
+            ->map(fn (array $item) => ['label' => $item['label'], 'url' => $item['url'], 'note' => $item['note'], 'current' => in_array($item['screen'], $current, true)])
             ->values();
     }
 

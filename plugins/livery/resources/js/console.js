@@ -708,9 +708,17 @@ const makePrompt = (root, uuid, send) => {
     try {
         commands = JSON.parse(sessionStorage.getItem(key) ?? '[]');
     } catch {}
+    const before = root.querySelector('#command-before');
+    before.hidden = !commands.length;
     const show = (words) => {
         input.value = words;
         requestAnimationFrame(() => input.setSelectionRange(words.length, words.length));
+    };
+    /** The one sent before this, as the up arrow brings it. */
+    const back = () => {
+        if (at === -1) typing = input.value;
+        at = Math.min(at + 1, commands.length - 1);
+        show(commands[at]);
     };
     const go = () => {
         // One typed with the slash a player types works too.
@@ -726,18 +734,18 @@ const makePrompt = (root, uuid, send) => {
         at = -1;
         typing = '';
         input.value = '';
+        before.hidden = !commands.length;
     };
-    root.querySelector('#send-command-button').addEventListener('click', () => {
-        go();
-        input.focus();
-    });
+    const button = root.querySelector('#send-command-button');
+    // Neither takes a phone's keyboard away, which it would with the focus.
+    for (const one of [button, before]) one.addEventListener('pointerdown', (event) => event.preventDefault());
+    for (const one of [button, before]) one.addEventListener('mousedown', (event) => event.preventDefault());
+    button.addEventListener('click', go);
+    before.addEventListener('click', back);
     input.addEventListener('keydown', (event) => {
         if (event.key === 'Enter') go();
-        else if (event.key === 'ArrowUp' && commands.length) {
-            if (at === -1) typing = input.value;
-            at = Math.min(at + 1, commands.length - 1);
-            show(commands[at]);
-        } else if (event.key === 'ArrowDown' && at > -1) {
+        else if (event.key === 'ArrowUp' && commands.length) back();
+        else if (event.key === 'ArrowDown' && at > -1) {
             at--;
             show(at === -1 ? typing : commands[at]);
         } else return;

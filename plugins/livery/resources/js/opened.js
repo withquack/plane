@@ -15,12 +15,15 @@
 
 /** Where the list was, and what was pressed in it, while something covers it. */
 let covered = null;
+/** Where the page was last scrolled to: asked of it once the list has gone, as where the server draws the page, it is at its top. */
+let scrolled = 0;
+window.addEventListener('scroll', () => (scrolled = window.scrollY), { passive: true });
 
 /** Says that something covers the list, or no longer does: a screen that keeps its own history, as Files does, says it itself. */
 export const cover = (on) => {
     if (on === (covered !== null)) return;
     const { top, from } = covered ?? {};
-    covered = on ? { top: window.scrollY, from: document.activeElement } : null;
+    covered = on ? { top: scrolled, from: document.activeElement } : null;
     document.documentElement.toggleAttribute('data-opened', on);
     window.Alpine.nextTick(() =>
         requestAnimationFrame(() => {

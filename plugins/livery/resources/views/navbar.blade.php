@@ -1,8 +1,11 @@
 {{-- QuackPlane's navbar (Livewire\Navbar): the drawing's, at land's sizes. The screen the reader is on keeps its fill, as
      the page's title is the server's name and nothing else says which of its screens this is. From 1056px to 1312px the
-     screens take the room "Fly home" had, which is then its tile alone. Below 1056px they are in the menu: the whole
-     screen under the strip, rows 48px tall, the current one with the lighter fill and the orange rail. Drawn whole by the
-     server, so nothing in it waits for a script but the two menus. --}}
+     screens take the room "Fly home" had, which is then its tile alone. Below 1056px they are in a menu, and the button that
+     opens it has the name of the screen the reader is on, where the strip has the word QuackPlane elsewhere. The menu is the
+     whole screen under the strip, rows 48px tall, the current one with the lighter fill and the orange rail, beside a screen
+     what waits for the reader there, and last the list of servers, in words, as the goose alone leads there meanwhile. Drawn
+     whole by the server, so nothing in it waits for a script but the two menus. --}}
+@php($at = $screens->firstWhere('current', true))
 <div class="lv-nav-ctn">
     <header
         class="lv-nav"
@@ -12,14 +15,14 @@
         x-on:click.outside="menu = false"
     >
         <div class="lv-nav-inner">
+            <a {{ \Filament\Support\generate_href_html(filament()->getHomeUrl()) }} @class(['lv-item', 'lv-home', 'lv-home-goose' => $screens->isNotEmpty()])>@include('livery::brand')</a>
+
             @if ($screens->isNotEmpty())
-                <button type="button" x-ref="menuButton" class="lv-item lv-nav-menu-btn" aria-label="Screens" aria-controls="lv-screen-menu" aria-expanded="false" x-bind:aria-expanded="menu" x-on:click="menu = ! menu">
-                    <svg x-show="! menu" viewBox="0 0 32 32" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="M4 6h24v2H4zM4 24h24v2H4zM4 12h24v2H4zM4 18h24v2H4z"/></svg>
-                    <svg x-show="menu" x-cloak viewBox="0 0 32 32" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="M17.414 16 24 9.414 22.586 8 16 14.586 9.414 8 8 9.414 14.586 16 8 22.586 9.414 24 16 17.414 22.586 24 24 22.586z"/></svg>
+                <button type="button" x-ref="menuButton" class="lv-item lv-nav-menu-btn" aria-label="{{ $at ? "{$at['label']}, and this server's other screens" : "This server's screens" }}" aria-controls="lv-screen-menu" aria-expanded="false" x-bind:aria-expanded="menu" x-on:click="menu = ! menu">
+                    {{ $at['label'] ?? 'Screens' }}
+                    <svg viewBox="0 0 32 32" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M16 22 6 12l1.4-1.4 8.6 8.6 8.6-8.6L26 12z"/></svg>
                 </button>
             @endif
-
-            <a {{ \Filament\Support\generate_href_html(filament()->getHomeUrl()) }} class="lv-item lv-home">@include('livery::brand')</a>
 
             @if ($screens->isNotEmpty())
                 <nav aria-label="Screens" class="lv-screens">
@@ -40,8 +43,16 @@
                     <p>{{ $server->name }}</p>
                 @endif
                 @foreach ($screens as $screen)
-                    <a {{ \Filament\Support\generate_href_html($screen['url']) }} @if ($screen['current']) aria-current="page" @endif>{{ $screen['label'] }}</a>
+                    <a {{ \Filament\Support\generate_href_html($screen['url']) }} @if ($screen['current']) aria-current="page" @endif>
+                        {{ $screen['label'] }}
+                        @if (filled($screen['note'] ?? null))
+                            <span>{{ $screen['note'] }}</span>
+                        @endif
+                    </a>
                 @endforeach
+                @if ($server)
+                    <a {{ \Filament\Support\generate_href_html(filament()->getHomeUrl()) }} class="lv-screen-menu-last">Your servers</a>
+                @endif
             </nav>
         @endif
     </header>

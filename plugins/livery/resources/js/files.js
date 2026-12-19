@@ -3,12 +3,17 @@
  * either, as the drawing has them. The page is drawn once; each folder and file after the first is asked of the page's
  * methods, which answer with it or with why not, in words.
  *
- * The address follows what was opened last, so it can be kept, sent or loaded again, and Back goes back through it. An
+ * The address follows what was opened last, so it can be kept, sent or loaded again, and Back goes back through it, the
+ * phone's own too, as does the arrow at the start of a panel's head where one panel takes the other's place. An
  * open file stays open while the reader looks in other folders; going anywhere it would be lost with changes in it asks
  * first. Uploads go through Pelican's own uploader, which outlives the page, with its window left out: the drop strip
  * says how far it has got.
  */
 
+import { cover } from './opened.js';
+
+/** Below this an open file takes the folder's place. */
+const wide = matchMedia('(width >= 66rem)');
 /** Rows drawn at first, as ServerFiles::ROWS. */
 const ROWS = 500;
 /** The editor's lines, in pixels, and the room over them. */
@@ -140,6 +145,7 @@ const files = () => {
                 });
             });
             on(window, 'livery-files-again', () => this.again());
+            on(wide, 'change', () => cover(!wide.matches && !!this.open));
 
             // Files are taken wherever on the page they are dropped: let go of a little beside the strip, the browser would
             // open them in the page's place.
@@ -164,6 +170,7 @@ const files = () => {
 
         destroy() {
             quietly.off.abort();
+            document.documentElement.removeAttribute('data-opened');
         },
 
         /**
@@ -225,7 +232,7 @@ const files = () => {
             return found;
         },
 
-        async goTo(path, { push = true, changed = [], focus = false } = {}) {
+        async goTo(path, { push = true, changed = [], focus = false, instead = false } = {}) {
             this.creating = null;
             const found = await this.ask('left', `Opening ${this.where(path)}`, () => this.peek(this.where(path)));
             quietly.peeked.clear();
@@ -237,7 +244,7 @@ const files = () => {
             Object.assign(this, { path, changed, entries: found.entries, shown: ROWS, trouble: '', here: quiet() });
             if (!this.open) Object.assign(this, { renaming: false, asking: null });
             this.$refs.list.scrollTop = 0;
-            if (push) this.remember(false);
+            if (push) this.remember(false, instead);
             // Opened with a key, the folder gives the keyboard its first row, as the row pressed is gone.
             if (focus) this.$nextTick(() => [...this.$refs.list.querySelectorAll('button.lv-files-row')].find((row) => row.offsetParent)?.focus());
             return true;
@@ -277,7 +284,8 @@ const files = () => {
         create(kind) {
             Object.assign(this, { creating: kind, newName: '', nameFault: '' });
             this.$refs.list.scrollTop = 0;
-            this.$nextTick(() => this.$refs.newName.focus());
+            // Shown at the next frame, and only then can it have the focus.
+            this.$nextTick(() => requestAnimationFrame(() => this.$refs.newName.focus()));
         },
 
         stopCreating() {
@@ -330,6 +338,7 @@ const files = () => {
         put(file) {
             const text = file.text;
             const windows = (text?.match(/\r\n/g) ?? []).length;
+            if (!wide.matches) cover(true);
             this.open = { name: file.name, kind: file.kind, size: file.size, into: file.into, dir: file.dir ?? this.path };
             if (text !== undefined) {
                 this.open.end = windows * 2 > (text.match(/\n/g) ?? []).length ? '\r\n' : '\n';
@@ -400,20 +409,39 @@ const files = () => {
 
         close() {
             this.leave(() => {
-                this.open = null;
+                this.lift();
                 this.here = quiet();
                 this.remember(false, true);
             });
         },
 
+        /** Takes the open file away, and gives the folder back the place it had, where it was scrolled to. */
+        lift() {
+            cover(false);
+            this.open = null;
+        },
+
+        /**
+         * One step back, by the arrow: the step in that was opened here last is the browser's last entry too, so it is the
+         * same step as the phone's own Back, and that one never leads to it again. A file or a folder the page was opened on
+         * has none.
+         */
+        back() {
+            this.leave(() => {
+                if (history.state?.liveryFiles) history.back();
+                else if (this.open) this.close();
+                else this.goTo(this.path.slice(0, -1), { changed: this.changed.slice(0, -1), instead: true });
+            });
+        },
+
         startRename() {
             Object.assign(this, { renaming: true, renameFault: '', renamed: this.open ? this.open.name : this.path.at(-1) });
-            this.$nextTick(() => {
+            this.$nextTick(() => requestAnimationFrame(() => {
                 this.$refs.rename.focus();
                 // A file keeps its ending unless the reader means to change it.
                 const dot = this.open ? this.renamed.lastIndexOf('.') : -1;
                 this.$refs.rename.setSelectionRange(0, dot > 0 ? dot : this.renamed.length);
-            });
+            }));
         },
 
         stopRenaming() {
@@ -454,7 +482,7 @@ const files = () => {
                 this.here = refused(told.trouble);
                 return;
             }
-            this.open = null;
+            this.lift();
             if (!file) Object.assign(this, { path: dir, changed: this.changed.slice(0, -1), shown: ROWS });
             this.take(told.entries, dir);
             this.here = done(`Deleted ${name}${file ? '' : '/'} at ${clock()}.`);
@@ -498,7 +526,7 @@ const files = () => {
             }
             this.take(told.entries, dir);
             if (this.open?.name === name && same(this.open.dir, dir)) {
-                this.open = null;
+                this.lift();
                 this.remember(false, true);
             }
             this.here = done(told.said);
@@ -555,8 +583,18 @@ const files = () => {
         arrive() {
             const { path, file } = this.address();
             if (this.open && file === this.open.name && same(path, this.open.dir)) return same(path, this.path) || this.goTo(path, { push: false });
+            // Asked first, the address is the open file's again until it is answered.
+            if (this.dirty()) {
+                const there = location.pathname;
+                this.remember(true);
+                return this.leave(() => {
+                    this.draft = this.open.text;
+                    history.replaceState(history.state, '', there);
+                    this.arrive();
+                });
+            }
             this.leave(async () => {
-                this.open = null;
+                this.lift();
                 if (!same(path, this.path) && !(await this.goTo(path, { push: false }))) return;
                 const entry = file && this.entries.find((one) => one.name === file);
                 if (entry) await this.show(entry, { push: false });
@@ -589,7 +627,7 @@ const files = () => {
                 const share = size ? sent.reduce((sum, entry) => sum + (entry.size * entry.progress) / 100, 0) / size : 0;
                 return `Uploading ${sent.length === 1 ? sent[0].name : counted(sent.length, 'file')}: ${Math.floor(share * 100)}%`;
             }
-            return this.upload.text || this.about.hint;
+            return this.upload.text;
         },
 
         chosen(event) {

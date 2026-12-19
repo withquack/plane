@@ -42,8 +42,39 @@
     }
 }
 
-.lv-files-narrow {
+/* The arrow back stands at the head's start, the box around it only there to be shown and hidden. */
+.lv-files-back {
+    display: flex;
+    align-self: stretch;
+}
+
+.lv-files-phone,
+.lv-files-finger,
+.lv-files-foot {
     display: none;
+}
+
+@media (pointer: coarse) {
+    .lv-files-mouse {
+        display: none;
+    }
+
+    .lv-files-finger {
+        display: inline;
+    }
+
+    .lv-editor {
+        & > textarea,
+        & pre {
+            font-size: 1rem;
+        }
+    }
+}
+
+@media (min-width: 66rem) {
+    .lv-files-back {
+        display: none;
+    }
 }
 
 /* The folder's whole rows fill what the window leaves: 40px each, under 152px of head, strip and column names. */
@@ -64,15 +95,66 @@
         display: none;
     }
 
-    .lv-files-narrow {
-        display: inline-flex;
+    /* The arrow leads up. */
+    .lv-files .lv-files-up {
+        display: none;
     }
 }
 
 @media (max-width: 41.99rem) {
+    .lv-files {
+        font-size: 1rem;
+        line-height: 1.5rem;
+        letter-spacing: 0;
+    }
+
     .lv-files-wide,
-    .lv-files-count {
+    .lv-files-mouse {
         display: none;
+    }
+
+    .lv-files-finger {
+        display: inline;
+    }
+
+    .lv-files .lv-files-folder > .lv-panel-head.lv-panel-head {
+        padding-inline-end: 1rem;
+    }
+
+    /* Three buttons side by side, and under them what they take, or what came of it. */
+    .lv-files .lv-files-drop {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.5rem;
+        padding: 0;
+        border: 0;
+        font-size: 0.875rem;
+        line-height: 1.25rem;
+        letter-spacing: 0.16px;
+
+        & > .lv-files-phone {
+            display: inline-flex;
+        }
+
+        & > span[role="status"],
+        & > .lv-buttons {
+            grid-column: 1 / -1;
+            order: 1;
+        }
+    }
+
+    .lv-files-foot {
+        display: grid;
+        flex: none;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.5rem;
+        padding: 0.6875rem 1rem 0.75rem;
+        border-top: 1px solid #393939;
+    }
+
+    .lv-files .lv-files-new .lv-field,
+    .lv-files .lv-files-rename .lv-field {
+        height: 2.5rem;
     }
 }
 
@@ -408,7 +490,28 @@ button.lv-files-row:focus-visible {
 
 @media (max-width: 41.99rem) {
     .lv-editor {
-        height: calc(round(down, max(16rem, 100dvh - 332px), 20px) + 24px);
+        height: calc(round(down, max(12rem, 100dvh - 224px), 20px) + 24px);
+    }
+
+    /* A row is 48px. Its columns' names go, as a size says what it is, and leave the line that parts the list from the strip. */
+    .lv-files .lv-files-row {
+        height: 3rem;
+
+        & > span:nth-child(2) {
+            font-size: 0.875rem;
+            line-height: 1.25rem;
+            letter-spacing: 0.16px;
+        }
+    }
+
+    .lv-files .lv-files-row.lv-files-th {
+        display: block;
+        height: 1px;
+        padding: 0;
+
+        & > span {
+            display: none;
+        }
     }
 }
 

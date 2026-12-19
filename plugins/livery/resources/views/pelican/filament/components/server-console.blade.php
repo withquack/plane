@@ -62,7 +62,11 @@
                     <span @class(['lv-prompt-line', 'lv-prompt-off' => ! $running])>
                         <span class="lv-prompt-mark" aria-hidden="true">»</span>
                         <label for="send-command" class="fi-sr-only">Command</label>
-                        <input id="send-command" class="lv-prompt-input" type="text" @readonly(! $running) placeholder="Command, without the /" autocomplete="off" autocapitalize="off" spellcheck="false" />
+                        <input id="send-command" class="lv-prompt-input" type="text" @readonly(! $running) placeholder="Command, without the /" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="send" />
+                        {{-- A phone's keyboard has no up arrow to bring the last one back with. --}}
+                        <button type="button" id="command-before" class="lv-btn lv-btn-quiet lv-prompt-before" aria-label="The command before" hidden wire:ignore>
+                            <svg viewBox="0 0 32 32" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M16 10 6 20l1.4 1.4 8.6-8.6 8.6 8.6L26 20z" /></svg>
+                        </button>
                         <button type="button" id="send-command-button" class="lv-btn lv-btn-quiet">Send</button>
                     </span>
                 @endif

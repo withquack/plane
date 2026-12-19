@@ -16,7 +16,7 @@
             <span class="lv-tag lv-tag-{{ $color }}" role="status">{{ $word }}</span>
         </div>
         <p class="lv-head-line">
-            <span>{{ $game }}</span>
+            <span class="lv-head-game">{{ $game }}</span>
             @if ($address)
                 <span class="lv-head-address">
                     <span><span class="lv-mono">{{ $address }}</span>@if ($port), port {{ $port }}@endif</span>
@@ -41,7 +41,7 @@
                 @if ($press === 'stop' && $stopping)
                     <button type="button" class="lv-btn lv-btn-second" data-force x-on:click="$wire.askForce().then(() => back())" aria-expanded="{{ $forcing ? 'true' : 'false' }}" aria-controls="lv-force-stop">Force stop</button>
                 @else
-                    <button type="button" @class(['lv-btn', $press === 'start' ? 'lv-btn-main' : 'lv-btn-second']) wire:click="{{ $press }}" wire:loading.attr="disabled" @disabled(! $on)>{{ $label }}</button>
+                    <button type="button" @class(['lv-btn', $press === 'start' ? 'lv-btn-main' : 'lv-btn-second', 'lv-head-spare' => $press === $spare]) wire:click="{{ $press }}" wire:loading.attr="disabled" @disabled(! $on)>{{ $label }}</button>
                 @endif
             @endforeach
         </div>

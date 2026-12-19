@@ -41,7 +41,23 @@
 }
 
 .lv-nav-menu-btn {
+    gap: 0.5rem;
     padding-inline: 0.75rem;
+    background: #262626;
+
+    & > svg {
+        transition: transform 110ms cubic-bezier(0.2, 0, 0.38, 0.9);
+    }
+
+    &[aria-expanded="true"] > svg {
+        transform: rotate(180deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .lv-nav-menu-btn > svg {
+        transition: none;
+    }
 }
 
 /* Below 1056px the screens are in the menu: all that is under the strip, rows 48px tall. */
@@ -66,12 +82,27 @@
     & > a {
         display: flex;
         align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
         min-height: 3rem;
         padding-inline: 1rem;
         color: #c6c6c6;
         font-size: 1rem;
         line-height: 1.5rem;
         transition: background-color 70ms cubic-bezier(0.2, 0, 0.38, 0.9);
+
+        /* What waits there. */
+        & > span {
+            color: #a8a8a8;
+            font-size: 0.875rem;
+            line-height: 1.25rem;
+            letter-spacing: 0.16px;
+        }
+
+        &.lv-screen-menu-last {
+            padding-top: 1px;
+            border-top: 1px solid #393939;
+        }
 
         &:hover {
             background: #262626;
@@ -93,6 +124,30 @@
 @media (max-width: 65.99rem) {
     .lv-nav-open {
         overflow: hidden;
+    }
+
+    /* The button beside the goose says where the reader is, so the word is for screen readers alone. */
+    .lv-home-goose .lv-brand:has(> svg) > span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+}
+
+/* What only a computer has is not spoken of on a phone. */
+@media (max-width: 41.99rem) {
+    .lv-screen-menu > p {
+        font-size: 0.875rem;
+        line-height: 1.25rem;
+        letter-spacing: 0.16px;
+    }
+
+    .lv-menu-item kbd,
+    .fi-dropdown-panel:has(.lv-menu-item) > .lv-menu-keys {
+        display: none;
     }
 }
 
@@ -618,6 +673,14 @@
     .lv-head-name > h1 {
         font-size: 2rem;
         line-height: 2.5rem;
+    }
+}
+
+/* A phone's screen is short: the game, which its owner knows, is left out, and the buttons are two (Livewire\ServerHead). */
+@media (max-width: 41.99rem) {
+    .lv-head-game,
+    .lv-head-power > .lv-head-spare {
+        display: none;
     }
 }
 
@@ -1257,8 +1320,14 @@ select.lv-field {
     }
 }
 
-/* On a phone an ordinary line's stamp is its time alone, any other its time and its level: the whole is half a line there. */
+/* On a phone the log is what the window leaves under the strip and the head, with the line for commands in sight under it:
+   the small viewport's height, so a browser's bars coming and going never change it. An ordinary line's stamp is its time
+   alone there, any other its time and its level, as the whole is half a line. */
 @media (max-width: 41.99rem) {
+    .lv-log {
+        height: calc(round(down, max(12rem, 100svh - 304px), 20px) + 12px);
+    }
+
     .lv-log .lv-stamp {
         & > i {
             display: none;
@@ -1414,8 +1483,47 @@ select.lv-field {
     }
 }
 
+.lv-prompt-before {
+    display: none;
+}
+
+/* An iPhone zooms the page in on a line whose text is under 16px, and leaves it there. */
+@media (pointer: coarse) {
+    .lv-prompt-input {
+        font-size: 1rem;
+    }
+}
+
 /* On a phone the line is for the command. */
 @media (max-width: 41.99rem) {
+    .lv-prompt-input {
+        height: 3rem;
+        font-size: 1rem;
+    }
+
+    .lv-prompt-before:not([hidden]) {
+        display: inline-flex;
+        margin-inline-end: -0.75rem;
+        padding-inline: 0.75rem;
+    }
+
+    .lv-offer {
+        bottom: 3rem;
+        height: 3rem;
+    }
+
+    .lv-offering .lv-log {
+        padding-bottom: 60px;
+    }
+
+    .lv-log-newest {
+        bottom: 4rem;
+    }
+
+    .lv-offering .lv-log-newest {
+        bottom: 7rem;
+    }
+
     .lv-prompt-line:not(.lv-prompt-off) ~ .lv-prompt-log {
         display: none;
     }
