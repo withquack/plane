@@ -11,7 +11,7 @@
     $open = $first['open'];
     $entries = $first['entries'] ?? [];
     $count = count($entries) === 1 ? '1 item' : count($entries) . ' items';
-    $hint = "Drop files here, up to $upload each: bigger ones over SFTP.";
+    $hint = "Drop files here, up to $upload each: bigger ones over SFTP" . ($worlds ? ', and worlds on Worlds.' : '.');
     $data = ['first' => $first, 'may' => $may, 'hint' => $hint, 'disk' => $disk] + $about;
     $says = match (true) {
         isset($first['trouble']), (bool) $path => '',

@@ -298,6 +298,8 @@ class ServerFiles extends ListFiles
             // Its owner's to do, and worlds and plugins are Minecraft's.
             'moving' => $server->owner_id === user()?->id && str_starts_with(Game::name($server), 'Minecraft'),
             'upload' => self::bytes($server->node->upload_size * 1024 * 1024),
+            // Where a world goes in at any size, on a panel with a screen for it that the reader may open.
+            'worlds' => collect(Filament::getCurrentPanel()?->getPages() ?? [])->contains(fn (string $page) => $page::getSlug() === 'worlds' && $page::canAccess()),
             'edit' => self::bytes($this->editLimit()),
             'disk' => match (true) {
                 $used === 0 => '',
