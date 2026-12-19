@@ -49,6 +49,8 @@ const COLOR = /\u001b\[([0-9;]*)m/g;
 /** Every other thing a terminal is told: to move, to clear, to name its window. */
 const MOVES = /\u001b(?:\[[0-9;?]*[ -/]*[@-ln-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\)|[@-Z\\-_])/g;
 const UNSEEN = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
+/** A word too long to keep whole: longer than most of a phone's row. */
+const LONG = /\S{25,}/g;
 /** A web address, less what ends the sentence around it. */
 const LINK = /https?:\/\/[^\s"'<>]*[^\s"'<>.,;:!?)\]]/g;
 
@@ -187,15 +189,28 @@ const element = (name, className = '', text = '') => {
     return made;
 };
 
-/** Words, with the web addresses in them as links. */
+/**
+ * Words, each whole on its row but the ones too long for that, such as a class's name or a list with no spaces in it:
+ * those go on at the row's end, or they would go to the next whole and leave half a row empty.
+ */
+const spell = (into, text) => {
+    let at = 0;
+    for (const long of text.matchAll(LONG)) {
+        into.append(text.slice(at, long.index), element('span', 'lv-long', long[0]));
+        at = long.index + long[0].length;
+    }
+    into.append(text.slice(at));
+};
+
+/** The same, with the web addresses in them as links. */
 const write = (into, text) => {
     let at = 0;
     for (const link of text.matchAll(LINK)) {
-        into.append(text.slice(at, link.index));
-        into.append(Object.assign(element('a', 'lv-link', link[0]), { href: link[0], target: '_blank', rel: 'noopener noreferrer' }));
+        spell(into, text.slice(at, link.index));
+        into.append(Object.assign(element('a', 'lv-link lv-long', link[0]), { href: link[0], target: '_blank', rel: 'noopener noreferrer' }));
         at = link.index + link[0].length;
     }
-    into.append(text.slice(at));
+    spell(into, text.slice(at));
 };
 
 /** Puts a line's stamp on the reader's clock. */

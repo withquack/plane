@@ -1266,6 +1266,11 @@ select.lv-field {
         white-space: pre-wrap;
     }
 
+    /* A word too long to keep whole goes on at the row's end, so a row is filled to the log's edge. */
+    & .lv-long {
+        word-break: break-all;
+    }
+
     /* The stamp is the same on every line, so it is quieter than the words. */
     & .lv-stamp {
         color: #8d8d8d;
