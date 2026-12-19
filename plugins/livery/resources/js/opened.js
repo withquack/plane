@@ -88,6 +88,7 @@ const opened = (_el, { expression }, { evaluateLater, effect, cleanup }) => {
     });
 };
 
-const register = () => window.Alpine.directive('opened', opened);
+// Livewire draws a screen again from a copy that Alpine starts too: nothing is open in the copy, and it is no step back.
+const register = () => window.Alpine.directive('opened', window.Alpine.skipDuringClone(opened));
 if (window.Alpine) register();
 else document.addEventListener('alpine:init', register);
