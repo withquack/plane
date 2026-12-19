@@ -78,7 +78,8 @@
 
         {{-- What the server uses, each figure once: processor, memory and network as a line over the last five minutes, with
              the value now under its name, and disk, which hardly moves, as a bar. A moment pointed at is marked in all
-             three, its value in the place of the value now, so nothing moves. --}}
+             three, its value in the place of the value now, so nothing moves; a stretch dragged over fills all three, its
+             peak there. --}}
         <div
             class="lv-figures"
             data-memory="{{ (int) $server->memory * 1024 * 1024 }}"
@@ -89,7 +90,16 @@
             @foreach (['cpu' => 'Processor', 'memory' => 'Memory', 'network' => 'Network'] as $figure => $name)
                 <figure data-figure="{{ $figure }}">
                     <figcaption>
-                        <span class="lv-figure-name"><span>{{ $name }}</span><span class="lv-figure-when"></span></span>
+                        <span class="lv-figure-name">
+                            <span class="lv-figure-title">{{ $name }} <span class="lv-figure-peak" hidden>peak</span></span>
+                            <span class="lv-figure-when"></span>
+                            <span class="lv-figure-during"></span>
+                            {{-- Its words where they fit beside the name and a time, and Carbon's icon where they don't. --}}
+                            <button type="button" class="lv-figure-zoomed" hidden>
+                                <span>Zoom out</span>
+                                <svg viewBox="0 0 32 32" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 12H18V14H8z" /><path d="M21.4479,20A10.856,10.856,0,0,0,24,13,11,11,0,1,0,13,24a10.856,10.856,0,0,0,7-2.5521L27.5859,29,29,27.5859ZM13,22a9,9,0,1,1,9-9A9.01,9.01,0,0,1,13,22Z" /></svg>
+                            </button>
+                        </span>
                         <span class="lv-figure-now">
                             @if ($figure === 'network')
                                 <span><i></i><span>In</span><span data-value>…</span></span>
@@ -99,7 +109,7 @@
                             @endif
                         </span>
                     </figcaption>
-                    <div class="lv-figure-line" tabindex="0" role="slider" aria-label="{{ $name }}, the last five minutes" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+                    <div class="lv-figure-line" tabindex="0" role="slider" aria-label="{{ $name }}, the last five minutes" aria-describedby="figures-keys" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
                         <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
                             <line x1="0" x2="100" y1="40" y2="40"></line>
                             @if ($figure !== 'network')
@@ -110,6 +120,7 @@
                                 <polyline class="lv-figure-out"></polyline>
                             @endif
                         </svg>
+                        <span class="lv-figure-band" hidden></span>
                         <span class="lv-figure-at" hidden>
                             <span></span>
                             <i></i>
@@ -122,11 +133,12 @@
             @endforeach
             <figure data-figure="disk">
                 <figcaption>
-                    <span class="lv-figure-name"><span>Disk</span></span>
+                    <span class="lv-figure-name"><span class="lv-figure-title">Disk</span></span>
                     <span class="lv-figure-now"><span data-value>…</span></span>
                 </figcaption>
                 <div class="lv-figure-bar"><span><span></span></span></div>
             </figure>
+            <p id="figures-keys" class="fi-sr-only">Shift and the arrow keys select a stretch. Enter zooms in on it, and Escape zooms out.</p>
         </div>
     </div>
 
@@ -137,6 +149,7 @@
                 socket: @js($this->getSocket()),
                 file: @js(str($server->name)->slug()->toString() ?: 'server'),
                 offline: @js($server->status === null && $status->isOffline()),
+                started: @js(($now['uptime'] ?? 0) > 0 ? (int) now()->subMillis((int) $now['uptime'])->valueOf() : null),
             });
         </script>
     @endscript

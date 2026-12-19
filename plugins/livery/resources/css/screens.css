@@ -1447,8 +1447,21 @@ select.lv-field {
         min-width: 0;
         padding: 1rem;
         background: #262626;
+        container-type: inline-size;
+
         /* A moment is followed sideways, by a finger too, and the page still scrolls up and down under it. */
-        touch-action: pan-y;
+        &:has(.lv-figure-line) {
+            cursor: crosshair;
+            touch-action: pan-y;
+        }
+
+        &.lv-figure-leads {
+            cursor: pointer;
+        }
+
+        &.lv-figure-chooses {
+            cursor: col-resize;
+        }
     }
 }
 
@@ -1458,7 +1471,7 @@ select.lv-field {
     column-gap: 0.5rem;
     color: #c6c6c6;
 
-    & > span:first-child {
+    & > .lv-figure-title {
         min-width: 0;
         margin-inline-end: auto;
         overflow: hidden;
@@ -1467,8 +1480,75 @@ select.lv-field {
     }
 }
 
-.lv-figure-leads {
+/* A stretch's times, where they fit beside the name: while it is dragged over, and beside Zoom out, which takes more. */
+.lv-figure-during {
+    display: none;
+    white-space: nowrap;
+}
+
+@container (min-width: 15rem) {
+    .lv-figure-chooses .lv-figure-during {
+        display: inline;
+    }
+}
+
+@container (min-width: 19.5rem) {
+    .lv-figure-during {
+        display: inline;
+    }
+}
+
+.lv-figure-zoomed {
+    flex: none;
+    margin: -0.75rem;
+    padding: 0.75rem;
+    color: #78a9ff;
     cursor: pointer;
+
+    &[hidden] {
+        display: none;
+    }
+
+    &:hover {
+        color: #a6c8ff;
+    }
+
+    &:focus-visible {
+        outline-offset: -8px;
+    }
+
+    & > span {
+        text-decoration: underline;
+        text-underline-offset: 3px;
+    }
+
+    & > svg {
+        display: none;
+        margin-block: 2px;
+    }
+}
+
+@container (max-width: 12.99rem) {
+    .lv-figure-zoomed {
+        & > span {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip-path: inset(50%);
+        }
+
+        & > svg {
+            display: block;
+        }
+    }
+}
+
+/* On a phone a moment's time takes its place, until the finger's moment is let go of. */
+@container (max-width: 9.99rem) {
+    .lv-figure-when:not(:empty) ~ .lv-figure-zoomed {
+        display: none;
+    }
 }
 
 .lv-figure-now {
@@ -1548,10 +1628,12 @@ select.lv-field {
         outline-offset: 4px;
     }
 
+    /* Cut a pixel past its sides, over which a line zoomed in on goes on, and clear of its own ends and stroke. */
     & > svg {
         width: 100%;
         height: 2.5rem;
         overflow: visible;
+        clip-path: inset(-2px -1px);
     }
 
     & line,
@@ -1578,6 +1660,19 @@ select.lv-field {
     & polygon {
         fill: #1192e8;
         opacity: 0.18;
+    }
+}
+
+/* The stretch dragged over. */
+.lv-figure-band {
+    position: absolute;
+    inset-block: 0;
+    border-inline: 1px solid #c6c6c6;
+    background: rgb(198 198 198 / 0.2);
+    pointer-events: none;
+
+    &[hidden] {
+        display: none;
     }
 }
 

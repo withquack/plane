@@ -5,11 +5,12 @@
  *
  * The log is the page's own text, so it is searched, selected and read aloud as any text is, and its links are links. It
  * follows its foot until the reader scrolls up to read; then it stays, and a button says how many lines came since. A
- * line is its stamp, quiet, then its words, in the color of its kind, or in the colors the game gave it. Servers write
- * their time in UTC: it is shown in the reader's.
+ * line is its stamp, quiet, then its words, in the color of its kind, or in the colors the game gave it. Its time is
+ * shown in the reader's own, whatever clock the server writes by (makeClock).
  *
  * The log and the figures are one clock: a moment pointed at in a figure is marked in all three, and what the server
- * wrote then is lit in the log; pressed, the log goes there.
+ * wrote then is lit in the log; pressed, the log goes there. A stretch dragged over fills all three figures, and the log
+ * goes to what was written in it.
  */
 
 /** How many lines are kept: more than anyone scrolls through, and few enough to stay quick. */
@@ -18,6 +19,8 @@ const LINES = 3000;
 const KEPT = 5 * 60 * 1000;
 /** How long a count of who is on is kept (the plugin that asks the game), in milliseconds. */
 const COUNTED = 11000;
+/** The shortest stretch to zoom in on, in milliseconds: a hand that slips less than that as it presses still presses. */
+const LEAST = 10 * 1000;
 /** How near its foot the log counts as at it, in pixels. */
 const FOOT = 8;
 
@@ -104,16 +107,72 @@ const pieces = (raw) => {
     return found;
 };
 
-/** When a line was written, from its stamp in UTC. One without a date is today's, or yesterday's from before midnight. */
-const writtenAt = (before, time) => {
+const MINUTE = 60 * 1000;
+const DAY = 24 * 60 * MINUTE;
+
+/** A stamp as a moment in UTC, were the server's clock so; one without a date, on the day that puts it nearest one. */
+const stamped = ({ before, time }, nearest) => {
     const [hours, minutes, seconds] = time.split(':').map(Number);
     const [, year, month, day] = before.match(/(\d{4})-(\d\d)-(\d\d)/) ?? [];
     const [, monthFirst, dayNext, yearLast] = before.match(/(\d\d)\/(\d\d)\/(\d{4})/) ?? [];
-    if (year ?? yearLast) return new Date(Date.UTC(year ?? yearLast, (month ?? monthFirst) - 1, day ?? dayNext, hours, minutes, seconds));
-    const now = new Date();
-    const at = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), hours, minutes, seconds));
-    if (at - now > 60 * 60 * 1000) at.setUTCDate(at.getUTCDate() - 1);
-    return at;
+    if (year ?? yearLast) return Date.UTC(year ?? yearLast, (month ?? monthFirst) - 1, day ?? dayNext, hours, minutes, seconds);
+    const ofDay = ((hours * 60 + minutes) * 60 + seconds) * 1000;
+    return ofDay + Math.round((nearest - ofDay) / DAY) * DAY;
+};
+
+/**
+ * How far a server's clock is from UTC. Its log has no zone in it, and the same machine's containers differ: Java's write
+ * by the machine's own zone, and one whose image knows no zones, as Bedrock's, by UTC. A line that comes as it is
+ * written says so to the minute, and is remembered for the server in this browser. Until one does, it is told from the
+ * line a start begins with, as the server is known to be up since then, or from a line that would be of the future.
+ */
+const makeClock = (uuid, started) => {
+    const key = `livery.clock.${uuid}`;
+    const STARTS = /Starting (minecraft server version|Server)\b/;
+    const step = (off, round = Math.round) => round(off / (15 * MINUTE)) * 15 * MINUTE;
+    let known = false;
+    let ahead = 0;
+    try {
+        const kept = localStorage.getItem(key);
+        if (kept !== null && Number.isFinite(Number(kept))) [known, ahead] = [true, Number(kept)];
+    } catch {}
+
+    return {
+        /** The moment a stamp says, which is never one to come. */
+        at: (stamp) => {
+            const now = Date.now();
+            const at = stamped(stamp, now + ahead) - ahead;
+            return !/\d{2,4}[-/]/.test(stamp.before) && at > now + 5 * MINUTE ? at - DAY : at;
+        },
+        /** From a line as it is written. Whether that moved the clock, so what is drawn is to be drawn anew. */
+        hear: (stamp) => {
+            const off = stamped(stamp, Date.now()) - Date.now();
+            const next = step(off);
+            if (Math.abs(off - next) > 2 * MINUTE || (known && next === ahead)) return false;
+            const moved = next !== ahead;
+            [known, ahead] = [true, next];
+            try {
+                localStorage.setItem(key, String(ahead));
+            } catch {}
+            return moved;
+        },
+        /** From the lines a page opens with, where nothing better is known, or what is remembered can't be so: a clock moves
+            with the summer, and a server to another machine. */
+        guess: (lines) => {
+            const start = started ? lines.findLast((line) => STARTS.test(line.textContent)) : null;
+            const last = lines.at(-1).stamp;
+            // How long after its container Minecraft says it starts, some minutes where it fetches itself first, and how far
+            // the last line is from now, by the clock as it is thought to be.
+            const after = start ? stamped(start.stamp, started + ahead) - started - ahead : 0;
+            const later = stamped(last, Date.now() + ahead) - Date.now() - ahead;
+            if (known && after > -2 * MINUTE && after < 20 * MINUTE && later < 2 * MINUTE) return false;
+            known = false;
+            const next = start ? step(after + ahead - MINUTE) : later > 2 * MINUTE ? ahead + step(later, Math.ceil) : ahead;
+            const moved = next !== ahead;
+            ahead = next;
+            return moved;
+        },
+    };
 };
 
 /** What stands before a stamp's time, with its date, if it has one, in the reader's own time. */
@@ -139,8 +198,17 @@ const write = (into, text) => {
     into.append(text.slice(at));
 };
 
+/** Puts a line's stamp on the reader's clock. */
+const setTime = (line, clock) => {
+    const at = new Date(clock.at(line.stamp));
+    const [before, time] = line.firstElementChild.childNodes;
+    before.textContent = dated(line.stamp.before, at);
+    time.textContent = hms(at);
+    line.dataset.at = at.getTime();
+};
+
 /** A line as the log draws it. One without a stamp is of the moment it came, where that is known. */
-const drawLine = (raw, came) => {
+const drawLine = (raw, came, clock) => {
     const parts = pieces(raw);
     const words = parts.map((part) => part.text).join('');
     const line = element('p', KINDS.find(([, rule]) => rule.test(words))?.[0] ?? '');
@@ -149,12 +217,12 @@ const drawLine = (raw, came) => {
 
     if (stamp) {
         const [all, before, time, after, level] = stamp;
-        const at = writtenAt(before, time);
         const mark = element('span', 'lv-stamp');
-        mark.append(element('i', '', dated(before, at)), hms(at), element('i', '', after), ' ');
+        mark.append(element('i'), document.createTextNode(time), element('i', '', after), ' ');
         if (level && level !== 'INFO') mark.dataset.level = level;
         line.append(mark);
-        line.dataset.at = at.getTime();
+        line.stamp = { before, time };
+        setTime(line, clock);
         skip = all.length;
     } else if (came) {
         line.dataset.at = came;
@@ -179,7 +247,7 @@ const drawLine = (raw, came) => {
 
 /* The log ------------------------------------------------------------------------------------------------------------- */
 
-const makeLog = (root) => {
+const makeLog = (root, clock) => {
     const log = root.querySelector('.lv-log');
     const button = root.querySelector('.lv-log-newest');
     let waiting = [];
@@ -211,13 +279,20 @@ const makeLog = (root) => {
         // A burst, such as the log a page opens with, is drawn at once.
         timer ||= setTimeout(flush, 16);
     };
+    const withStamps = () => [...log.children, ...waiting].filter((line) => line.stamp);
 
     const self = {
         /** Told as lines have come, and as the reader goes back to the foot. */
         onlines: () => {},
         onleave: () => {},
 
-        line: (raw, came) => add(drawLine(raw.replace(/(?:\r\n|\r|\n)$/, ''), came)),
+        line: (raw, came) => {
+            const line = drawLine(raw.replace(/(?:\r\n|\r|\n)$/, ''), came, clock);
+            // One that comes as it is written says what the server's clock is; else the lines a page opens with may.
+            const moved = line.stamp && (came ? clock.hear(line.stamp) : clock.guess([...withStamps(), line]));
+            add(line);
+            if (moved) withStamps().forEach((one) => setTime(one, clock));
+        },
         /** One of QuackPlane's own: what happened to the server. */
         own: (words, wrong = false) => {
             const line = element('p', wrong ? 'plane error' : 'plane', words);
@@ -232,18 +307,24 @@ const makeLog = (root) => {
             say();
         },
 
-        /** Those written in the five seconds around a moment. */
-        at: (moment) => (moment === null ? [] : [...log.querySelectorAll('p[data-at]')].filter((line) => Math.abs(line.dataset.at - moment) <= 2500)),
+        /** Those written in the five seconds around a moment, or in a stretch and as much to either side. */
+        at: (from, to = from) => (from === null ? [] : [...log.querySelectorAll('p[data-at]')].filter((line) => line.dataset.at >= from - 2500 && line.dataset.at <= to + 2500)),
+        /** Whether a press took it from its foot. */
+        away: () => away,
         light: (lines) => {
             log.querySelectorAll('.lit').forEach((line) => lines.includes(line) || line.classList.remove('lit'));
             lines.forEach((line) => line.classList.add('lit'));
         },
-        /** Goes to lines that are out of sight, a third of the way down, on a whole line. The page stays where it is. */
+        /** Goes to lines that are out of sight, a third of the way down, on a whole line, or to the first of them, one line
+            down, where there are more than fit under that. The page stays where it is. */
         goTo: (lines) => {
+            if (!lines.length) return;
             const box = log.getBoundingClientRect();
             const first = lines[0].getBoundingClientRect().top - box.top;
-            if (first >= 0 && lines.at(-1).getBoundingClientRect().bottom - box.top <= log.clientHeight) return;
-            log.scrollTop += first - 20 * Math.floor(log.clientHeight / 60);
+            const last = lines.at(-1).getBoundingClientRect().bottom - box.top;
+            if (first >= 0 && last <= log.clientHeight) return;
+            const third = 20 * Math.floor(log.clientHeight / 60);
+            log.scrollTop += first - (last - first + third > log.clientHeight ? 20 : third);
             away = !atFoot();
             say();
         },
@@ -295,6 +376,11 @@ const makeFigures = (root, log, { uuid, cpuLimit, offline }) => {
     /** The moment pointed at, as its sample's time, and the one last pressed, whose lines stay lit. */
     let moment = null;
     let kept = null;
+    /** The stretch the figures are zoomed in on, by its times, so it holds still as new samples come; null for all five minutes. */
+    let zoom = null;
+    /** Where a drag began, and the stretch it is over: from there to where the pointer is, in either order. */
+    let began = null;
+    let chosen = null;
     try {
         history = JSON.parse(sessionStorage.getItem(key) ?? '[]').filter((one) => one.t > Date.now() - KEPT && one.t <= Date.now());
     } catch {}
@@ -306,56 +392,94 @@ const makeFigures = (root, log, { uuid, cpuLimit, offline }) => {
         { name: 'network', top: () => Math.max(100000, ...history.flatMap((one) => [one.in, one.out])) * 1.1, lines: ['in', 'out'], say: (one) => [speed(one.in), speed(one.out)] },
     ].map((figure) => {
         const tile = tiles.querySelector(`[data-figure="${figure.name}"]`);
+        const find = (what) => tile.querySelector(what);
         return {
             ...figure,
             tile,
-            when: tile.querySelector('.lv-figure-when'),
+            title: find('.lv-figure-title').firstChild.textContent.trim(),
+            peak: find('.lv-figure-peak'),
+            when: find('.lv-figure-when'),
+            during: find('.lv-figure-during'),
+            out: find('.lv-figure-zoomed'),
             values: [...tile.querySelectorAll('[data-value]')],
-            line: tile.querySelector('.lv-figure-line'),
-            at: tile.querySelector('.lv-figure-at'),
+            line: find('.lv-figure-line'),
+            at: find('.lv-figure-at'),
+            band: find('.lv-figure-band'),
         };
     });
 
     const end = () => history.at(-1)?.t ?? Date.now();
-    const across = (one) => Math.max(0, 100 - ((end() - one.t) / KEPT) * 100);
-    const near = (when) => history.reduce((best, one) => (Math.abs(one.t - when) < Math.abs(best.t - when) ? one : best), history[0]);
+    /** The times the figures are drawn between. */
+    const range = () => zoom ?? [end() - KEPT, end()];
+    const across = (when) => {
+        const [first, final] = range();
+        return (100 * (when - first)) / (final - first);
+    };
+    const within = ([first, final]) => history.filter((one) => one.t >= first && one.t <= final);
+    const near = (when) => {
+        const seen = within(range());
+        return (seen.length ? seen : history).reduce((best, one) => (Math.abs(one.t - when) < Math.abs(best.t - when) ? one : best));
+    };
+    const sorted = (stretch) => [Math.min(...stretch), Math.max(...stretch)];
+    /** The stretch a tile tells of: the one dragged over, or the one zoomed in on while no moment in it is pointed at. */
+    const told = () => (chosen ? sorted(chosen) : zoom && moment === null ? zoom : null);
+    const words = (stretch) => stretch.map((when) => hms(new Date(when))).join(' to ');
 
     const draw = () => {
         const then = moment === null || !history.length ? null : near(moment);
+        const stretch = told();
         const now = stopped ? NOTHING : history.at(-1);
-        const lines = log.at(then ? then.t : kept);
-        const written = then !== null && lines.length > 0;
+        const lines = stretch && (chosen || kept === null) ? log.at(...stretch) : log.at(then ? then.t : kept);
+        const written = !chosen && then !== null && lines.length > 0;
         log.light(lines);
 
-        for (const figure of figures) {
-            const { tile, values, when, line, at } = figure;
-            const top = figure.top();
-            const height = (one, name) => Math.min(1, one[name] / top);
-            const points = (name) => history.map((one) => `${across(one).toFixed(2)},${(40 - height(one, name) * 40).toFixed(2)}`).join(' ');
-            tile.querySelectorAll('polyline').forEach((path, index) => path.setAttribute('points', points(figure.lines[index])));
-            if (history.length) tile.querySelector('polygon')?.setAttribute('points', `${across(history[0]).toFixed(2)},40 ${points(figure.lines[0])} 100,40`);
+        // What is drawn, with a sample past each side, over which the line goes on.
+        const [first, final] = range();
+        const start = Math.max(0, history.findIndex((one) => one.t >= first) - 1);
+        const past = history.findIndex((one) => one.t > final);
+        const seen = history.slice(start, past < 0 ? undefined : past + 1);
+        const most = (name) => Math.max(0, ...within(stretch ?? [first, final]).map((one) => one[name]));
 
-            const shown = then ?? now;
+        for (const figure of figures) {
+            const { tile, title, peak, when, during, out, values, line, at, band } = figure;
+            const top = figure.top();
+            const height = (value) => Math.min(1, value / top);
+            const points = (name) => seen.map((one) => `${across(one.t).toFixed(2)},${(40 - height(one[name]) * 40).toFixed(2)}`).join(' ');
+            tile.querySelectorAll('polyline').forEach((path, index) => path.setAttribute('points', points(figure.lines[index])));
+            if (seen.length) tile.querySelector('polygon')?.setAttribute('points', `${across(seen[0].t).toFixed(2)},40 ${points(figure.lines[0])} ${across(seen.at(-1).t).toFixed(2)},40`);
+
+            // A value belongs to the time across from its name: a moment's, or the highest of a stretch, or now.
+            const shown = stretch ? Object.fromEntries(figure.lines.map((name) => [name, most(name)])) : then ?? now;
             const said = shown ? figure.say(shown) : figure.lines.map(() => '…');
             values.forEach((value, index) => (value.textContent = said[index]));
-
-            when.textContent = then ? hms(new Date(then.t)) : '';
+            peak.hidden = !stretch;
+            when.textContent = then && !chosen ? hms(new Date(then.t)) : '';
             when.classList.toggle('lv-link', written);
+            during.textContent = stretch ? words(stretch) : '';
+            out.hidden = !zoom || chosen !== null;
             tile.classList.toggle('lv-figure-leads', written);
-            at.hidden = !then;
-            if (then) {
+            tile.classList.toggle('lv-figure-chooses', chosen !== null);
+
+            at.hidden = !then || chosen !== null;
+            if (!at.hidden) {
                 const [hair, ...squares] = at.children;
-                hair.style.left = `${across(then)}%`;
+                hair.style.left = `${across(then.t)}%`;
                 squares.forEach((square, index) => {
-                    square.style.left = `${across(then)}%`;
-                    square.style.top = `${100 - 100 * height(then, figure.lines[index])}%`;
+                    square.style.left = `${across(then.t)}%`;
+                    square.style.top = `${100 - 100 * height(then[figure.lines[index]])}%`;
                 });
+            }
+            band.hidden = !chosen;
+            if (chosen) {
+                const [left, right] = sorted(chosen).map(across);
+                // Its right edge is where a moment's hairline would stand.
+                Object.assign(band.style, { left: `${left}%`, width: `calc(${right - left}% + 1px)` });
             }
 
             const read = then ?? history.at(-1);
-            line.setAttribute('aria-valuenow', read ? Math.round(across(read)) : 100);
-            const words = read ? figure.say(read) : [];
-            line.setAttribute('aria-valuetext', read ? `${hms(new Date(read.t))}: ${words.length > 1 ? `In ${words[0]}, Out ${words[1]}` : words[0]}` : 'Nothing yet');
+            line.setAttribute('aria-label', `${title}, ${zoom ? words(zoom) : 'the last five minutes'}`);
+            line.setAttribute('aria-valuenow', read ? Math.round(Math.min(100, Math.max(0, across(read.t)))) : 100);
+            line.setAttribute('aria-valuetext', read ? `${stretch ? `Peak from ${words(stretch)}` : hms(new Date(read.t))}: ${said.length > 1 ? `In ${said[0]}, Out ${said[1]}` : said[0]}` : 'Nothing yet');
         }
     };
 
@@ -370,45 +494,150 @@ const makeFigures = (root, log, { uuid, cpuLimit, offline }) => {
         const lines = log.at(when);
         kept = lines.length ? when : null;
         draw();
-        if (lines.length) log.goTo(lines);
+        log.goTo(lines);
+    };
+    const choose = (stretch) => {
+        if (stretch?.join() === chosen?.join()) return;
+        chosen = stretch;
+        draw();
+    };
+    /** The stretch dragged over fills all three figures, and the log goes to its lines. */
+    const zoomIn = () => {
+        if (!chosen) return;
+        zoom = sorted(chosen);
+        chosen = kept = null;
+        draw();
+        log.goTo(log.at(...zoom));
+    };
+    /** All five minutes again, and the log at its foot if a press had taken it from there. */
+    const zoomOut = () => {
+        zoom = chosen = moment = null;
+        history = history.filter((one) => one.t > end() - KEPT);
+        if (log.away()) log.toFoot();
+        keep(null);
+    };
+    /** From one time to another: a stretch once they are far enough apart to zoom in on, and until then a moment. */
+    const drag = (first, when) => {
+        const enough = Math.abs(when - first) >= LEAST;
+        choose(enough ? [first, when] : null);
+        mark(enough ? null : when);
+        return enough;
     };
 
-    for (const { tile, line } of figures) {
-        const follow = (event) => {
+    for (const { tile, line, out } of figures) {
+        /** Each finger or button down on the tile, and the time it went down on or has come to. */
+        const held = new Map();
+        /** Whether the press under way has become a drag, which is no press. */
+        let dragged = false;
+        const under = (event) => {
             const box = line.getBoundingClientRect();
             const share = Math.min(1, Math.max(0, (event.clientX - box.left) / box.width));
-            mark(end() - (1 - share) * KEPT);
+            const [first, final] = range();
+            return history.length ? near(first + share * (final - first)).t : first;
+        };
+        const between = () => (dragged = drag(...held.values()) || dragged);
+        const follow = (event) => {
+            const when = under(event);
+            if (held.has(event.pointerId)) held.set(event.pointerId, when);
+            if (held.size === 2) between();
+            else if (held.size && began !== null) dragged = drag(began, when) || dragged;
+            else mark(when);
         };
         tile.addEventListener('pointermove', follow);
-        tile.addEventListener('pointerdown', follow);
+        // A mouse's or a pen's press may become a stretch. One finger follows the line, as it scrolls the page, and a second
+        // one sets a stretch's other end.
+        tile.addEventListener('pointerdown', (event) => {
+            if (event.button > 0 || out.contains(event.target)) return;
+            const when = under(event);
+            if (!held.size) dragged = false;
+            held.set(event.pointerId, when);
+            tile.setPointerCapture(event.pointerId);
+            began = event.pointerType === 'touch' ? null : when;
+            if (held.size === 2) between();
+            else mark(when);
+        });
+        tile.addEventListener('pointerup', (event) => {
+            if (!held.delete(event.pointerId)) return;
+            began = null;
+            zoomIn();
+        });
+        // The browser took the pointer, to scroll the page.
+        tile.addEventListener('pointercancel', (event) => {
+            held.delete(event.pointerId);
+            began = null;
+            choose(null);
+            mark(null);
+        });
         // A finger's moment stays until it touches something else.
-        tile.addEventListener('pointerleave', (event) => event.pointerType !== 'touch' && mark(null));
-        tile.addEventListener('click', () => keep(moment));
-        line.addEventListener('focus', () => line.matches(':focus-visible') && mark(moment ?? end()));
-        line.addEventListener('blur', () => mark(null));
+        tile.addEventListener('pointerleave', (event) => event.pointerType !== 'touch' && !held.size && mark(null));
+        tile.addEventListener('click', (event) => {
+            if (dragged || out.contains(event.target)) return;
+            follow(event);
+            keep(moment);
+        });
+        tile.addEventListener('selectstart', (event) => event.preventDefault());
+
+        out.addEventListener('pointermove', (event) => {
+            event.stopPropagation();
+            mark(null);
+        });
+        out.addEventListener('click', () => {
+            zoomOut();
+            // The button it was on is gone.
+            line.focus({ preventScroll: true });
+        });
+
+        line.addEventListener('focus', () => line.matches(':focus-visible') && mark(moment ?? range()[1]));
+        line.addEventListener('blur', () => {
+            mark(null);
+            if (!held.size) choose(null);
+        });
         line.addEventListener('keydown', (event) => {
-            const from = moment ?? end();
+            const [first, final] = range();
+            const at = chosen ? chosen[1] : moment ?? final;
             const to = {
-                ArrowLeft: from - 5000,
-                ArrowDown: from - 5000,
-                ArrowRight: from + 5000,
-                ArrowUp: from + 5000,
-                PageDown: from - 60000,
-                PageUp: from + 60000,
-                Home: 0,
-                End: end(),
+                ArrowLeft: at - 5000,
+                ArrowDown: at - 5000,
+                ArrowRight: at + 5000,
+                ArrowUp: at + 5000,
+                PageDown: at - 60000,
+                PageUp: at + 60000,
+                Home: first,
+                End: final,
             }[event.key];
-            if (to !== undefined) mark(to);
-            else if (event.key === 'Enter' || event.key === ' ') keep(from);
-            else if (event.key === 'Escape') {
+            if (to !== undefined) {
+                if (!history.length) return;
+                // With Shift, a stretch from where it was first held, which Enter zooms in on.
+                const when = near(Math.min(final, Math.max(first, to))).t;
+                if (!event.shiftKey) began = null;
+                else began ??= at;
+                drag(event.shiftKey ? began : when, when);
+            } else if (event.key === 'Shift') {
+                if (!event.repeat && !chosen) began = null;
+                return;
+            } else if (event.key === 'Enter' || event.key === ' ') {
+                began = null;
+                if (chosen) zoomIn();
+                else keep(at);
+            } else if (event.key === 'Escape' && !chosen && !zoom) {
                 mark(null);
                 keep(null);
             } else return;
             event.preventDefault();
         });
     }
+
     const elsewhere = (event) => tiles.contains(event.target) || mark(null);
+    // Escape lets go of a stretch being dragged over, then zooms out, wherever the focus is but in a field or an open menu.
+    const escape = (event) => {
+        if (event.key !== 'Escape' || event.defaultPrevented || (!chosen && !zoom)) return;
+        if (event.target.closest?.('input, textarea, select, [contenteditable]') || document.querySelector('[aria-expanded="true"], .fi-modal-open')) return;
+        began = null;
+        if (chosen) choose(null);
+        else zoomOut();
+    };
     document.addEventListener('pointerdown', elsewhere);
+    document.addEventListener('keydown', escape);
 
     const drawDisk = (used) => {
         const tile = tiles.querySelector('[data-figure="disk"]');
@@ -421,7 +650,7 @@ const makeFigures = (root, log, { uuid, cpuLimit, offline }) => {
     drawDisk(Number(tiles.dataset.diskNow));
 
     // What the server writes, and where a press led, is lit as lines come and go.
-    log.onlines = () => (moment !== null || kept !== null) && draw();
+    log.onlines = () => (moment !== null || kept !== null || zoom !== null) && draw();
     log.onleave = () => keep(null);
     draw();
 
@@ -448,7 +677,9 @@ const makeFigures = (root, log, { uuid, cpuLimit, offline }) => {
                 in: rate('rx', 'in'),
                 out: rate('tx', 'out'),
             });
-            history = history.filter((sample) => sample.t > one.t - KEPT);
+            // Those zoomed in on stay while they are, though they pass five minutes.
+            const oldest = Math.min(one.t - KEPT, zoom ? zoom[0] - LEAST : Infinity, chosen ? Math.min(...chosen) - LEAST : Infinity);
+            history = history.filter((sample) => sample.t > oldest);
             last = one;
             try {
                 sessionStorage.setItem(key, JSON.stringify(history));
@@ -457,7 +688,10 @@ const makeFigures = (root, log, { uuid, cpuLimit, offline }) => {
             if (Number(stats.disk_bytes)) drawDisk(Number(stats.disk_bytes));
             draw();
         },
-        leave: () => document.removeEventListener('pointerdown', elsewhere),
+        leave: () => {
+            document.removeEventListener('pointerdown', elsewhere);
+            document.removeEventListener('keydown', escape);
+        },
     };
 };
 
@@ -543,7 +777,7 @@ const makeOffer = (root, send) => {
 
 window.LiveryConsole = ($wire, about) => {
     const root = $wire.$el.querySelector('.lv-console');
-    const log = makeLog(root);
+    const log = makeLog(root, makeClock(about.uuid, about.started));
     const figures = makeFigures(root, log, { ...about, cpuLimit: () => Number($wire.$el.dataset.cpuLimit) });
 
     let socket;
