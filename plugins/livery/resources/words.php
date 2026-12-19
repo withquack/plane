@@ -386,11 +386,6 @@ return [
             ],
         ],
 
-        'server/schedule' => [
-            'new' => 'New schedule',
-            'import' => 'Import a schedule',
-        ],
-
         // Pelican's "Network" is a server's ports.
         'server/network' => [
             'title' => 'Ports',

@@ -1,0 +1,357 @@
+/*
+ * Schedules (schedules.blade.php), in the drawing's own values: the list on the left, the chosen schedule beside it. Below
+ * 1056px the chosen one takes the list's place.
+ */
+
+.lv-schedules {
+    & .lv-panel-head:has(> .lv-btn-quiet) {
+        padding-inline-end: 0.25rem;
+    }
+
+    /* Out of use, and still where the keyboard is: one that takes itself out of use as it is pressed keeps the focus. */
+    & .lv-btn[aria-disabled="true"] {
+        color: #a8a8a8;
+        pointer-events: none;
+
+        &.lv-btn-main {
+            background: #393939;
+            color: #c6c6c6;
+        }
+
+        &.lv-btn-second {
+            border-color: #6f6f6f;
+            color: #c6c6c6;
+        }
+    }
+
+    & fieldset {
+        min-width: 0;
+        margin: 0;
+        padding: 0;
+        border: 0;
+    }
+
+    & legend {
+        padding: 0;
+    }
+}
+
+@media (min-width: 66rem) {
+    .lv-schedules {
+        grid-template-columns: 22rem minmax(0, 1fr);
+    }
+
+    .lv-schedules-narrow {
+        display: none;
+    }
+}
+
+@media (min-width: 82rem) {
+    .lv-schedules {
+        grid-template-columns: 26rem minmax(0, 1fr);
+    }
+}
+
+@media (max-width: 65.99rem) {
+    .lv-schedules-away,
+    .lv-schedules-side:not(.lv-schedules-near) {
+        display: none;
+    }
+}
+
+/* ---- The list --------------------------------------------------------------------------------------------------- */
+
+.lv-schedules-th {
+    display: grid;
+    flex: none;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 0.75rem;
+    height: 2rem;
+    padding-inline: 1rem;
+    background: #393939;
+    color: #c6c6c6;
+    font-size: 0.75rem;
+    line-height: 1rem;
+    letter-spacing: 0.32px;
+}
+
+/* A row: its name and its next run on one line, and when it runs under both, as wide as the list, so never cut short. */
+.lv-schedules-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 0.75rem;
+    width: 100%;
+    padding: 0.4375rem 1rem 0.5rem;
+    border-top: 1px solid #393939;
+    text-align: start;
+    transition: background-color 70ms cubic-bezier(0.2, 0, 0.38, 0.9);
+
+    & > span:first-child {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    & > span:last-child {
+        grid-column: 1 / -1;
+    }
+
+    /* The first stands under the names of the columns, with no line of its own. */
+    &:nth-child(1 of .lv-schedules-row) {
+        padding-top: 0.5rem;
+        border-top: 0;
+    }
+
+    &[aria-current="true"] {
+        background: #333333;
+        box-shadow: inset 1px 0 0 #ff9c20;
+    }
+}
+
+button.lv-schedules-row:hover {
+    background: #333333;
+}
+
+button.lv-schedules-row:focus-visible {
+    outline-offset: -2px;
+}
+
+.lv-schedules-nightly {
+    padding: 0.6875rem 1rem 0.75rem;
+    border-top: 1px solid #393939;
+    color: #a8a8a8;
+}
+
+/* ---- The chosen one --------------------------------------------------------------------------------------------- */
+
+.lv-schedules-leave {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    padding: 0.5rem 1rem 0.4375rem;
+    border-bottom: 1px solid #393939;
+    background: #393939;
+
+    & > p {
+        min-width: 0;
+        margin-inline-end: auto;
+    }
+
+    & .lv-btn-quiet:hover {
+        background: #525252;
+    }
+}
+
+.lv-schedules-none {
+    padding: 1rem;
+}
+
+.lv-schedules-form,
+.lv-schedules-fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
+}
+
+.lv-schedules-form {
+    padding: 1rem;
+}
+
+.lv-schedules-name {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem 1.5rem;
+}
+
+.lv-schedules-on {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    height: 2.5rem;
+}
+
+.lv-schedules-often {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 1rem 1.5rem;
+}
+
+.lv-schedules-every {
+    width: 13rem;
+    max-width: 100%;
+}
+
+.lv-schedules-cron {
+    width: 18rem;
+    max-width: 100%;
+}
+
+.lv-field.lv-schedules-number {
+    width: 5rem;
+}
+
+.lv-schedules-days {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1.25rem;
+    min-height: 2.5rem;
+
+    & > label {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+}
+
+/* A step: its time, what it does and the command, with Remove at the end; on a phone the command has a line of its own,
+ * and on one under 368px, where "Send a command" would be cut short, so has Remove. */
+.lv-schedules-steps > ol {
+    display: grid;
+    gap: 1.25rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.lv-schedules-steps > .lv-act,
+.lv-schedules-steps > .lv-helper {
+    margin-top: 0.75rem;
+}
+
+.lv-schedules-step {
+    display: grid;
+    grid-template-columns: 5rem minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.5rem;
+
+    & > input {
+        font-variant-numeric: tabular-nums;
+    }
+
+    & > .lv-btn {
+        grid-column-start: 3;
+        margin-inline-end: -0.75rem;
+    }
+}
+
+.lv-schedules-step-th {
+    margin-bottom: 0.5rem;
+    color: #c6c6c6;
+    font-size: 0.75rem;
+    line-height: 1rem;
+    letter-spacing: 0.32px;
+
+    & > span {
+        white-space: nowrap;
+    }
+}
+
+.lv-schedules-more {
+    order: 1;
+    grid-column: 2 / -1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.lv-schedules-note.lv-hint {
+    order: 1;
+    grid-column: 1 / -1;
+    margin-top: 0;
+
+    &.lv-schedules-note-text {
+        grid-column-start: 2;
+    }
+}
+
+@media (max-width: 22.99rem) {
+    .lv-schedules-step {
+        grid-template-columns: 5rem minmax(0, 1fr);
+
+        & > .lv-btn {
+            order: 2;
+            grid-column-start: 2;
+            justify-self: start;
+            margin-inline: -0.75rem 0;
+        }
+    }
+}
+
+@media (min-width: 42rem) {
+    .lv-schedules-name {
+        grid-template-columns: minmax(0, 24rem) auto;
+        justify-content: start;
+    }
+
+    .lv-schedules-on {
+        margin-top: 1.5rem;
+    }
+
+    .lv-schedules-steps > ol {
+        gap: 0.5rem;
+    }
+
+    .lv-schedules-step {
+        grid-template-columns: 5rem 11rem minmax(0, 1fr) auto;
+
+        & > .lv-btn {
+            grid-column-start: 4;
+        }
+    }
+
+    .lv-schedules-more {
+        order: 0;
+        grid-column: 3 / 4;
+
+        & > .lv-helper {
+            padding-inline: 0.5rem;
+        }
+    }
+
+    .lv-schedules-note.lv-hint {
+        margin-bottom: 0.5rem;
+
+        &.lv-schedules-note-text {
+            grid-column-start: 3;
+        }
+    }
+}
+
+.lv-schedules-only {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 0.75rem;
+    min-height: 1.5rem;
+
+    & > label {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+    }
+}
+
+.lv-schedules-when {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 2rem;
+
+    & > div {
+        display: flex;
+        gap: 0.75rem;
+    }
+
+    & dt {
+        color: #a8a8a8;
+    }
+}
+
+.lv-schedules-do {
+    display: flex;
+    gap: 0.5rem;
+}

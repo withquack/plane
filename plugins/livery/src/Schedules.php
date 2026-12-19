@@ -2,211 +2,309 @@
 
 namespace QuackHost\Livery;
 
-use App\Enums\ScheduleStatus;
+use App\Extensions\Tasks\TaskService;
 use App\Models\Schedule;
+use App\Models\Server;
 use App\Models\Task;
 use Carbon\CarbonInterface;
+use Closure;
 use Cron\CronExpression;
-use Filament\Actions\DeleteAction;
-use Filament\Actions\EditAction;
-use Filament\Actions\ViewAction;
-use Filament\Forms\Components\TextInput;
-use Filament\Forms\Components\Toggle;
-use Filament\Forms\Components\ToggleButtons;
-use Filament\Infolists\Components\TextEntry;
-use Filament\Schemas\Components\Grid;
-use Filament\Schemas\Components\Section;
-use Filament\Schemas\Components\Utilities\Get;
-use Filament\Schemas\Components\Utilities\Set;
-use Filament\Schemas\Schema;
-use Filament\Support\Enums\FontFamily;
-use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Table;
+use DateTimeZone;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\HtmlString;
-use QuackHost\Livery\Pages\ServerFiles;
+use Illuminate\Support\Collection;
 use Throwable;
 
 /**
- * A server's schedules, said the way the drawing says one: "Runs: Every day at 04:00. Next: Tomorrow, 04:00." Pelican
- * keeps a schedule as the five fields of a cron line and asks for them as five boxes under nine orange presets; here
- * the reader chooses how often (every few minutes, hours, daily, weekly, monthly) and fills in only what that needs,
- * and the cron line is written from it. "Custom" still takes the five fields, for anything the choices do not cover.
- * Under the choice, what it comes to: when it runs in words, and the next times it will.
+ * A server's schedules as the drawing has them (drawings/plane, data/schedules.ts in design): a timetable, whose steps
+ * have a time each, and how often it comes round. Pelican keeps a cron line and, for each step, the seconds after the
+ * one before it; this reads the one as the other and back, and says in words when a schedule runs.
+ *
+ * Steps may be any time apart: the 900 seconds Pelican's own form and API allow is a rule of theirs, and what they save
+ * to and the queue that waits take more. So a contest begun at 20:00 and ended at 22:00 is one schedule of Pelican's.
+ *
+ * In a timetable a step's "at" is in minutes: after midnight on one of days ("day", "week" and "month"), past the hour
+ * on one of hours, and after it begins on the rest, which have no clock time to say. A fraction is seconds, from a wait
+ * set elsewhere: kept, and not shown.
  */
 final class Schedules
 {
     /** The five fields of a cron line, as Pelican's schedules keep them. */
-    public const FIELDS = ['cron_minute', 'cron_hour', 'cron_day_of_month', 'cron_month', 'cron_day_of_week'];
+    private const FIELDS = ['cron_minute', 'cron_hour', 'cron_day_of_month', 'cron_month', 'cron_day_of_week'];
 
-    /** A new schedule's: every day at 04:00, as the drawing's backups. */
-    public const START = ['0', '4', '*', '*', '*'];
+    public const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
-    public const HOW_OFTEN = [
-        'minutes' => 'Every few minutes',
-        'hours' => 'Every few hours',
-        'daily' => 'Daily',
-        'weekly' => 'Weekly',
-        'monthly' => 'Monthly',
-        'custom' => 'Custom',
-    ];
+    private const DAY = 24 * 60;
 
-    /** Cron's days of the week, Monday first, as a week is read here; Sunday is 0. */
-    public const DAYS = ['1' => 'Monday', '2' => 'Tuesday', '3' => 'Wednesday', '4' => 'Thursday', '5' => 'Friday', '6' => 'Saturday', '0' => 'Sunday'];
+    /** @var ?Closure(Server): array{at: ?CarbonInterface, keeps: int} */
+    private static ?Closure $nightly = null;
 
     /**
-     * What a cron line is, in the form's terms: how often, and each of the form's fields, those the line does not set
-     * at their starting values. A line none of the choices write is "custom".
+     * A plugin that backs servers up by itself says when it next does, and for how many days it keeps those: the screen
+     * says so under the list, so a restart can be put clear of it. Without one, nothing is said.
      *
-     * @return array{mode: string, minutes: int, hours: int, past: int, time: string, days: list<string>, day: int}
+     * @param Closure(Server): array{at: ?CarbonInterface, keeps: int} $tell
      */
-    public static function read(string $minute, string $hour, string $dayOfMonth, string $month, string $dayOfWeek): array
+    public static function nightlyFrom(Closure $tell): void
     {
-        $state = ['mode' => 'custom', 'minutes' => 15, 'hours' => 6, 'past' => 0, 'time' => '04:00', 'days' => [], 'day' => 1];
+        self::$nightly = $tell;
+    }
 
+    /** @return array{at: ?string, keeps: int}|null */
+    public static function nightly(Server $server): ?array
+    {
+        $told = self::$nightly ? (self::$nightly)($server) : null;
+
+        return $told ? ['at' => $told['at']?->copy()->setTimezone(self::clock())->format('H:i'), 'keeps' => $told['keeps']] : null;
+    }
+
+    /* Read and kept ----------------------------------------------------------------------------------------------- */
+
+    /**
+     * A schedule as a timetable. One whose steps the choices can't say, as one that goes on past its hour, is a "custom"
+     * one: its cron line, and each step's minutes after it begins.
+     *
+     * @return array{every: string, n: int, days: int[], day: int, cron: string, steps: array<int, array{id: ?int, kind: string, at: int|float, text: string, leaves?: string, label?: string, about?: string}>}
+     */
+    public static function read(Schedule $schedule): array
+    {
+        $cron = array_map(fn (string $field) => trim((string) $schedule->{$field}), self::FIELDS);
+        $tasks = $schedule->tasks->sortBy('sequence_id')->values();
+        $seconds = 0;
+        $steps = $tasks->map(function (Task $task) use (&$seconds) {
+            $seconds += $task->time_offset;
+
+            return self::step($task) + ['at' => self::minutes($seconds)];
+        })->all();
+        // One made elsewhere and never finished has nothing to do yet: it opens on a step to fill in.
+        $steps = $steps ?: [['id' => null, 'kind' => 'command', 'text' => '', 'at' => 0]];
+
+        $timetable = self::often($cron) + ['n' => 1, 'days' => [], 'day' => 1, 'cron' => implode(' ', $cron), 'steps' => $steps];
+        $begins = match (self::timed($timetable['every'])) {
+            'clock' => (int) $cron[1] * 60 + (int) $cron[0],
+            'past' => (int) $cron[0],
+            default => 0,
+        };
+        $said = $timetable;
+        $said['steps'] = array_map(fn (array $step) => ['at' => self::timed($said['every']) === 'clock' ? self::wrapped($begins + $step['at']) : $begins + $step['at']] + $step, $steps);
+
+        // Said another way, it must come to the same: each step as long after the one before it as it was.
+        $custom = ['every' => 'custom'] + $timetable;
+        $same = fn () => array_slice(self::waits($said), 1) === array_slice(self::waits($custom), 1);
+
+        return $said['every'] !== 'custom' && self::fits($said) && $same() ? $said : $custom;
+    }
+
+    /**
+     * Whether each step is at a time its schedule has: on the clock, past the hour, or before it comes round again.
+     *
+     * @param array<string, mixed> $timetable
+     */
+    public static function fits(array $timetable): bool
+    {
+        $most = match (self::timed($timetable['every'])) {
+            'clock' => self::DAY,
+            'past' => 60,
+            default => $timetable['every'] === 'minutes' ? $timetable['n'] : self::DAY,
+        };
+
+        return collect($timetable['steps'])->every(fn (array $step) => $step['at'] >= 0 && $step['at'] < $most);
+    }
+
+    /**
+     * The cron line a timetable is kept as: it begins at its first step.
+     *
+     * @param array<string, mixed> $timetable
+     * @return string[]
+     */
+    public static function cron(array $timetable): array
+    {
+        $first = (int) floor(self::inOrder($timetable)[0]['at'] ?? 0);
+        $minute = (string) ($first % 60);
+        $hour = (string) intdiv($first, 60);
+        $each = fn (int $n) => $n === 1 ? '*' : "*/$n";
+
+        return match ($timetable['every']) {
+            'minutes' => [$each($timetable['n']), '*', '*', '*', '*'],
+            'hours' => [$minute, $each($timetable['n']), '*', '*', '*'],
+            'day' => [$minute, $hour, '*', '*', '*'],
+            // Cron's week begins on a Sunday, 0; a week is read here from Monday.
+            'week' => [$minute, $hour, '*', '*', count($timetable['days']) === 7 ? '*' : collect($timetable['days'])->map(fn (int $day) => ($day + 1) % 7)->sort()->implode(',')],
+            'month' => [$minute, $hour, (string) $timetable['day'], '*', '*'],
+            default => preg_split('/\s+/', trim($timetable['cron'])),
+        };
+    }
+
+    /**
+     * How long each step waits after the one before it, in seconds, in the order they come; the first after it begins.
+     *
+     * @param array<string, mixed> $timetable
+     * @return int[]
+     */
+    public static function waits(array $timetable): array
+    {
+        $steps = self::inOrder($timetable);
+        $reached = self::timed($timetable['every']) === 'after' ? 0 : (int) floor($steps[0]['at'] ?? 0) * 60;
+        $waits = [];
+        foreach ($steps as $step) {
+            $at = (int) round(self::since($timetable, $step) * 60);
+            $waits[] = $at - $reached;
+            $reached = $at;
+        }
+
+        return $waits;
+    }
+
+    /**
+     * Its steps in the order they come; two at one time stay in the order they were added.
+     *
+     * @param array<string, mixed> $timetable
+     * @return array<int, array<string, mixed>>
+     */
+    public static function inOrder(array $timetable): array
+    {
+        return collect($timetable['steps'])->sortBy(fn (array $step) => self::since($timetable, $step))->values()->all();
+    }
+
+    /** What a step's time is: the clock's, the minutes past the hour, or those since it began. */
+    public static function timed(string $every): string
+    {
+        return match ($every) {
+            'hours' => 'past',
+            'minutes', 'custom' => 'after',
+            default => 'clock',
+        };
+    }
+
+    /** A step's time as its field shows it. */
+    public static function time(string $every, int|float $at): string
+    {
+        return self::timed($every) === 'clock' ? sprintf('%02d:%02d', intdiv((int) $at, 60), (int) $at % 60) : (string) (int) $at;
+    }
+
+    /**
+     * When a step comes, with its day: one before 05:00 belongs to the evening before it where the schedule has one,
+     * from 17:00, so a warning at 23:55 comes before its restart at 00:00.
+     */
+    private static function since(array $timetable, array $step): int|float
+    {
+        $late = self::timed($timetable['every']) === 'clock' && $step['at'] < 5 * 60
+            && collect($timetable['steps'])->contains(fn (array $other) => $other['at'] >= 17 * 60);
+
+        return $step['at'] + ($late ? self::DAY : 0);
+    }
+
+    /**
+     * How often a cron line comes round, in the screen's choices; one that none of them writes is "custom".
+     *
+     * @param string[] $cron
+     * @return array{every: string, n?: int, days?: int[], day?: int}
+     */
+    private static function often(array $cron): array
+    {
+        [$minute, $hour, $dayOfMonth, $month, $dayOfWeek] = $cron;
         $m = self::number($minute, 0, 59);
         $h = self::number($hour, 0, 23);
-        $time = $m !== null && $h !== null ? sprintf('%02d:%02d', $h, $m) : null;
         $rest = $dayOfMonth === '*' && $month === '*' && $dayOfWeek === '*';
 
-        if ($rest && $hour === '*' && ($every = self::every($minute, 59)) !== null) {
-            return ['mode' => 'minutes', 'minutes' => $every] + $state;
-        }
-
-        if ($rest && $m !== null && ($every = self::every($hour, 23)) !== null) {
-            return ['mode' => 'hours', 'hours' => $every, 'past' => $m] + $state;
-        }
-
-        if ($time === null || $month !== '*') {
-            return $state;
-        }
-
-        if ($rest) {
-            return ['mode' => 'daily', 'time' => $time] + $state;
-        }
-
-        if ($dayOfMonth === '*' && ($days = self::days($dayOfWeek)) !== null) {
-            return count($days) === 7
-                ? ['mode' => 'daily', 'time' => $time] + $state
-                : ['mode' => 'weekly', 'time' => $time, 'days' => $days] + $state;
-        }
-
-        if ($dayOfWeek === '*' && ($day = self::number($dayOfMonth, 1, 31)) !== null) {
-            return ['mode' => 'monthly', 'time' => $time, 'day' => $day] + $state;
-        }
-
-        return $state;
-    }
-
-    /**
-     * The cron line the form's fields come to, or null while one of the fields the choice needs is not yet whole.
-     *
-     * @param array<string, mixed> $state
-     * @return list<string>|null
-     */
-    public static function write(array $state): ?array
-    {
-        $mode = $state['mode'] ?? null;
-        [$h, $m] = array_map(fn (?int $part) => $part === null ? null : (string) $part, self::time((string) ($state['time'] ?? '')) ?? [null, null]);
-
-        return match ($mode) {
-            'minutes' => ($n = self::number((string) ($state['minutes'] ?? ''), 1, 59)) === null ? null : [$n === 1 ? '*' : "*/{$n}", '*', '*', '*', '*'],
-            'hours' => ($n = self::number((string) ($state['hours'] ?? ''), 1, 23)) === null || ($past = self::number((string) ($state['past'] ?? ''), 0, 59)) === null
-                ? null
-                : [(string) $past, $n === 1 ? '*' : "*/{$n}", '*', '*', '*'],
-            'daily' => $h === null ? null : [$m, $h, '*', '*', '*'],
-            'weekly' => $h === null || ($days = self::week((array) ($state['days'] ?? []))) === []
-                ? null
-                : [$m, $h, '*', '*', self::dayList($days)],
-            'monthly' => $h === null || ($day = self::number((string) ($state['day'] ?? ''), 1, 31)) === null ? null : [$m, $h, (string) $day, '*', '*'],
-            default => null,
+        return match (true) {
+            $rest && $hour === '*' && ($n = self::each($minute, 59)) !== null => ['every' => 'minutes', 'n' => $n],
+            $rest && $m !== null && ($n = self::each($hour, 23)) !== null => ['every' => 'hours', 'n' => $n],
+            $m === null || $h === null || $month !== '*' => ['every' => 'custom'],
+            $rest => ['every' => 'day'],
+            $dayOfMonth === '*' && ($days = self::days($dayOfWeek)) !== null => count($days) === 7 ? ['every' => 'day'] : ['every' => 'week', 'days' => $days],
+            $dayOfWeek === '*' && ($day = self::number($dayOfMonth, 1, 31)) !== null => ['every' => 'month', 'day' => $day],
+            default => ['every' => 'custom'],
         };
     }
 
     /**
-     * A time of day as people type one, "18:30", "1830", "18.30" or "18", as its hour and minute; null for anything that
-     * is not one on the 24-hour clock.
+     * A task as a step. What the screen has no words for, as deleting files, set in Pelican's form or over the API, is
+     * "kept": it stays as it is, with a name to know it by.
      *
-     * @return array{int, int}|null
+     * @return array{id: int, kind: string, text: string, leaves?: string, label?: string, about?: string}
      */
-    public static function time(string $value): ?array
+    private static function step(Task $task): array
     {
-        if (preg_match('/^\s*(\d{1,2})(?:\s*[:.h]?\s*(\d{2}))?\s*$/', $value, $match) !== 1) {
-            return null;
-        }
+        $lines = implode(', ', preg_split('/\R/', (string) $task->payload, flags: PREG_SPLIT_NO_EMPTY) ?: []);
 
-        $hour = (int) $match[1];
-        $minute = (int) ($match[2] ?? 0);
-
-        return $hour <= 23 && $minute <= 59 ? [$hour, $minute] : null;
-    }
-
-    /** When a cron line runs, in words: "Every day at 04:00", "Weekdays at 18:30". Null for a custom line. */
-    public static function describe(string $minute, string $hour, string $dayOfMonth, string $month, string $dayOfWeek): ?string
-    {
-        $state = self::read($minute, $hour, $dayOfMonth, $month, $dayOfWeek);
-
-        return match ($state['mode']) {
-            'minutes' => $state['minutes'] === 1 ? 'Every minute' : "Every {$state['minutes']} minutes",
-            'hours' => ($state['hours'] === 1 ? 'Every hour' : "Every {$state['hours']} hours")
-                . ($state['past'] === 0 ? '' : ", {$state['past']} " . ($state['past'] === 1 ? 'minute' : 'minutes') . ' past'),
-            'daily' => "Every day at {$state['time']}",
-            'weekly' => self::weekdays($state['days']) . " at {$state['time']}",
-            'monthly' => 'On the ' . self::ordinal($state['day']) . " of every month at {$state['time']}",
-            default => null,
+        return ['id' => $task->id, 'text' => $task->action === 'command' ? (string) $task->payload : ''] + match (true) {
+            $task->action === 'command' => ['kind' => 'command'],
+            $task->action === 'backup' => ['kind' => 'backup', 'leaves' => $lines],
+            $task->action === 'power' && in_array($task->payload, ['start', 'restart', 'stop'], true) => ['kind' => $task->payload],
+            $task->action === 'power' && $task->payload === 'kill' => ['kind' => 'kept', 'label' => 'Force stop', 'about' => ''],
+            $task->action === 'delete_files' => ['kind' => 'kept', 'label' => 'Delete files', 'about' => $lines],
+            default => ['kind' => 'kept', 'label' => app(TaskService::class)->get($task->action)?->getName() ?? $task->action, 'about' => $lines],
         };
     }
 
-    /** A schedule's times in words, or its cron line where no words fit; with its clock where that is not the reader's. */
-    public static function runs(Schedule $schedule): HtmlString
+    /**
+     * A step as Pelican's tasks have one: what it does, and with what.
+     *
+     * @param array{kind: string, text: string} $step
+     * @return array{0: string, 1: string}
+     */
+    public static function task(array $step): array
     {
-        $fields = array_map(fn (string $field) => (string) $schedule->{$field}, self::FIELDS);
-        $words = self::describe(...$fields);
-        $clock = filled($schedule->timezone) && $schedule->timezone !== self::clock() ? ' (' . e($schedule->timezone) . ')' : '';
+        return match ($step['kind']) {
+            'command' => ['command', trim($step['text'])],
+            'backup' => ['backup', ''],
+            default => ['power', $step['kind']],
+        };
+    }
 
-        return new HtmlString($words !== null
-            ? e($words) . $clock
-            : '<span class="lv-cron">' . e(implode(' ', $fields)) . '</span>' . $clock);
+    /* Said -------------------------------------------------------------------------------------------------------- */
+
+    /** When it runs, as a person says it: "Every day, 05:55 to 06:00". @param array<string, mixed> $timetable */
+    public static function words(array $timetable): string
+    {
+        $steps = self::inOrder($timetable);
+        $n = $timetable['n'];
+        $first = (int) ($steps[0]['at'] ?? 0);
+        $times = array_map(fn (array|false $step) => self::time('day', $step['at'] ?? 0), [reset($steps), end($steps)]);
+        $span = $times[0] === $times[1] ? " at $times[0]" : ", $times[0] to $times[1]";
+
+        return match ($timetable['every']) {
+            'minutes' => $n === 1 ? 'Every minute' : "Every $n minutes",
+            'hours' => ($n === 1 ? 'Every hour, ' : "Every $n hours, ") . ($first === 0 ? 'on the hour' : "at $first past"),
+            'day' => "Every day$span",
+            'week' => self::weekdays($timetable['days']) . $span,
+            'month' => 'On the ' . self::ordinal($timetable['day']) . " of every month$span",
+            default => "On the cron line {$timetable['cron']}",
+        };
     }
 
     /**
-     * The next few times a cron line comes round, on the reader's clock.
+     * The next times a cron line comes round, on the reader's clock; none where it never does, or isn't one.
      *
-     * @return list<CarbonInterface>
+     * @param string[] $cron
+     * @return CarbonInterface[]
      */
-    public static function next(array $fields, int $count = 3): array
+    public static function next(array $cron, string $zone, int $count = 3): array
     {
         try {
-            $clock = self::clock();
-            $dates = (new CronExpression(implode(' ', $fields)))->getMultipleRunDates($count, now($clock), timeZone: $clock);
+            $line = new CronExpression(implode(' ', $cron));
 
-            return array_map(fn ($date) => Carbon::instance($date)->setTimezone($clock), $dates);
+            return array_map(fn ($date) => Carbon::instance($date)->setTimezone(self::clock()), $line->getMultipleRunDates($count, now($zone), timeZone: $zone));
         } catch (Throwable) {
             return [];
         }
     }
 
-    /** A time to come, as the drawing writes one: "Today, 12:00", "Tomorrow, 04:00", "Friday, 18:30", "January 1, 03:00". */
-    public static function upcoming(mixed $at, ?CarbonInterface $after = null): string
+    /** A moment, as the drawing writes one: "Today, 12:00", "Tomorrow, 04:00", "Saturday, 18:30", "January 1, 03:00". */
+    public static function upcoming(mixed $at): string
     {
         if (blank($at)) {
             return '';
         }
 
-        $clock = self::clock();
-        $at = Carbon::parse($at)->setTimezone($clock);
-        $now = Carbon::now($clock);
-
-        // A time on the same day as the one before it in a list is its time alone: "Today, 12:00, 18:00".
-        if ($after !== null && $at->isSameDay($after)) {
-            return $at->format('H:i');
-        }
+        $at = Carbon::parse($at)->setTimezone(self::clock());
+        $now = Carbon::now(self::clock());
 
         return match (true) {
             $at->isSameDay($now) => 'Today, ' . $at->format('H:i'),
             $at->isSameDay($now->copy()->addDay()) => 'Tomorrow, ' . $at->format('H:i'),
             $at->isSameDay($now->copy()->subDay()) => 'Yesterday, ' . $at->format('H:i'),
-            $at->between($now, $now->copy()->addDays(6)->endOfDay()) => $at->format('l, H:i'),
+            $at->between($now->copy()->subDays(6)->startOfDay(), $now->copy()->addDays(6)->endOfDay()) => $at->format('l, H:i'),
             default => $at->format($at->year === $now->year ? 'F j, H:i' : 'F j, Y, H:i'),
         };
     }
@@ -217,295 +315,64 @@ final class Schedules
         return user()?->timezone ?? config('app.timezone', 'UTC');
     }
 
-    /** A task in a few words: "Restart", "Send a command". */
-    public static function task(Task $task): string
+    /**
+     * Whose a schedule's times are, where its clock is not the reader's, in summer or in winter: one made by someone
+     * elsewhere goes on at the times they gave it, which its steps show.
+     */
+    public static function elsewhere(Schedule $schedule): ?string
     {
-        return match ($task->action) {
-            'power' => match ($task->payload) {
-                'start' => 'Start',
-                'stop' => 'Stop',
-                'restart' => 'Restart',
-                'kill' => 'Kill',
-                default => ucfirst((string) $task->payload),
-            },
-            'command' => 'Send a command',
-            'backup' => 'Back up',
-            'delete_files' => 'Delete files',
-            default => $task->getSchema()?->getName() ?? $task->action,
-        };
-    }
+        $zone = $schedule->timezone ?: 'UTC';
+        $apart = fn (string $day) => (new DateTimeZone($zone))->getOffset(new \DateTime($day)) !== (new DateTimeZone(self::clock()))->getOffset(new \DateTime($day));
 
-    /** What a schedule does, its tasks in order: "Send a command, then restart". */
-    public static function does(Schedule $schedule): string
-    {
-        $tasks = $schedule->tasks->sortBy('sequence_id')->values();
-
-        if ($tasks->isEmpty()) {
-            return 'Nothing yet';
+        if ($zone === self::clock() || !($apart('2026-01-15') || $apart('2026-07-15'))) {
+            return null;
         }
 
-        $words = $tasks->take(3)->map(fn (Task $task, int $index) => $index === 0 ? self::task($task) : lcfirst(self::task($task)))->all();
-        $more = $tasks->count() - 3;
-
-        return $more > 0
-            ? implode(', then ', $words) . ', then ' . $more . ' more'
-            : implode(', then ', $words);
+        return str_contains($zone, '/') ? 'Its times are ' . str_replace('_', ' ', substr($zone, strrpos($zone, '/') + 1)) . "'s, where it was made." : "Its times are in $zone.";
     }
 
-    /** The list of a server's schedules: each by its name, what it does, and when it runs, ran and runs next. */
-    public static function table(Table $table): Table
-    {
-        foreach ($table->getRecordActions() as $action) {
-            // The row opens the schedule, so its own button for that goes; Delete is a word.
-            if ($action instanceof ViewAction || $action instanceof EditAction) {
-                $action->extraAttributes(['class' => 'lv-by-row'], merge: true);
-            }
-
-            if ($action instanceof DeleteAction) {
-                $action->label('Delete')->hiddenLabel(false)->tooltip(null)->icon(null)->link()->color('gray')
-                    ->modalHeading(fn (Schedule $schedule) => "Delete {$schedule->name}?")
-                    ->modalDescription('Its tasks go with it.');
-            }
-        }
-
-        return Words::head($table, 'Schedules')
-            ->columns([
-                TextColumn::make('name')
-                    ->label('Name')
-                    ->description(fn (Schedule $schedule) => self::does($schedule)),
-                TextColumn::make('runs')
-                    ->label('Runs')
-                    ->state(fn (Schedule $schedule) => self::runs($schedule)),
-                TextColumn::make('next_run_at')
-                    ->label('Next')
-                    ->state(fn (Schedule $schedule) => match ($schedule->status) {
-                        ScheduleStatus::Inactive => 'Off',
-                        ScheduleStatus::Processing => 'Running now',
-                        default => self::upcoming($schedule->next_run_at) ?: 'Never',
-                    })
-                    ->color(fn (Schedule $schedule) => $schedule->status === ScheduleStatus::Inactive ? 'gray' : null),
-                TextColumn::make('last_run_at')
-                    ->label('Last')
-                    ->formatStateUsing(fn ($state) => ServerFiles::when($state))
-                    ->placeholder('Never'),
-            ])
-            ->defaultSort('name')
-            ->emptyStateHeading('No schedules yet')
-            ->emptyStateDescription('A schedule does things on its own at the times you set: a restart every night, a backup every six hours.');
-    }
+    /* Under way --------------------------------------------------------------------------------------------------- */
 
     /**
-     * A schedule's form: its name; how often it runs, and only the fields that choice needs; what that comes to; and
-     * whether it runs at all, and when the server is off.
+     * The moment its next step comes, while its steps are under way; null when they are not. Pelican says a schedule is
+     * under way from its first step to its last, and runs it no further meanwhile; one whose next step is long past has
+     * lost it, as when the machine fell over between two steps, and would never run again.
      */
-    public static function form(Schema $schema): Schema
+    public static function underWay(Schedule $schedule): ?CarbonInterface
     {
-        $hydrate = fn (string $key) => function ($component, ?Schedule $record) use ($key) {
-            $fields = $record ? array_map(fn (string $field) => (string) $record->{$field}, self::FIELDS) : self::START;
-            $component->state(self::read(...$fields)[$key]);
-        };
+        if (!$schedule->is_processing) {
+            return null;
+        }
 
-        $mode = fn (string ...$modes) => fn (Get $get) => in_array($get('lv_mode'), $modes, true);
+        /** @var ?Task $next */
+        $next = $schedule->tasks->firstWhere('is_queued', true);
+        $at = $next ? $next->updated_at->copy()->addSeconds($next->time_offset) : $schedule->updated_at->copy();
 
-        // A field the choice reads: not kept on the schedule itself, and each change written into the cron fields.
-        $builder = fn ($component, string $key, string ...$modes) => $component
-            ->dehydrated(false)
-            ->afterStateHydrated($hydrate($key))
-            ->afterStateUpdated(fn (Get $get, Set $set) => self::apply($get, $set))
-            ->visible($modes === [] ? true : $mode(...$modes));
-
-        $time = fn () => $builder(TextInput::make('lv_time'), 'time', 'daily', 'weekly', 'monthly')
-            ->label('At')
-            ->placeholder('04:00')
-            ->required()
-            ->rule(fn () => function (string $attribute, mixed $value, \Closure $fail) {
-                if (self::time((string) $value) === null) {
-                    $fail('A time on the 24-hour clock, as 04:00 or 18:30.');
-                }
-            })
-            ->live(onBlur: true);
-
-        $cron = array_map(fn (string $field, string $label, string $start) => TextInput::make($field)
-            ->label($label)
-            ->default($start)
-            ->required()
-            ->extraInputAttributes(['class' => 'lv-cron'])
-            ->live(onBlur: true)
-            ->visible($mode('custom'))
-            ->dehydratedWhenHidden(), self::FIELDS, ['Minute', 'Hour', 'Day of month', 'Month', 'Day of week'], self::START);
-
-        return $schema
-            ->columns(1)
-            ->components([
-                TextInput::make('name')
-                    ->label('Name')
-                    ->placeholder('Nightly restart')
-                    ->autocomplete(false)
-                    ->maxLength(255)
-                    ->required(),
-                Section::make('When it runs')
-                    ->schema([
-                        // Labels a screen reader says, where the section's title says it for the eye.
-                        $builder(ToggleButtons::make('lv_mode'), 'mode')
-                            ->label('How often')
-                            ->hiddenLabel()
-                            ->options(self::HOW_OFTEN)
-                            ->inline()
-                            ->required()
-                            ->live(),
-                        Grid::make(['default' => 1, 'sm' => 2, 'lg' => 4])
-                            ->schema([
-                                $builder(TextInput::make('lv_minutes'), 'minutes', 'minutes')
-                                    ->label('Every')
-                                    ->integer()
-                                    ->minValue(1)
-                                    ->maxValue(59)
-                                    ->suffix('minutes')
-                                    ->required()
-                                    ->live(onBlur: true),
-                                $builder(TextInput::make('lv_hours'), 'hours', 'hours')
-                                    ->label('Every')
-                                    ->integer()
-                                    ->minValue(1)
-                                    ->maxValue(23)
-                                    ->suffix('hours')
-                                    ->required()
-                                    ->live(onBlur: true),
-                                $builder(TextInput::make('lv_past'), 'past', 'hours')
-                                    ->label('At')
-                                    ->integer()
-                                    ->minValue(0)
-                                    ->maxValue(59)
-                                    ->suffix('minutes past')
-                                    ->required()
-                                    ->live(onBlur: true),
-                                $builder(TextInput::make('lv_day'), 'day', 'monthly')
-                                    ->label('On day')
-                                    ->integer()
-                                    ->minValue(1)
-                                    ->maxValue(31)
-                                    ->helperText('Months without that day are skipped.')
-                                    ->required()
-                                    ->live(onBlur: true),
-                                $time(),
-                            ]),
-                        $builder(ToggleButtons::make('lv_days'), 'days', 'weekly')
-                            ->label('On')
-                            ->options(self::DAYS)
-                            ->multiple()
-                            ->inline()
-                            ->required()
-                            ->live(),
-                        Grid::make(['default' => 2, 'lg' => 5])
-                            ->schema($cron),
-                        TextEntry::make('lv_comes_to')
-                            ->label('What it comes to')
-                            ->hiddenLabel()
-                            ->state(fn (Get $get, ?Schedule $record) => self::facts($get, $record)),
-                    ]),
-                Grid::make(['default' => 1, 'md' => 2])
-                    ->schema([
-                        Toggle::make('is_active')
-                            ->label('On')
-                            ->helperText('Off, it runs only when you press Run now.')
-                            ->default(true)
-                            ->live(),
-                        Toggle::make('only_when_online')
-                            ->label('Only while the server is running')
-                            ->helperText('A time that comes while the server is off is skipped.')
-                            ->default(true),
-                    ]),
-                // A new schedule's tasks, where its own page will list them, headed as that list is: Pelican adds
-                // them only once the schedule is made, so the page says so, rather than leaving its last part unseen.
-                Section::make(new HtmlString(view('livery::table-head', [
-                    'title' => 'Tasks',
-                    'count' => '0 of ' . (int) config('panel.client_features.schedules.per_schedule_task_limit', 10),
-                ])->render()))
-                    ->visibleOn('create')
-                    ->extraAttributes(['class' => 'lv-tasks-to-come'])
-                    ->schema([
-                        TextEntry::make('lv_tasks_to_come')
-                            ->label('Tasks')
-                            ->hiddenLabel()
-                            ->state('What the schedule does, one task after another: a command, a restart, a backup. You add them as soon as it is created.'),
-                    ]),
-            ]);
+        return $at->lessThan(now()->subMinutes(10)) ? null : $at;
     }
 
-    /** The cron fields, written from the choice and its fields; left as they are while one of those is not yet whole. */
-    private static function apply(Get $get, Set $set): void
+    /** Lets go of the runs that lost their next step, so their schedules run again at their next time (LiveryProvider, every ten minutes). */
+    public static function letGo(): void
     {
-        // A time typed as "1830" or "18" reads back as "18:30" and "18:00".
-        if (($time = self::time((string) $get('lv_time'))) !== null && ($tidy = sprintf('%02d:%02d', ...$time)) !== $get('lv_time')) {
-            $set('lv_time', $tidy);
-        }
-
-        foreach (self::written($get) ?? [] as $index => $value) {
-            $set(self::FIELDS[$index], $value);
-        }
+        Schedule::query()->where('is_processing', true)->with('tasks')->get()
+            ->filter(fn (Schedule $schedule) => self::underWay($schedule) === null)
+            ->each(function (Schedule $schedule) {
+                $schedule->tasks()->update(['is_queued' => false]);
+                $schedule->forceFill(['is_processing' => false])->saveQuietly();
+            });
     }
 
-    /**
-     * The cron line the form's choice comes to as it stands: the five fields themselves for Custom, or null while a
-     * field the choice needs is not yet whole.
-     *
-     * @return list<string>|null
-     */
-    private static function written(Get $get): ?array
-    {
-        if ($get('lv_mode') === 'custom') {
-            return array_map(fn (string $field) => (string) $get($field), self::FIELDS);
-        }
+    /* Small parts ------------------------------------------------------------------------------------------------- */
 
-        return self::write([
-            'mode' => $get('lv_mode'),
-            'minutes' => $get('lv_minutes'),
-            'hours' => $get('lv_hours'),
-            'past' => $get('lv_past'),
-            'time' => $get('lv_time'),
-            'days' => $get('lv_days'),
-            'day' => $get('lv_day'),
-        ]);
+    /** Seconds as minutes, whole where they are. */
+    private static function minutes(int $seconds): int|float
+    {
+        return $seconds % 60 === 0 ? intdiv($seconds, 60) : $seconds / 60;
     }
 
-    /** What the form comes to, as the drawing's facts: when it runs in words, the next times, and the last. */
-    private static function facts(Get $get, ?Schedule $record): HtmlString
+    private static function wrapped(int|float $at): int|float
     {
-        $fields = self::written($get);
-        $next = $fields === null ? [] : self::next($fields);
-        $facts = [];
-
-        if ($fields === null) {
-            $facts['Runs'] = $get('lv_mode') === 'weekly' && blank($get('lv_days'))
-                ? 'Choose the days it runs on.'
-                : 'When the fields above are filled in.';
-        } elseif ($next === []) {
-            $facts['Runs'] = 'These five fields do not make a time a cron line can run at.';
-        } else {
-            $facts['Runs'] = self::describe(...$fields) ?? new HtmlString('<span class="lv-cron">' . e(implode(' ', $fields)) . '</span>');
-
-            if ($get('is_active') === false) {
-                $facts['Next'] = 'Not while it is off';
-            } else {
-                $facts['Next'] = self::upcoming($next[0]);
-                $then = [];
-                foreach (array_slice($next, 1) as $index => $at) {
-                    $then[] = self::upcoming($at, $next[$index]);
-                }
-                $facts['After that'] = implode(', then ', $then);
-            }
-        }
-
-        if ($record !== null) {
-            $facts['Last'] = $record->last_run_at ? ServerFiles::when($record->last_run_at) : 'Never';
-        }
-
-        // A schedule made on another clock runs on that clock until it is saved here.
-        if (filled($record?->timezone) && $record->timezone !== self::clock()) {
-            $facts['Clock'] = "Set on {$record->timezone} time; saving sets it on yours, " . self::clock() . '.';
-        }
-
-        return new HtmlString(view('livery::size-facts', ['facts' => $facts, 'class' => 'lv-facts-wide'])->render());
+        return $at >= self::DAY ? $at - self::DAY : $at;
     }
 
     private static function number(string $value, int $min, int $max): ?int
@@ -514,90 +381,43 @@ final class Schedules
     }
 
     /** "*" is every 1, "*\/n" every n. */
-    private static function every(string $value, int $max): ?int
+    private static function each(string $value, int $max): ?int
     {
-        if ($value === '*') {
-            return 1;
-        }
-
-        return preg_match('/^\*\/(\d+)$/', $value, $match) ? self::number($match[1], 1, $max) : null;
+        return $value === '*' ? 1 : (preg_match('/^\*\/(\d+)$/', $value, $match) ? self::number($match[1], 1, $max) : null);
     }
 
     /**
-     * A day-of-week field's days, as cron's numbers (Sunday 0), from a list such as "1-5" or "5,6".
+     * A day-of-week field's days, 0 for Monday, from a list such as "1-5" or "5,6"; null for one in other terms.
      *
-     * @return list<string>|null
+     * @return int[]|null
      */
     private static function days(string $value): ?array
     {
         $days = [];
         foreach (explode(',', $value) as $part) {
-            if (preg_match('/^(\d)(?:-(\d))?$/', $part, $match) !== 1) {
+            if (!preg_match('/^([0-7])(?:-([0-7]))?$/', $part, $match) || ($match[2] ?? $match[1]) < $match[1]) {
                 return null;
             }
-
-            $from = (int) $match[1];
-            $to = isset($match[2]) ? (int) $match[2] : $from;
-            if ($from > 7 || $to > 7 || $to < $from) {
-                return null;
-            }
-
-            foreach (range($from, $to) as $day) {
-                $days[] = (string) ($day % 7);
-            }
+            array_push($days, ...array_map(fn (int $day) => ($day + 6) % 7, range((int) $match[1], (int) ($match[2] ?? $match[1]))));
         }
 
-        return self::week($days);
+        return Collection::make($days)->unique()->sort()->values()->all();
     }
 
-    /**
-     * Days, Monday first, each once, as strings (PHP keeps DAYS' keys as numbers).
-     *
-     * @param array<int|string> $days
-     * @return list<string>
-     */
-    private static function week(array $days): array
-    {
-        $days = array_map('strval', $days);
-
-        return array_values(array_filter(array_map('strval', array_keys(self::DAYS)), fn (string $day) => in_array($day, $days, true)));
-    }
-
-    /** @param list<string> $days */
-    private static function dayList(array $days): string
-    {
-        $numbers = array_map('intval', $days);
-        sort($numbers);
-
-        // Monday to Friday reads as a range.
-        return $numbers === [1, 2, 3, 4, 5] ? '1-5' : implode(',', $numbers);
-    }
-
-    /** @param list<string> $days Monday first */
+    /** The days of a weekly one, as a person says them. @param int[] $days */
     private static function weekdays(array $days): string
     {
-        if ($days === ['1', '2', '3', '4', '5']) {
-            return 'Weekdays';
-        }
+        sort($days);
 
-        if ($days === ['6', '0']) {
-            return 'Weekends';
-        }
-
-        if (count($days) === 1) {
-            return 'Every ' . self::DAYS[$days[0]];
-        }
-
-        $names = array_map(fn (string $day) => self::DAYS[$day] . 's', $days);
-        $last = array_pop($names);
-
-        return implode(', ', $names) . ' and ' . $last;
+        return match (true) {
+            count($days) === 7 => 'Every day',
+            $days === [0, 1, 2, 3, 4] => 'Monday to Friday',
+            default => 'Every ' . Collection::make($days)->map(fn (int $day) => self::DAYS[$day])->join(', ', ' and '),
+        };
     }
 
     private static function ordinal(int $day): string
     {
-        $suffix = in_array($day % 100, [11, 12, 13], true) ? 'th' : (['th', 'st', 'nd', 'rd'][$day % 10] ?? 'th');
-
-        return $day . $suffix;
+        return $day . (in_array($day % 100, [11, 12, 13], true) ? 'th' : (['th', 'st', 'nd', 'rd'][$day % 10] ?? 'th'));
     }
 }

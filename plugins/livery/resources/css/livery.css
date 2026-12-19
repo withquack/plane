@@ -14,6 +14,7 @@
 @import "@fontsource/ibm-plex-mono/400.css";
 @import "./screens.css";
 @import "./files.css";
+@import "./schedules.css";
 
 :root {
     /* Square corners. A tag, a switch and a dot stay round: rounded-full is not one of these. */
@@ -1442,41 +1443,6 @@ div.fi-select-input {
         font-weight: 600;
         line-height: 1.25rem;
     }
-}
-
-/* A server's size, as the list of servers shows its gauges: each figure's name in 12px gray over it, six to a row
-   where there is room. */
-.lv-facts {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
-    gap: 1rem 1.5rem;
-    margin: 0;
-
-    & dt {
-        color: #a8a8a8;
-        font-size: 0.75rem;
-        line-height: 1rem;
-        letter-spacing: 0.32px;
-    }
-
-    & dd {
-        margin: 0.25rem 0 0;
-        color: #f4f4f4;
-        font-size: 0.875rem;
-        line-height: 1.25rem;
-    }
-}
-
-/* What a schedule comes to (Schedules::facts): "Runs Every day at 04:00", "After that 18:00, Tomorrow, 00:00", each
-   longer than a server's figures, so four to a row at most. */
-.lv-facts.lv-facts-wide {
-    grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
-}
-
-/* A cron line, a command, a path: values, in Plex Mono, as the design's code and values are. */
-.lv-cron {
-    font-family: var(--mono-font-family, "IBM Plex Mono"), monospace;
-    letter-spacing: 0;
 }
 
 /* A figure that warns: yellow. */

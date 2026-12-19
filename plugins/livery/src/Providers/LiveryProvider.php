@@ -19,15 +19,14 @@ use App\Filament\Server\Resources\Backups\BackupResource;
 use App\Filament\Server\Resources\Backups\Pages\ListBackups;
 use App\Filament\Server\Resources\Files\Pages\EditFiles;
 use App\Filament\Server\Resources\Files\Pages\ListFiles;
-use App\Filament\Server\Resources\Schedules\Pages\CreateSchedule;
-use App\Filament\Server\Resources\Schedules\Pages\EditSchedule;
-use App\Filament\Server\Resources\Schedules\Pages\ViewSchedule;
-use App\Filament\Server\Resources\Schedules\ScheduleResource;
+use App\Filament\Server\Resources\Schedules\Pages\ListSchedules;
 use App\Filament\Server\Resources\Subusers\Pages\ListSubusers;
 use App\Filament\Server\Resources\Subusers\SubuserResource;
 use App\Filament\Server\Resources\Webhooks\WebhookResource;
 use App\Models\Backup;
 use App\Models\Server;
+use App\Services\Schedules\ProcessScheduleService;
+use DateTimeZone;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\CreateAction;
@@ -35,7 +34,6 @@ use Filament\Auth\Http\Responses\Contracts\LogoutResponse;
 use Filament\Facades\Filament;
 use Filament\Forms\View\FormsIconAlias;
 use Filament\Notifications\Livewire\Notifications;
-use Filament\Schemas\Schema;
 use Filament\Support\Enums\Alignment;
 use Filament\Support\Enums\VerticalAlignment;
 use Filament\Support\Facades\FilamentIcon;
@@ -44,6 +42,7 @@ use Filament\Tables\Table;
 use GuzzleHttp\TransportSharing;
 use GuzzleHttp\Utils;
 use Illuminate\Auth\Events\Authenticated;
+use Illuminate\Console\Scheduling\Schedule as Scheduling;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -74,13 +73,11 @@ use QuackHost\Livery\Pages\ServerCreate;
 use QuackHost\Livery\Pages\ServerFileEditor;
 use QuackHost\Livery\Pages\ServerFiles;
 use QuackHost\Livery\Pages\ServerList;
-use QuackHost\Livery\Pages\ServerScheduleCreate;
-use QuackHost\Livery\Pages\ServerScheduleEdit;
-use QuackHost\Livery\Pages\ServerScheduleView;
+use QuackHost\Livery\Pages\ServerSchedules;
 use QuackHost\Livery\Pages\ServerSettings;
 use QuackHost\Livery\Pages\ServerStaff;
 use QuackHost\Livery\Schedules;
-use QuackHost\Livery\ScheduleTasks;
+use QuackHost\Livery\ScheduleRuns;
 use QuackHost\Livery\ServerProfile;
 use QuackHost\Livery\SetUpAgain;
 use QuackHost\Livery\ProviderAccount;
@@ -97,6 +94,9 @@ class LiveryProvider extends ServiceProvider
         'filament.server.resources.ports.index' => 'settings#ports',
         'filament.server.resources.databases.index' => 'settings#databases',
         'filament.server.resources.activities.index' => 'staff#activity',
+        'filament.server.resources.schedules.create' => 'schedules',
+        'filament.server.resources.schedules.view' => 'schedules',
+        'filament.server.resources.schedules.edit' => 'schedules',
     ];
 
     /**
@@ -117,9 +117,8 @@ class LiveryProvider extends ServiceProvider
         $this->app->bind(ListServers::class, ServerList::class);
         $this->app->bind(Settings::class, ServerSettings::class);
         $this->app->bind(ListFiles::class, ServerFiles::class);
-        $this->app->bind(CreateSchedule::class, ServerScheduleCreate::class);
-        $this->app->bind(EditSchedule::class, ServerScheduleEdit::class);
-        $this->app->bind(ViewSchedule::class, ServerScheduleView::class);
+        $this->app->bind(ListSchedules::class, ServerSchedules::class);
+        $this->app->bind(ProcessScheduleService::class, ScheduleRuns::class);
         $this->app->bind(ListBackups::class, ServerBackups::class);
         $this->app->bind(CreateServer::class, ServerCreate::class);
         $this->app->bind(EditFiles::class, ServerFileEditor::class);
@@ -162,11 +161,12 @@ class LiveryProvider extends ServiceProvider
 
         // Times as the reader's own clock has them: Pelican keeps them in UTC and writes them in each account's
         // timezone, which here is the one the browser says it is in (the lv_tz cookie, set by keys.blade.php), for as
-        // long as the request lasts. The cookie is the browser's own word, so it is read as it is, not decrypted.
+        // long as the request lasts. The cookie is the browser's own word, so it is read as it is, not decrypted; and an old
+        // name is one too, as Chrome says Asia/Calcutta for India.
         EncryptCookies::except(['lv_tz']);
         Event::listen(Authenticated::class, function (Authenticated $event) {
             $timezone = request()->cookie('lv_tz');
-            if (is_string($timezone) && in_array($timezone, timezone_identifiers_list(), true) && isset($event->user->timezone)) {
+            if (is_string($timezone) && in_array($timezone, timezone_identifiers_list(DateTimeZone::ALL_WITH_BC), true) && isset($event->user->timezone)) {
                 $event->user->timezone = $timezone;
             }
         });
@@ -174,10 +174,7 @@ class LiveryProvider extends ServiceProvider
         Livewire::component(ServerList::class, ServerList::class);
         Livewire::component(ServerSettings::class, ServerSettings::class);
         Livewire::component(ServerFiles::class, ServerFiles::class);
-        Livewire::component(ServerScheduleCreate::class, ServerScheduleCreate::class);
-        Livewire::component(ServerScheduleEdit::class, ServerScheduleEdit::class);
-        Livewire::component(ServerScheduleView::class, ServerScheduleView::class);
-        Livewire::component(ScheduleTasks::class, ScheduleTasks::class);
+        Livewire::component(ServerSchedules::class, ServerSchedules::class);
         Livewire::component(ServerBackups::class, ServerBackups::class);
         Livewire::component(ServerCreate::class, ServerCreate::class);
         Livewire::component(ServerFileEditor::class, ServerFileEditor::class);
@@ -215,9 +212,6 @@ class LiveryProvider extends ServiceProvider
         // The other lists whose buttons Pelican draws as pictures, headed as the drawing heads a list: what it is, how
         // many it holds of how many it may where there is a limit, and its buttons in words at the far end. Webhooks
         // have no filter worth its picture.
-        // Schedules in words: when each runs, as the drawing says it, and a form that asks how often, not for cron.
-        ScheduleResource::modifyTable(fn (Table $table) => Schedules::table($table));
-        ScheduleResource::modifyForm(fn (Schema $schema) => Schedules::form($schema));
         WebhookResource::modifyTable(fn (Table $table) => Words::head($table, 'Webhooks', words: ['create' => 'New webhook'])
             ->filters([])
             ->emptyStateHeading('No webhooks yet'));
@@ -269,6 +263,9 @@ class LiveryProvider extends ServiceProvider
             }
         });
         Route::get('server/{server}/users', fn (string $server) => redirect("/server/$server/staff"))->middleware('web');
+
+        // A schedule whose run lost its next step, as when the machine fell over between two, runs again at its next time.
+        $this->callAfterResolving(Scheduling::class, fn (Scheduling $scheduling) => $scheduling->call(Schedules::letGo(...))->everyTenMinutes());
 
         // Setting a server up again goes on as Wings says each step is done, without the page (SetUpAgain).
         SetUpAgain::boot();
