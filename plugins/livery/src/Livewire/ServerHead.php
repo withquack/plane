@@ -17,6 +17,7 @@ use Livewire\Component;
 use QuackHost\Livery\FollowRestart;
 use QuackHost\Livery\Game;
 use QuackHost\Livery\People;
+use QuackHost\Livery\Players;
 use QuackHost\Livery\Power;
 use QuackHost\Livery\SetUpAgain;
 
@@ -30,6 +31,8 @@ use QuackHost\Livery\SetUpAgain;
  * it stands where Stop stood and ends the server without saving: what goes, by the game's own saves, and what stays, then
  * why a stop takes time, as waiting costs nothing, and, in a restart, that the server starts again after. Staff who may
  * not start and stop it see no buttons.
+ *
+ * While it runs it says how many are on, last on its line, so nothing moves as it comes.
  *
  * A press goes to Wings from here, on whichever screen it was made, and the state beside the name follows it: asked for
  * every two seconds while the server starts or stops, or told by the console's own connection where that is open.
@@ -79,6 +82,10 @@ class ServerHead extends Component
     #[Locked]
     public bool $onConsole = false;
 
+    /** "3 of 20 on", while it runs, as that is who a press on Stop or Restart sends off; where the game says. */
+    #[Locked]
+    public string $playing = '';
+
     /** Set up again was pressed, and waits for the backup taken first. */
     #[Locked]
     public bool $awaiting = false;
@@ -117,6 +124,15 @@ class ServerHead extends Component
 
         $this->expects = null;
         $this->server->refresh();
+    }
+
+    /** How many are on: asked once the page is there, and by the console as it sees someone come or go. */
+    #[On('livery-players')]
+    public function count(): void
+    {
+        $runs = !$this->server->isInConflictState() && $this->server->retrieveStatus() === ContainerStatus::Running;
+        $players = $runs ? Players::of($this->server) : null;
+        $this->playing = isset($players['playing'], $players['places']) ? "{$players['playing']} of {$players['places']} on" : '';
     }
 
     /** Settings renamed it. */
@@ -246,7 +262,14 @@ class ServerHead extends Component
         [$lost, $wait] = $this->forcing ? Game::forced($this->server) : ['', ''];
         $may = fn (SubuserPermission $permission) => (bool) user()?->can($permission, $this->server);
 
+        // Players, whose first panel counts them, leaves them out here.
+        $counts = $status === ContainerStatus::Running && $free && !str_ends_with($this->route, '.players');
+        if (!$counts) {
+            $this->playing = '';
+        }
+
         return view('livery::server-head', [
+            'counts' => $counts,
             'word' => $word,
             'color' => $color,
             'lost' => $lost,

@@ -1164,38 +1164,170 @@ select.lv-field {
 }
 
 /* ---- The console -----------------------------------------------------------------------------------------------
- * The log, black, in Plex Mono on 20px lines: a whole number of them, so it never shows half a line, as many as the
- * window has room for with the line for commands and the tiles under it, so the whole console fits the window. Its room
- * is set here, from the first frame, and xterm puts in it the lines it holds. */
+ * The log, black, in Plex Mono on 20px lines: a whole number of them, with 12px over and under, so at its foot it never
+ * shows half a line; as many as the window has room for with the line for commands and the tiles under it, so the whole
+ * console fits the window. */
 
 .fi-console-page .fi-page-content,
 .fi-console-page .fi-wi {
     gap: 0;
 }
 
-.console-wrapper #terminal {
-    box-sizing: border-box;
-    height: calc(20 * 20px + 24px);
-    overflow: hidden;
-    padding: 12px 0 12px 16px;
-    border-radius: 0;
+.lv-console-box {
+    position: relative;
+    display: flex;
+    flex-direction: column;
     background: #000000;
 }
 
+.lv-log {
+    height: calc(20 * 20px + 12px);
+    padding-block: 12px;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+    color: #c6c6c6;
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    letter-spacing: 0;
+
+    &:focus-visible {
+        outline: 2px solid #ffffff;
+        outline-offset: -2px;
+    }
+
+    /* A line fills the log from edge to edge, so one that is lit does too, and one too long for it hangs two characters in. */
+    & > p {
+        padding-inline: calc(1rem + 2ch) 1rem;
+        text-indent: -2ch;
+        white-space: pre-wrap;
+    }
+
+    /* The stamp is the same on every line, so it is quieter than the words. */
+    & .lv-stamp {
+        color: #8d8d8d;
+
+        & > i {
+            font-style: normal;
+        }
+    }
+
+    /* What players say to each other is the brightest. */
+    & > .chat {
+        color: #f4f4f4;
+    }
+
+    & > .warn {
+        color: #f1c21b;
+    }
+
+    & > .error {
+        color: #ff8389;
+    }
+
+    & > .done {
+        color: #42be65;
+    }
+
+    /* Written at the moment pointed at in a figure, or last pressed there. */
+    & > .lit {
+        background: #393939;
+    }
+
+    & > :is(.warn, .error, .lit) .lv-stamp {
+        color: inherit;
+    }
+
+    /* QuackPlane's own: what happened to the server. */
+    & > .plane::before {
+        content: "QuackPlane ";
+        color: #78a9ff;
+    }
+}
+
 @media (min-width: 42rem) {
-    .console-wrapper #terminal {
-        height: calc(round(down, max(16rem, 100dvh - 544px), 20px) + 24px);
+    .lv-log {
+        height: calc(round(down, max(16rem, 100dvh - 532px), 20px) + 12px);
     }
 }
 
 @media (min-width: 66rem) {
-    .console-wrapper #terminal {
-        height: calc(round(down, max(16rem, 100dvh - 396px), 20px) + 24px);
+    .lv-log {
+        height: calc(round(down, max(16rem, 100dvh - 384px), 20px) + 12px);
     }
 }
 
-.console-wrapper .xterm .xterm-rows > div {
-    padding: 0;
+/* On a phone an ordinary line's stamp is its time alone, any other its time and its level: the whole is half a line there. */
+@media (max-width: 41.99rem) {
+    .lv-log .lv-stamp {
+        & > i {
+            display: none;
+        }
+
+        &[data-level]::after {
+            content: attr(data-level) " ";
+        }
+    }
+}
+
+/* Over the log's foot, which makes room for it. */
+.lv-offer {
+    position: absolute;
+    inset: auto 0 2.5rem;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    height: 2.5rem;
+    padding-inline: 1rem 0.25rem;
+    background: #393939;
+    color: #f4f4f4;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    letter-spacing: 0.16px;
+
+    &[hidden] {
+        display: none;
+    }
+
+    & > p {
+        min-width: 0;
+        margin-inline-end: auto;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    & > .lv-buttons {
+        flex-wrap: nowrap;
+    }
+
+    & .lv-btn-quiet:hover {
+        background: #525252;
+    }
+}
+
+.lv-offering .lv-log {
+    padding-bottom: 52px;
+}
+
+@media (max-width: 41.99rem) {
+    .lv-offer-wide {
+        display: none;
+    }
+}
+
+.lv-log-newest {
+    position: absolute;
+    right: 1rem;
+    bottom: 3.5rem;
+
+    &[hidden] {
+        display: none;
+    }
+}
+
+.lv-offering .lv-log-newest {
+    bottom: 6rem;
 }
 
 .lv-prompt {
@@ -1298,7 +1430,8 @@ select.lv-field {
     }
 }
 
-/* What the server uses: four tiles, 132px tall, their line 40px; two to a row below 1056px. */
+/* What the server uses: four tiles, 132px tall, their line 40px; two to a row below 1056px. Until 1536px Network, which
+   has two values, has more of the row, so they keep to one line. */
 .lv-figures {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1311,66 +1444,95 @@ select.lv-field {
     font-variant-numeric: tabular-nums;
 
     & > figure {
-        position: relative;
         min-width: 0;
         padding: 1rem;
         background: #262626;
+        /* A moment is followed sideways, by a finger too, and the page still scrolls up and down under it. */
+        touch-action: pan-y;
     }
+}
 
-    & figcaption > span {
-        display: block;
+/* Its name, and across from it the time of the moment pointed at, a link's blue where the server wrote something then. */
+.lv-figure-name {
+    display: flex;
+    column-gap: 0.5rem;
+    color: #c6c6c6;
+
+    & > span:first-child {
+        min-width: 0;
+        margin-inline-end: auto;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
+}
 
-    & figcaption > span:first-child {
-        color: #c6c6c6;
-    }
+.lv-figure-leads {
+    cursor: pointer;
+}
 
-    & figcaption > .lv-figure-now {
-        display: flex;
-        flex-wrap: wrap;
-        column-gap: 1rem;
-        min-height: 1.5rem;
-        font-size: 1rem;
-        line-height: 1.5rem;
-        letter-spacing: 0;
+.lv-figure-now {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 1rem;
+    min-height: 1.5rem;
+    font-size: 1rem;
+    line-height: 1.5rem;
+    letter-spacing: 0;
 
-        & > span {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.5rem;
-            white-space: nowrap;
+    & > span:has(> i) {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        white-space: nowrap;
 
-            & > span {
-                color: #a8a8a8;
-            }
+        & > span:not([data-value]) {
+            color: #a8a8a8;
         }
+    }
 
-        & i {
-            flex: none;
-            width: 0.5rem;
-            height: 0.5rem;
-            background: #1192e8;
+    & i {
+        flex: none;
+        width: 0.5rem;
+        height: 0.5rem;
+        background: #1192e8;
 
-            &.lv-figure-out {
-                background: #ee5396;
-            }
+        &.lv-figure-out {
+            background: #ee5396;
         }
     }
 }
 
 @media (min-width: 42rem) {
-    .lv-figures figcaption > .lv-figure-now {
+    .lv-figure-now {
         min-height: 1.75rem;
-        font-size: 1.25rem;
         line-height: 1.75rem;
 
+        /* On a whole pixel at 125%, and level with the small letters. */
         & i {
             margin-top: 0.25rem;
+        }
+
+        /* As wide as its longest, so the second holds still as it changes. */
+        & > span:first-child:has(> i) > [data-value] {
+            min-width: 8ch;
         }
     }
 }
 
 @media (min-width: 66rem) {
+    .lv-figures {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr);
+    }
+}
+
+@media (min-width: 82rem) {
+    .lv-figure-now {
+        font-size: 1.25rem;
+    }
+}
+
+@media (min-width: 96rem) {
     .lv-figures {
         grid-template-columns: repeat(4, minmax(0, 1fr));
     }
@@ -1380,6 +1542,11 @@ select.lv-field {
     position: relative;
     height: 2.5rem;
     margin-top: 0.75rem;
+
+    &:focus-visible {
+        outline: 2px solid #ffffff;
+        outline-offset: 4px;
+    }
 
     & > svg {
         width: 100%;
@@ -1414,33 +1581,33 @@ select.lv-field {
     }
 }
 
+/* The moment pointed at: a hairline, and a square where each line is then. */
 .lv-figure-at {
     position: absolute;
-    top: 0;
-    bottom: 0;
-    width: 1px;
-    background: #c6c6c6;
+    inset: 0;
     pointer-events: none;
 
     &[hidden] {
         display: none;
     }
-}
 
-/* The moment pointed at, over the name and the value. */
-.lv-figure-reading {
-    position: absolute;
-    inset: 0 0 auto;
-    display: flex;
-    align-items: center;
-    height: 4rem;
-    padding-inline: 1rem;
-    background: #393939;
-    white-space: pre-wrap;
-    pointer-events: none;
+    & > span {
+        position: absolute;
+        inset-block: 0;
+        width: 1px;
+        background: #c6c6c6;
+    }
 
-    &[hidden] {
-        display: none;
+    & > i {
+        position: absolute;
+        width: 0.5rem;
+        height: 0.5rem;
+        margin: -4px 0 0 -3.5px;
+        background: #1192e8;
+
+        &.lv-figure-out {
+            background: #ee5396;
+        }
     }
 }
 

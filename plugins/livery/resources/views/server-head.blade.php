@@ -29,6 +29,9 @@
             @if ($owner)
                 <span>{{ $owner }}'s server</span>
             @endif
+            @if ($playing !== '')
+                <span>{{ $playing }}</span>
+            @endif
         </p>
     </div>
 
@@ -61,6 +64,11 @@
 
     @if ($fault)
         <p class="lv-head-band lv-wrong" role="alert" wire:key="fault">{{ $fault }}</p>
+    @endif
+
+    {{-- Asked once the page is there, as a game may take a second to say. --}}
+    @if ($counts)
+        <span wire:key="count" wire:init="count" hidden></span>
     @endif
 
     {{-- Asked again while something goes on. An element of its own, as Livewire only pauses a poll taken off one. --}}
