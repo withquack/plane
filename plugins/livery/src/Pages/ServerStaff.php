@@ -165,6 +165,8 @@ class ServerStaff extends ListSubusers
         return [
             'server' => $server,
             'permissions' => self::permissions(),
+            // Nobody gives what they don't have: those a member of staff lacks are not theirs to tick.
+            'mayGive' => array_filter(self::permissions(), fn (array $one) => collect($one['of'])->every(fn (string $permission) => user()?->can($permission, $server))),
             'members' => $server->subusers()->with('user')->get()->filter(fn (Subuser $one) => $one->user !== null)->values(),
             'mayChange' => $can(SubuserPermission::UserUpdate),
             'mayRemove' => $can(SubuserPermission::UserDelete),

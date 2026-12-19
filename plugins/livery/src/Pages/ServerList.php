@@ -101,7 +101,7 @@ class ServerList extends ListServers
             in_array($status, [ContainerStatus::Starting, ContainerStatus::Restarting], true) => 'arrive',
             // How many are on isn't known: lit, with the one goose who came home.
             $status === ContainerStatus::Running && $playing === null => 'arrive',
-            $status === ContainerStatus::Running => $playing > 0 ? 'flock' . min($playing, self::FLOCK) : 'up',
+            $status === ContainerStatus::Running => $playing > 0 ? 'flock' . min($playing, self::FLOCK) : 'idle',
             default => 'stopped',
         };
 

@@ -50,7 +50,7 @@
                     @foreach ($permissions as $id => $one)
                         @php($has = ServerStaff::has($member, $one['of']))
                         <label class="lv-tick" wire:key="member-{{ $member->id }}-{{ $id }}-{{ $has }}">
-                            <input type="checkbox" class="lv-check" aria-label="{{ $one['name'] }}: {{ $name }}{{ $has === 'some' ? ', some of it' : '' }}" @checked($has === 'on') @if ($has === 'some') x-init="$el.indeterminate = true" title="Some of it" @endif @disabled($self || ! $mayChange) wire:change="toggle({{ $member->id }}, '{{ $id }}', $event.target.checked)" />
+                            <input type="checkbox" class="lv-check" aria-label="{{ $one['name'] }}: {{ $name }}{{ $has === 'some' ? ', some of it' : '' }}" @checked($has === 'on') @if ($has === 'some') x-init="$el.indeterminate = true" title="Some of it" @endif @disabled($self || ! $mayChange || ! isset($mayGive[$id])) wire:change="toggle({{ $member->id }}, '{{ $id }}', $event.target.checked)" />
                             <span>{{ $one['name'] }}</span>
                         </label>
                     @endforeach
@@ -105,7 +105,7 @@
                         </div>
                         <fieldset class="lv-grant">
                             <legend class="lv-label">What they may do</legend>
-                            @foreach ($permissions as $id => $one)
+                            @foreach ($mayGive as $id => $one)
                                 <label class="lv-tick"><input type="checkbox" class="lv-check" value="{{ $id }}" wire:model="grant" /><span>{{ $one['name'] }}</span></label>
                             @endforeach
                         </fieldset>
