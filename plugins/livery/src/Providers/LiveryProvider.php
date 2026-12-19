@@ -55,7 +55,6 @@ use Illuminate\Support\Facades\View;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\ServiceProvider;
 use Livewire\Livewire;
-use QuackHost\Livery\AccountEmail;
 use QuackHost\Livery\Admin;
 use QuackHost\Livery\Features;
 use QuackHost\Livery\Language;
@@ -84,6 +83,7 @@ use QuackHost\Livery\Schedules;
 use QuackHost\Livery\ScheduleTasks;
 use QuackHost\Livery\ServerProfile;
 use QuackHost\Livery\SetUpAgain;
+use QuackHost\Livery\ProviderAccount;
 use QuackHost\Livery\SingleLogout;
 use QuackHost\Livery\StaleCallback;
 use QuackHost\Livery\UnknownProvider;
@@ -344,8 +344,8 @@ class LiveryProvider extends ServiceProvider
 
         // Logged out at the account provider, logged out here too (SingleLogout).
         SingleLogout::boot();
-        // An address changed at the account provider, changed here too (AccountEmail).
-        AccountEmail::boot();
+        // An account changed or deleted at the account provider, changed or deleted here too (ProviderAccount).
+        ProviderAccount::boot();
 
         // Sent back from the account provider a second time for one log-in: on to the panel, not a 500 (StaleCallback).
         StaleCallback::boot($this->app->make(ExceptionHandler::class));
