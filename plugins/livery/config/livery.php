@@ -1,9 +1,26 @@
 <?php
 
-// What a deployment tells livery, from its environment. Pelican reads this file as config('livery').
+// What a deployment tells livery, from its environment, and the games it names. Pelican reads this file as
+// config('livery').
 return [
     // Where a browser goes once logged out: the account provider's own log out, when people log in only through it, so
     // that logging out of the panel logs out there too. Without it, the panel's login page. The other way round, logging
     // out at the provider logs out here, is SingleLogout's, at /livery/logout/{provider}, and needs nothing set here.
     'logout_url' => env('LIVERY_LOGOUT_URL'),
+
+    // The games, by the UUID of the egg a server runs: what its players call the game, the port it has unless told
+    // otherwise, and how its address is said to a player (Game.php). "own": the address alone while the port is the
+    // game's usual one, as the game finds it by itself. "apart": the port after the address, as the game asks for it in
+    // a field of its own. "with": the port always in the address, as the game takes none without it. An egg not named
+    // here goes by its own name, with its port in its address.
+    'games' => [
+        // Paper, Fabric and NeoForge
+        '5da37ef6-58da-4169-90a6-e683e1721247' => ['name' => 'Minecraft: Java Edition', 'port' => 25565, 'says' => 'own'],
+        '78b02ebb-fec8-49c5-943c-ca4aa117b693' => ['name' => 'Minecraft: Java Edition', 'port' => 25565, 'says' => 'own'],
+        '28e62947-18cc-4f5e-8b49-8dac9476bda9' => ['name' => 'Minecraft: Java Edition', 'port' => 25565, 'says' => 'own'],
+        'a03036b8-8c1b-4c8a-80be-018baad3dcaf' => ['name' => 'Minecraft: Bedrock Edition', 'port' => 19132, 'says' => 'apart'],
+        'e83700ed-d145-454a-add1-230e027c72ee' => ['name' => 'Terraria', 'port' => 7777, 'says' => 'own'],
+        '6dfb0986-d542-47a4-aea6-c89255926d64' => ['name' => 'Hytale', 'port' => 5520, 'says' => 'with'],
+        'af693402-1618-49e0-8678-0818aae9b92e' => ['name' => 'Valheim', 'port' => 2456, 'says' => 'with'],
+    ],
 ];

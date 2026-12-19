@@ -1,13 +1,13 @@
-{{-- Pages ready before they are asked for. Once a page has settled, the pages in the list down the left are fetched in
-     the background, one at a time, by Livewire's own prefetch (as if each link were pointed at), so opening one shows it
-     at once; fresh.blade.php brings such a copy up to date if it has aged. Not in local development: PHP's own server
-     there answers one request at a time, so the background fetches would queue in front of the reader's clicks. Kept
-     across page changes (data-navigate-once). --}}
+{{-- Pages ready before they are asked for. Once a page has settled, the screens in the navbar, and the pages in the
+     admin side's list, are fetched in the background, one at a time, by Livewire's own prefetch (as if each link were
+     pointed at), so opening one shows it at once; fresh.blade.php brings such a copy up to date if it has aged. Not in
+     local development: PHP's own server there answers one request at a time, so the background fetches would queue in
+     front of the reader's clicks. Kept across page changes (data-navigate-once). --}}
 <script data-navigate-once>
     (() => {
         let timer;
 
-        const links = () => [...document.querySelectorAll('.fi-sidebar-nav a[href]')].filter((link) =>
+        const links = () => [...document.querySelectorAll('.lv-screens a[href], .fi-sidebar-nav a[href]')].filter((link) =>
             [...link.attributes].some((attribute) => attribute.name.startsWith('wire:navigate'))
             && link.href !== window.location.href
             && !new URL(link.href).pathname.startsWith('/admin'));

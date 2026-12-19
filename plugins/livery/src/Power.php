@@ -1,0 +1,86 @@
+<?php
+
+namespace QuackHost\Livery;
+
+use App\Enums\ContainerStatus;
+use App\Enums\ServerState;
+use App\Models\ActivityLog;
+use App\Models\Server;
+use Illuminate\Support\Carbon;
+
+/**
+ * How a server is, in the words and colors design's States gives each state: green asks nothing, blue is under way,
+ * gray is as someone left it or not known, red has gone wrong. And since when, in a few words beside its address.
+ */
+final class Power
+{
+    /** @return array{0: string, 1: string} the word, and its color: green, blue, gray or red */
+    public static function of(Server $server, ?ContainerStatus $status = null): array
+    {
+        if ($server->node->isUnderMaintenance()) {
+            return ['Maintenance', 'blue'];
+        }
+
+        if ($server->transfer) {
+            return ['Moving', 'blue'];
+        }
+
+        return match ($server->status) {
+            ServerState::Installing => ['Setting up', 'blue'],
+            ServerState::RestoringBackup => ['Restoring', 'blue'],
+            ServerState::Suspended => ['Suspended', 'red'],
+            ServerState::InstallFailed, ServerState::ReinstallFailed => ['Setup stopped', 'red'],
+            default => match ($status ?? $server->retrieveStatus()) {
+                ContainerStatus::Running => ['Running', 'green'],
+                ContainerStatus::Starting, ContainerStatus::Restarting => ['Starting', 'blue'],
+                ContainerStatus::Stopping => ['Stopping', 'blue'],
+                ContainerStatus::Missing => ["Can't tell right now", 'gray'],
+                default => ['Stopped', 'gray'],
+            },
+        };
+    }
+
+    /**
+     * "Up since 01:23", from how long Wings says it has run; "Stopped yesterday at 22:14", when the last thing anyone
+     * did to its power was to stop it. Nothing where neither is known.
+     */
+    public static function since(Server $server, ContainerStatus $status): ?string
+    {
+        if ($server->isInConflictState() || $status === ContainerStatus::Missing) {
+            return null;
+        }
+
+        if ($status === ContainerStatus::Running) {
+            $uptime = (int) ($server->retrieveResources()['uptime'] ?? 0);
+
+            return $uptime > 0 ? 'Up since ' . self::when(now()->subMillis($uptime)) : null;
+        }
+
+        if (!$status->isStartable()) {
+            return null;
+        }
+
+        $last = ActivityLog::query()
+            ->whereHas('subjects', fn ($query) => $query->where('subject_id', $server->id)->where('subject_type', $server->getMorphClass()))
+            ->where('event', 'like', 'server:power.%')
+            ->latest('timestamp')
+            ->first(['id', 'event', 'timestamp']);
+
+        return in_array($last?->event, ['server:power.stop', 'server:power.kill'], true) ? 'Stopped ' . self::when($last->timestamp, 'at ') : null;
+    }
+
+    /** A time in a sentence, on the reader's own clock: "01:23" today, "yesterday at 22:14", "on December 6 at 22:14". */
+    public static function when(Carbon|\DateTimeInterface $time, string $today = ''): string
+    {
+        $time = Carbon::instance($time)->setTimezone(user()->timezone ?? 'UTC');
+        $now = now($time->getTimezone());
+
+        return match (true) {
+            $time->isSameDay($now) => $today . $time->format('H:i'),
+            $time->isSameDay($now->copy()->addDay()) => 'tomorrow at ' . $time->format('H:i'),
+            $time->isSameDay($now->copy()->subDay()) => 'yesterday at ' . $time->format('H:i'),
+            $time->greaterThan($now->copy()->subDays(6)) => $time->format('l') . ' at ' . $time->format('H:i'),
+            default => ($today === '' ? '' : 'on ') . $time->format($time->isSameYear($now) ? 'F j' : 'F j, Y') . ' at ' . $time->format('H:i'),
+        };
+    }
+}

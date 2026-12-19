@@ -1,0 +1,114 @@
+<?php
+
+namespace QuackHost\Livery\Livewire;
+
+use App\Models\Server;
+use Filament\Actions\Concerns\InteractsWithActions;
+use Filament\Actions\Contracts\HasActions;
+use Filament\Facades\Filament;
+use Filament\Livewire\Concerns\HasUserMenu;
+use Filament\Navigation\NavigationItem;
+use Filament\Schemas\Concerns\InteractsWithSchemas;
+use Filament\Schemas\Contracts\HasSchemas;
+use Filament\Support\Components\Attributes\Unexposed;
+use Illuminate\Contracts\View\View;
+use Illuminate\Support\Collection;
+use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
+use Livewire\Component;
+use QuackHost\Livery\Pages\ServerSettings;
+
+/**
+ * QuackPlane's navbar, in the place of Filament's bar along the top: quack.host's strip, at its sizes and inside its
+ * 1584px, as the drawing has it (drawings/plane, components/navbar.astro in design). Its near end is this site, the
+ * goose and "QuackPlane", which lead to the list of servers, then the screens of the server being looked at, where
+ * quack.host has its pages. Its far end is the ways out: Fly home, then the account.
+ *
+ * A server has nine screens, as many as there are keys for them, one short word each, so they fit on one line from
+ * 1056px; below that they are in a menu under the strip. Each is shown only to whoever may use it, which the pages
+ * themselves say. What is set once, the software, the ports, the databases, shares Settings, and who did what is on
+ * Staff, so Pelican's pages for those have no place of their own here (LEFT_OUT).
+ */
+class Navbar extends Component implements HasActions, HasSchemas
+{
+    use HasUserMenu;
+    use InteractsWithActions;
+    use InteractsWithSchemas;
+    use ShowsSupportPin;
+
+    /** A server's screens, by the last part of their address, in the order of the strip. */
+    private const SCREENS = ['console', 'files', 'plugins', 'mods', 'worlds', 'backups', 'schedules', 'players', 'staff', 'settings'];
+
+    /** A screen reached from another, which the strip marks as current while it is open. */
+    private const UNDER = ['modpack' => ['plugins', 'mods'], 'migrate' => ['worlds']];
+
+    /** Pelican's pages that are part of another screen here, and the ones QuackPlane leaves out. */
+    private const LEFT_OUT = ['startup', 'ports', 'databases', 'activities', 'webhooks', 'mounts'];
+
+    private ?Collection $screens = null;
+
+    /** Where the reader is, kept from the page's own address: the requests the strip makes after have another. */
+    #[Locked]
+    public string $here = '';
+
+    public function mount(): void
+    {
+        $this->here = self::screenOf(request()->url());
+    }
+
+    /** A server renamed on Settings dispatches this, as a saved account does, so the new name shows here at once. */
+    #[On('refresh-topbar')]
+    public function refresh(): void {}
+
+    public function render(): View
+    {
+        return view('livery::navbar', ['server' => Filament::getTenant(), 'screens' => $this->screens()]);
+    }
+
+    /** How many of a server's screens the number keys open, for the account menu's line on keys. */
+    #[Unexposed]
+    public function keys(): int
+    {
+        return Filament::getCurrentPanel()?->getId() === 'server' ? min(9, $this->screens()->count()) : 0;
+    }
+
+    /** @return Collection<int, array{label: string, url: string, current: bool}> */
+    private function screens(): Collection
+    {
+        return $this->screens ??= $this->gather();
+    }
+
+    /** @return Collection<int, array{label: string, url: string, current: bool}> */
+    private function gather(): Collection
+    {
+        $panel = Filament::getCurrentPanel()?->getId();
+        $items = collect(Filament::getNavigation())->flatMap(fn ($group) => $group->getItems());
+
+        // The list of servers has no screens to list. The account's sections are its own.
+        if ($panel !== 'server') {
+            return $items->map(fn (NavigationItem $item) => [
+                'label' => $item->getLabel(),
+                'url' => $item->getUrl(),
+                'current' => $item->isActive(),
+            ])->values();
+        }
+
+        $current = self::UNDER[$this->here] ?? [$this->here];
+
+        return $items
+            ->map(fn (NavigationItem $item) => ['screen' => self::screenOf((string) $item->getUrl()), 'label' => $item->getLabel(), 'url' => $item->getUrl()])
+            ->reject(fn (array $item) => $item['screen'] === '' || in_array($item['screen'], self::LEFT_OUT, true))
+            // Filament asks Pelican's own page who may open it, which lets everyone into Settings; ours has the say.
+            ->reject(fn (array $item) => $item['screen'] === 'settings' && !ServerSettings::canAccess())
+            // A page some other plugin adds stands after ours, rather than nowhere.
+            ->sortBy(fn (array $item) => ($at = array_search($item['screen'], self::SCREENS, true)) === false ? count(self::SCREENS) : $at)
+            ->map(fn (array $item) => ['label' => $item['label'], 'url' => $item['url'], 'current' => in_array($item['screen'], $current, true)])
+            ->values();
+    }
+
+    /** "files" of /server/fa18324b/files/edit/server.properties; nothing of an address that is no server's. */
+    private static function screenOf(string $url): string
+    {
+        return preg_match('~^/server/[^/]+/([^/]+)~', (string) parse_url($url, PHP_URL_PATH), $found) ? $found[1] : '';
+    }
+}

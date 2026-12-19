@@ -9,8 +9,8 @@
  * access to a server, not subusers; folders, not directories. A success says what happened in a word or two
  * ("Saved", "Renamed"), as confirm.blade.php shows it in the box it happened in; a failure says what to do next.
  *
- * Words vault's guides quote (Console, Files, Startup, Settings, Backups, "Back up now", "Reinstall", "Docker image",
- * "API keys", Description, Allowed IPs, Create, "ID") are kept as they are; change them only together with vault.
+ * Words vault's guides quote (Console, Files, Settings, "Set up again", Backups, "Back up now", "API keys", Description,
+ * Allowed IPs, Create, "ID") are kept as they are; change them only together with vault.
  */
 
 return [
@@ -217,13 +217,9 @@ return [
         ],
 
         'server/console' => [
-            'command' => 'Type a command',
-            'command_blocked' => 'The server is off',
-            'command_blocked_title' => 'Start the server to send it commands',
-            'copy' => 'Copy the console',
+            'command' => 'Command, without the /',
             'copied' => 'Copied',
-            'copy_failed' => 'Could not copy the console',
-            'download' => 'Download the console',
+            'copy_failed' => 'Could not copy the log',
             'websocket_error' => [
                 'title' => 'The console could not connect',
                 'body' => "The server's node did not answer. It may be starting; try again in a minute.",
@@ -290,6 +286,7 @@ return [
 
         // Who else may use a server, and what each may do, in a sentence apiece.
         'server/user' => [
+            'title' => 'Staff',
             'notification_add' => 'Invited',
             'notification_edit' => 'Saved',
             'notification_delete' => 'Removed',
@@ -299,7 +296,7 @@ return [
                 'startup_desc' => 'The startup command, Docker image and variables.',
                 'settings_desc' => "The server's name and description, and reinstalling it.",
                 'control_desc' => 'Starting, stopping and restarting the server, and its console.',
-                'user_title' => 'Users',
+                'user_title' => 'Staff',
                 'user_desc' => 'Who else may use the server. No one can change their own access, or give access they do not have.',
                 'file_title' => 'Files',
                 'file_desc' => "The server's files, here and over SFTP.",

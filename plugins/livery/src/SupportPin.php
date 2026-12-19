@@ -20,7 +20,7 @@ use Illuminate\Support\HtmlString;
 
 /**
  * An account's support PIN: six digits the person gives QuackHost's support, on Discord or in a ticket, to show
- * the account is theirs. It is made when they press Show on their Account page (Pages/Profile), and it ends a day
+ * the account is theirs. It is made when they press Show in the account menu (Livewire/ShowsSupportPin), and it ends a day
  * after it was made, as soon as support has checked it, or after three wrong tries, so guessing gets nowhere; the next
  * Show makes a new one.
  *

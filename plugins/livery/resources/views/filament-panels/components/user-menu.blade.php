@@ -1,6 +1,7 @@
 {{--
     Filament 5.11.4's user menu (vendor/filament/filament/resources/views/components/user-menu.blade.php), unchanged but
-    for its width and the buttons that open it, in the header and at the foot of the list, each marked "livery" below. LiveryProvider puts this ahead of Filament's own.
+    for its width, the buttons that open it, who is logged in at its top, and the support PIN and the keys between its ways
+    out and logging out, each marked "livery" below. LiveryProvider puts this ahead of Filament's own.
     When Filament moves to a new version, copy its file again and make the same change.
 --}}
 @props([
@@ -48,8 +49,8 @@
 {{ FilamentView::renderHook(PanelsRenderHook::USER_MENU_BEFORE) }}
 
 <x-filament::dropdown
-    {{-- livery: 16rem wide, as quack.host's account menu. --}}
-    width="3xs"
+    {{-- livery: 20rem wide, as the drawing's account menu. --}}
+    width="xs"
     :placement="($position === UserMenuPosition::Topbar) ? 'bottom-end' : 'top-end'"
     :teleport="$position === UserMenuPosition::Topbar"
     :attributes="
@@ -74,6 +75,15 @@
             </button>
         @endif
     </x-slot>
+
+    {{-- livery: who is logged in. --}}
+    <div class="lv-menu-who">
+        {!! \QuackHost\Livery\LiveryAvatar::drawing($user) !!}
+        <span>
+            <span>{{ $userName }}</span>
+            <span>{{ $user->email }}</span>
+        </span>
+    </div>
 
     @if ($hasProfileHeader)
         @php
@@ -108,6 +118,23 @@
             @endforeach
         </x-filament::dropdown.list>
     @endif
+
+    {{-- livery: the support PIN, shown in place, with when it ends and where it is for, so it is read out to support and
+         typed nowhere else; then the header's keys. --}}
+    @if (method_exists($this, 'showSupportPin'))
+        <div class="lv-menu-pin">
+            <button type="button" wire:click="showSupportPin" aria-expanded="{{ $this->supportPin ? 'true' : 'false' }}">
+                <span class="lv-menu-item"><span><span class="lv-menu-name">Support PIN</span><span class="lv-menu-does">Shows support it is your account</span></span><span class="lv-menu-show">{{ $this->supportPin ? 'Hide' : 'Show' }}</span></span>
+            </button>
+            <div aria-live="polite">
+                @if ($this->supportPin)
+                    <p class="lv-menu-digits">{{ substr($this->supportPin, 0, 3) }} {{ substr($this->supportPin, 3) }}</p>
+                    <p>Read it to support on Discord or in a conversation in the Client Portal, and type it nowhere else. It ends {{ $this->supportPinEnds }}, once support has checked it or after three wrong tries.</p>
+                @endif
+            </div>
+        </div>
+    @endif
+    <p class="lv-menu-keys">Keys: <kbd>0</kbd> your servers, @if (method_exists($this, 'keys') && $keys = $this->keys())<kbd>1</kbd> to <kbd>{{ $keys }}</kbd> this server's screens, @endif<kbd>L</kbd> this menu</p>
 
     @if (filament()->hasDarkMode() && (! filament()->isDarkModeForced()) && filament()->hasThemeSwitcher())
         <x-filament::dropdown.list>

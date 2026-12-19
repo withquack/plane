@@ -2,116 +2,587 @@
 
 namespace QuackHost\Livery\Pages;
 
+use App\Enums\ResourceLimit;
+use App\Enums\StartupVariableType;
 use App\Enums\SubuserPermission;
-use App\Filament\Server\Pages\ServerFormPage;
+use App\Facades\Activity;
+use App\Filament\Components\Forms\Fields\StartupVariable;
+use App\Filament\Server\Pages\Console;
 use App\Filament\Server\Pages\Settings;
+use App\Models\Allocation;
+use App\Models\Database;
 use App\Models\Server;
-use Filament\Forms\Components\Textarea;
-use Filament\Forms\Components\TextInput;
-use Filament\Infolists\Components\TextEntry;
-use Filament\Schemas\Components\Section;
+use App\Models\ServerVariable;
+use App\Services\Databases\DatabaseManagementService;
+use Filament\Facades\Filament;
 use Filament\Schemas\Schema;
-use Illuminate\Support\HtmlString;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Validator;
+use Livewire\Attributes\Locked;
+use QuackHost\Livery\LiveryTheme;
+use QuackHost\Livery\Network;
+use QuackHost\Livery\SetUpAgain;
+use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
+use Throwable;
 
 /**
- * A server's settings, lean: what its owner can change, then what it is, in as little room as it needs.
- * - Name and description, saved as they are left. Pelican's picture for a server is not here: QuackPlane shows it
- *   nowhere, so choosing one would change nothing.
- * - Size: CPU in threads ("2 threads", where Pelican writes "200%"), memory, disk, and how many backups, databases
- *   and ports the server has of how many it may, as figures, not as grayed-out fields; beside the title, the way to
- *   change it: the Client Portal, where a size is ordered, or an email to us for a server made by hand, which has no
- *   order. The Client Portal gives each server it makes its order's number as external_id, so one without is ours.
- * - SFTP: the address and username to copy, and which password.
- * - Under them, in small print, the server's ID, node and UUID.
- * Pelican's page also has email notifications (QuackPlane sends no mail yet) and Reinstall, which stands on Startup,
- * beside the settings it acts on. Pelican's own methods save the name and description. LiveryProvider puts this in
- * Pelican's page's place.
+ * A server's Settings, as the drawing has them (drawings/plane, servers/[id]/settings.astro in design): what is set
+ * once. Its name; the software it runs, with what that software is told as it starts or is set up, which Pelican keeps
+ * on a Startup page; its ports and its databases, each a page of its own there; its size, and SFTP.
+ *
+ * Every part is shown to whoever may use it, so a member of staff who manages files finds SFTP here and nothing else,
+ * and the page is there for whoever has a part. Each press is answered where it was pressed ($said), and what can't be
+ * undone is asked in place. LiveryProvider puts this in Pelican's page's place.
  */
 class ServerSettings extends Settings
 {
+    /** A name fits beside the state in the server's head. */
+    public const NAME_LENGTH = 40;
+
+    private const PASSWORD_LENGTH = 12;
+
+    protected string $view = 'livery::settings';
+
+    public string $name = '';
+
+    /** @var array<int|string, string> each of the software's settings, by its variable's number */
+    public array $values = [];
+
+    public string $image = '';
+
+    public string $startup = '';
+
+    public string $port = '';
+
+    public string $portFor = '';
+
+    public string $databaseName = '';
+
+    public string $password = '';
+
+    /** @var array<string, array{0: string, 1: bool}> each part's answer to its last press: its words, and whether it is a refusal */
+    #[Locked]
+    public array $said = [];
+
+    /** @var array<string, string> what is wrong in a field, by the field */
+    #[Locked]
+    public array $faults = [];
+
+    /** What is asked before it is done: "again", "change", or a database's number to delete or give a new password. */
+    #[Locked]
+    public string $asking = '';
+
+    #[Locked]
+    public bool $settingPassword = false;
+
+    /** @var ?array{host: string, name: string, user: string, password: string} a database's details, shown once */
+    #[Locked]
+    public ?array $made = null;
+
+    public static function canAccess(): bool
+    {
+        $server = Filament::getTenant();
+
+        return $server instanceof Server && parent::canAccess() && collect([
+            SubuserPermission::SettingsRename, SubuserPermission::SettingsReinstall, SubuserPermission::StartupRead,
+            SubuserPermission::AllocationRead, SubuserPermission::DatabaseRead, SubuserPermission::FileSftp,
+        ])->contains(fn (SubuserPermission $permission) => user()?->can($permission, $server));
+    }
+
+    public function mount(): void
+    {
+        $server = $this->getRecord();
+        if ($this->may(SubuserPermission::StartupRead)) {
+            $server->ensureVariablesExist();
+        }
+
+        parent::mount();
+
+        $this->name = $server->name;
+        $this->image = $server->image;
+        $this->startup = $server->startup;
+        $this->values = $this->variables()->mapWithKeys(fn (ServerVariable $variable) => [$variable->variable_id => (string) $variable->variable_value])->all();
+    }
+
     public function form(Schema $schema): Schema
     {
-        $can = fn (SubuserPermission $permission) => fn (Server $server) => (bool) user()?->can($permission, $server);
+        return $schema->components([]);
+    }
 
-        return ServerFormPage::form($schema)->components([
-            Section::make(config('panel.editable_server_descriptions') ? 'Name and description' : 'Name')
-                ->columnSpanFull()
-                ->schema([
-                    TextInput::make('name')
-                        ->label('Name')
-                        ->required()
-                        // 32 at most: the top of the list down the left shows it beside QuackPlane.
-                        ->maxLength(32)
-                        ->disabled(fn (Server $server) => !$can(SubuserPermission::SettingsRename)($server))
-                        ->live(onBlur: true)
-                        ->afterStateUpdated(fn ($state, Server $server) => $this->updateName($state, $server)),
-                    Textarea::make('description')
-                        ->label('Description')
-                        ->hidden(!config('panel.editable_server_descriptions'))
-                        ->disabled(fn (Server $server) => !$can(SubuserPermission::SettingsDescription)($server))
-                        ->autosize()
-                        ->live(onBlur: true)
-                        ->afterStateUpdated(fn ($state, Server $server) => $this->updateDescription($state ?? '', $server)),
-                ]),
-            Section::make(fn (Server $server) => new HtmlString(view('livery::size-legend', ['server' => $server])->render()))
-                ->columnSpanFull()
-                ->schema([
-                    TextEntry::make('size')
-                        ->hiddenLabel()
-                        ->state(fn (Server $server) => new HtmlString(view('livery::size-facts', ['facts' => self::sizeFacts($server)])->render())),
-                ]),
-            Section::make('SFTP')
-                ->columnSpanFull()
-                ->hidden(fn (Server $server) => !$can(SubuserPermission::FileSftp)($server))
-                ->columns(['default' => 1, 'md' => 2])
-                ->schema([
-                    TextInput::make('connection')
-                        ->label('Address')
-                        ->disabled()
-                        ->copyable()
-                        ->formatStateUsing(fn (Server $server) => $server->getSftpUrl()),
-                    TextInput::make('username')
-                        ->label('Username')
-                        ->disabled()
-                        ->copyable()
-                        ->formatStateUsing(fn (Server $server) => user()?->username . '.' . $server->uuid_short),
-                    TextEntry::make('password')
-                        ->hiddenLabel()
-                        ->columnSpanFull()
-                        ->state('The password is the one you log in to QuackPlane with.'),
-                ]),
-            TextEntry::make('details')
-                ->hiddenLabel()
-                ->columnSpanFull()
-                ->extraAttributes(['class' => 'lv-small-print'])
-                ->state(fn (Server $server) => "ID {$server->uuid_short} · Node {$server->node->name} · UUID {$server->uuid}"),
-        ]);
+    protected function fillForm(): void {}
+
+    /** Asked for while a backup is taken first: once the server is being set up, its console has the rest. */
+    public function look(): void
+    {
+        if ($this->getRecord()->refresh()->isInConflictState()) {
+            $this->redirect(Console::getUrl());
+        }
+    }
+
+    public function rename(): void
+    {
+        $this->allow(SubuserPermission::SettingsRename);
+        $server = $this->getRecord();
+        $name = trim($this->name);
+        $this->faults['name'] = match (true) {
+            $name === '' => 'Write a name for the server.',
+            mb_strlen($name) > self::NAME_LENGTH => 'A name is up to ' . self::NAME_LENGTH . ' characters: this one has ' . mb_strlen($name) . '.',
+            default => '',
+        };
+        if ($this->faults['name'] !== '' || $name === $server->name) {
+            return;
+        }
+
+        $old = $server->name;
+        $server->forceFill(['name' => $name])->saveOrFail();
+        Activity::event('server:settings.rename')->property(['old' => $old, 'new' => $name])->log();
+        $this->name = $name;
+        $this->say('name', 'Saved at ' . $this->now());
+        $this->dispatch('refresh-topbar');
     }
 
     /**
-     * The server's size, figure by figure: "2 threads", "2.0 GiB", and "1 of 5" for what it may have more of.
-     *
-     * @return array<string, string>
+     * What the software is told, saved. Something only its installer reads, such as the game's version, takes effect by
+     * setting it up again, so that is asked first, and done with it; the rest once the server has restarted.
      */
-    public static function sizeFacts(Server $server): array
+    public function saveSoftware(bool $sure = false): void
     {
-        $size = fn (int $mebibytes) => $mebibytes > 0 ? ServerFiles::bytes($mebibytes * 1024 * 1024) : 'Unlimited';
+        $this->allow(SubuserPermission::StartupRead);
+        $server = $this->getRecord();
+        $this->said['software'] = ['', false];
+        $this->faults = array_diff_key($this->faults, ['variables' => 1]);
+        $sure = $sure && $this->asking === 'change';
+
+        $changed = $this->variables()->filter(fn (ServerVariable $one) => $this->editable($one) && $this->typed($one) !== (string) $one->variable_value);
+        $faults = [];
+        foreach ($changed as $one) {
+            $check = Validator::make(['value' => $this->typed($one) === '' ? null : $this->typed($one)], ['value' => $one->variable->rules], [], ['value' => $one->variable->name]);
+            if ($check->fails()) {
+                $faults[$one->variable_id] = $this->faultOf($one);
+            }
+        }
+        $image = $this->image !== $server->image && in_array($this->image, $server->egg->docker_images, true) && $this->may(SubuserPermission::StartupDockerImage);
+        $startup = $this->startup !== $server->startup && in_array($this->startup, $server->egg->startup_commands, true) && $this->may(SubuserPermission::StartupUpdate);
+        $this->faults['variables'] = $faults;
+        if ($faults || (!$image && !$startup && $changed->isEmpty())) {
+            $this->asking = '';
+
+            return;
+        }
+
+        $again = $changed->contains(fn (ServerVariable $one) => self::installOnly($server, $one->variable->env_variable));
+        if ($again) {
+            $this->allow(SubuserPermission::SettingsReinstall);
+            if (!$sure) {
+                $this->asking = 'change';
+
+                return;
+            }
+        }
+        $this->asking = '';
+
+        DB::transaction(function () use ($server, $changed, $image, $startup) {
+            foreach ($changed as $one) {
+                $old = (string) $one->variable_value;
+                ServerVariable::query()->updateOrCreate(['server_id' => $server->id, 'variable_id' => $one->variable_id], ['variable_value' => $this->typed($one)]);
+                Activity::event('server:startup.edit')->property(['variable' => $one->variable->env_variable, 'old' => $old, 'new' => $this->typed($one)])->log();
+            }
+            if ($image) {
+                Activity::event('server:startup.image')->property(['old' => $server->image, 'new' => $this->image])->log();
+                $server->forceFill(['image' => $this->image]);
+            }
+            if ($startup) {
+                $names = array_flip($server->egg->startup_commands);
+                Activity::event('server:startup.command')->property(['old' => $names[$server->startup] ?? 'Custom', 'new' => $names[$this->startup]])->log();
+                $server->forceFill(['startup' => $this->startup]);
+            }
+            $server->saveOrFail();
+        });
+        $server->unsetRelation('serverVariables');
+
+        if ($again) {
+            $this->begin();
+
+            return;
+        }
+
+        $this->say('software', 'Saved at ' . $this->now() . '. It takes effect once the server has restarted.');
+    }
+
+    public function askAgain(): void
+    {
+        $this->allow(SubuserPermission::SettingsReinstall);
+        $this->said['software'] = ['', false];
+        $this->asking = 'again';
+    }
+
+    public function cancel(): void
+    {
+        $this->asking = '';
+    }
+
+    public function setUpAgain(): void
+    {
+        $this->allow(SubuserPermission::SettingsReinstall);
+        if ($this->asking !== 'again') {
+            return;
+        }
+        $this->asking = '';
+        $this->begin();
+    }
+
+    private function begin(): void
+    {
+        $server = $this->getRecord();
+        if ($why = SetUpAgain::begin($server, user())) {
+            $this->say('software', $why, true);
+
+            return;
+        }
+
+        // With no backup to wait for, it has begun: the console follows it.
+        if ($server->refresh()->isInConflictState()) {
+            $this->redirect(Console::getUrl());
+        }
+    }
+
+    public function openPort(): void
+    {
+        $this->allow(SubuserPermission::AllocationCreate);
+        $server = $this->getRecord();
+        $this->said['ports'] = ['', false];
+        abort_unless((bool) config('panel.client_features.allocations.enabled') && $server->allocation !== null, 403);
+        if ($server->allocations()->count() >= $server->allocation_limit) {
+            $this->say('ports', "{$server->allocation_limit} ports are open, the most this server has. Close one to open another.", true);
+
+            return;
+        }
+        if (($this->faults['port'] = Network::wrong($server, trim($this->port)) ?? '') !== '' || $this->throttled(ResourceLimit::AllocationCreate, 'ports')) {
+            return;
+        }
+
+        $allocation = Network::open($server, (int) trim($this->port), mb_substr(trim($this->portFor), 0, 40));
+        Activity::event('server:allocation.create')->subject($allocation)->property('allocation', $allocation->address)->log();
+        $server->unsetRelation('allocations');
+        $this->port = $this->portFor = '';
+        $this->say('ports', "Opened {$allocation->address} at {$this->now()}. It takes traffic once the server has restarted.");
+    }
+
+    public function closePort(int $id): void
+    {
+        $this->allow(SubuserPermission::AllocationDelete);
+        $server = $this->getRecord();
+        $allocation = $server->allocations()->findOrFail($id);
+        $this->faults['port'] = '';
+        if (!$this->closable($allocation)) {
+            return;
+        }
+
+        $address = $allocation->address;
+        $server->releaseAllocations([$allocation->id], keepOne: true);
+        Activity::event('server:allocation.delete')->subject($allocation)->property('allocation', $address)->log();
+        $this->say('ports', "Closed $address at {$this->now()}.");
+    }
+
+    public function makeDatabase(DatabaseManagementService $service): void
+    {
+        $this->allow(SubuserPermission::DatabaseCreate);
+        $server = $this->getRecord();
+        $this->said['databases'] = ['', false];
+        $this->made = null;
+        if ($server->databases()->count() >= $server->database_limit) {
+            $this->say('databases', "{$server->database_limit} databases are the most this server has. Delete one to make another.", true);
+
+            return;
+        }
+
+        $name = strtolower(trim($this->databaseName));
+        $full = DatabaseManagementService::generateUniqueDatabaseName($name, $server->id);
+        $rule = "A database's name is 3 to 24 letters, numbers and _";
+        $odd = preg_match('/[^a-z0-9_]/', $name, $found) ? ($found[0] === ' ' ? 'a space' : "a “{$found[0]}”") : null;
+        $this->faults['database'] = match (true) {
+            $name === '' => 'Write a name for the database, such as coreprotect.',
+            $odd !== null => "$rule: this one has $odd.",
+            mb_strlen($name) < 3 || mb_strlen($name) > 24 => "$rule: this one has " . mb_strlen($name) . '.',
+            $server->databases()->where('database', $full)->exists() => "There is already a database called $full: give this one another name.",
+            default => '',
+        };
+        if ($this->faults['database'] !== '' || $this->throttled(ResourceLimit::DatabaseCreate, 'databases')) {
+            return;
+        }
+
+        try {
+            $host = $server->node->databaseHosts()->get()->first(fn ($host) => !$host->isFull());
+            $database = $service->create($server, ['database' => $full, 'remote' => '%', 'database_host_id' => $host?->id ?? 0]);
+        } catch (Throwable $exception) {
+            report($exception);
+            $this->say('databases', "The machine the databases are on didn't answer, so $full was not made. Try again in a minute.", true);
+
+            return;
+        }
+
+        $this->databaseName = '';
+        $this->details($database);
+    }
+
+    /** Before a database is deleted, or given a new password: each is asked, as neither can be taken back. */
+    public function askDatabase(string $what, int $id): void
+    {
+        abort_unless(in_array($what, ['delete', 'password'], true), 422);
+        $this->allow($what === 'delete' ? SubuserPermission::DatabaseDelete : SubuserPermission::DatabaseUpdate);
+        $this->getRecord()->databases()->findOrFail($id);
+        $this->said['databases'] = ['', false];
+        $this->made = null;
+        $this->asking = "$what:$id";
+    }
+
+    public function deleteDatabase(DatabaseManagementService $service): void
+    {
+        $this->allow(SubuserPermission::DatabaseDelete);
+        if ($database = $this->asked('delete')) {
+            $this->onDatabase($database, fn () => $service->delete($database), 'was not deleted');
+            if (!$this->said['databases'][1]) {
+                $this->say('databases', "Deleted {$database->database} at {$this->now()}.");
+            }
+        }
+    }
+
+    public function newPassword(DatabaseManagementService $service): void
+    {
+        $this->allow(SubuserPermission::DatabaseUpdate);
+        if (($database = $this->asked('password')) && $this->onDatabase($database, fn () => $service->rotatePassword($database), 'keeps the password it has')) {
+            Activity::event('server:database.rotate-password')->subject($database)->property('name', $database->database)->log();
+            $this->details($database->refresh());
+        }
+    }
+
+    public function closeDetails(): void
+    {
+        $this->made = null;
+    }
+
+    public function askPassword(): void
+    {
+        $this->allow(SubuserPermission::FileSftp);
+        $this->said['sftp'] = ['', false];
+        $this->faults['password'] = '';
+        $this->settingPassword = true;
+    }
+
+    /**
+     * A password for SFTP alone, so an FTP program never holds the password to the account that pays for the server. It
+     * is the one Pelican keeps for the person, which opens nothing else where everyone logs in at the account provider;
+     * where the panel has its own log-in, it is changed on the account instead, and this is not offered.
+     */
+    public function setPassword(): void
+    {
+        $this->allow(SubuserPermission::FileSftp);
+        abort_unless(self::ownPassword(), 403);
+        $length = mb_strlen($this->password);
+        $this->faults['password'] = match (true) {
+            $length === 0 => 'Write the new SFTP password.',
+            $length < self::PASSWORD_LENGTH => 'An SFTP password is at least ' . self::PASSWORD_LENGTH . " characters: this one has $length.",
+            strlen($this->password) > 72 => 'An SFTP password is at most 72 characters.',
+            default => '',
+        };
+        if ($this->faults['password'] !== '') {
+            return;
+        }
+
+        $user = Filament::auth()->user();
+        $user->forceFill(['password' => Hash::make($this->password)])->saveOrFail();
+        // This browser stays logged in: Laravel logs out a session that was made with another password than the account's,
+        // which the session keeps a hash of.
+        $guard = Filament::auth();
+        session()->put('password_hash_' . Filament::getAuthGuard(), method_exists($guard, 'hashPasswordForCookie')
+            ? $guard->hashPasswordForCookie($user->getAuthPassword())
+            : $user->getAuthPassword());
+        Activity::event('user:sftp-password')->subject($user)->log();
+        $this->password = '';
+        $this->settingPassword = false;
+        $this->say('sftp', "Set at {$this->now()}. It is the same for every server you reach.");
+    }
+
+    /** Whether SFTP's password is one of its own: where nobody logs in to the panel with a password. */
+    public static function ownPassword(): bool
+    {
+        return (bool) config('auth.disable_password_login', false);
+    }
+
+    /** @return array<string, mixed> */
+    protected function getViewData(): array
+    {
+        $server = $this->getRecord();
+        $asked = SetUpAgain::asked($server);
+        if (!$asked && ($this->said['software'][0] ?? '') === '' && ($fault = SetUpAgain::fault($server))) {
+            $this->say('software', $fault, true);
+        }
+        $images = $server->egg->docker_images;
 
         return [
-            'CPU' => $server->cpu > 0 ? self::threads($server->cpu) : 'Unlimited',
-            'Memory' => $size((int) $server->memory),
-            'Disk' => $size((int) $server->disk),
-            'Backups' => $server->backups()->count() . ' of ' . (int) $server->backup_limit,
-            'Databases' => $server->databases()->count() . ' of ' . (int) $server->database_limit,
-            'Ports' => $server->allocations()->count() . ' of ' . (int) $server->allocation_limit,
+            'server' => $server,
+            'may' => fn (SubuserPermission $permission) => $this->may($permission),
+            'mine' => $server->owner_id === user()?->id || user()?->can('update', $server),
+            'variables' => $this->may(SubuserPermission::StartupRead) ? $this->variables() : collect(),
+            'images' => in_array($server->image, $images, true) ? $images : [],
+            // "Java", where every image is a version of it; what else an egg runs on is its image.
+            'imageName' => collect(array_keys($images))->every(fn ($name) => str_starts_with((string) $name, 'Java')) ? 'Java' : 'Image',
+            'startups' => in_array($server->startup, $server->egg->startup_commands, true) ? $server->egg->startup_commands : [],
+            'waiting' => $asked !== null,
+            'runs' => $server->retrieveStatus()->isStartingOrRunning(),
+            'ports' => $this->may(SubuserPermission::AllocationRead) ? $server->allocations()->orderByRaw('id = ? desc', [$server->allocation_id])->orderBy('port')->get() : collect(),
+            'databases' => $this->may(SubuserPermission::DatabaseRead) ? $server->databases()->with('host')->get() : collect(),
+            'hasHosts' => $server->node->databaseHosts()->exists(),
+            'mounts' => LiveryTheme::offersMounts($server) && user()?->can(SubuserPermission::MountRead, $server),
         ];
     }
 
-    /** 100 is one thread: "1 thread", "1.5 threads", "2 threads". */
-    public static function threads(int|float $cpu): string
+    /** @return Collection<int, ServerVariable> the settings of its software its owner may see, in the egg's order */
+    private function variables(): Collection
     {
-        $threads = round($cpu / 100, 2);
+        return $this->getRecord()->serverVariables()->with('variable')->get()
+            ->filter(fn (ServerVariable $one) => $one->variable?->user_viewable)
+            ->sortBy('variable.sort')
+            ->values();
+    }
 
-        return format_number($threads) . ($threads == 1 ? ' thread' : ' threads');
+    public function editable(ServerVariable $one): bool
+    {
+        return $one->variable->user_editable && $this->may(SubuserPermission::StartupUpdate);
+    }
+
+    private function typed(ServerVariable $one): string
+    {
+        $value = $this->values[$one->variable_id] ?? '';
+
+        return is_bool($value) ? ($value ? '1' : '0') : trim((string) $value);
+    }
+
+    /** What is wrong with a setting, from the rules its egg gives it, in the reader's words. */
+    private function faultOf(ServerVariable $one): string
+    {
+        $rules = $one->variable->rules;
+        $name = $one->variable->name;
+        $rule = fn (string $start) => collect($rules)->map(fn ($rule) => is_string($rule) && str_starts_with($rule, "$start:") ? substr($rule, strlen($start) + 1) : null)->filter(fn ($value) => $value !== null)->first();
+        $number = array_intersect(['numeric', 'integer', 'int'], $rules) !== [];
+        [$least, $most] = $rule('between') ? explode(',', $rule('between')) : [$rule('min'), $rule('max')];
+        $size = match (true) {
+            $least !== null && $most !== null => "$least to $most",
+            $least !== null => "at least $least",
+            $most !== null => "at most $most",
+            default => null,
+        };
+
+        return match (true) {
+            $this->typed($one) === '' => "Write the $name.",
+            $number && !is_numeric($this->typed($one)) => "$name is a number" . ($size ? ", $size." : '.'),
+            $size !== null => $number ? "$name is $size." : "$name is $size characters: this one has " . mb_strlen($this->typed($one)) . '.',
+            $rule('in') !== null => "$name is one of " . str_replace(',', ', ', $rule('in')) . '.',
+            default => "“{$this->typed($one)}” is not a $name the software takes.",
+        };
+    }
+
+    /**
+     * Whether a variable is the installer's alone: its script names it, and nothing that runs as the server starts does,
+     * neither the startup command nor the files Wings writes the egg's settings into (Bedrock's server.properties). One
+     * that none of them names is read by the game or its image as it starts (Hytale's), so a restart is enough. An egg
+     * with AUTO_UPDATE runs on an image that installs the game again at every start, from the installer's own variables.
+     */
+    public static function installOnly(Server $server, string $env): bool
+    {
+        $egg = $server->egg;
+        $named = fn (?string $text) => (bool) preg_match('/\b' . preg_quote($env, '/') . '\b/', (string) $text);
+
+        return $named($egg->copy_script_install)
+            && !$named($server->startup)
+            && !$named($egg->inherit_config_files)
+            && !$egg->variables->contains('env_variable', 'AUTO_UPDATE');
+    }
+
+    /** @return array{type: StartupVariableType, options: string[]} how a setting is filled in */
+    public function fieldOf(ServerVariable $one): array
+    {
+        $in = collect($one->variable->rules)->first(fn ($rule) => is_string($rule) && str_starts_with($rule, 'in:'));
+
+        return ['type' => StartupVariable::typeForRules($one->variable->rules), 'options' => $in ? array_map('trim', explode(',', substr($in, 3))) : []];
+    }
+
+    /** A port can be closed but for the one players join by, and one an admin has locked. */
+    public function closable(Allocation $allocation): bool
+    {
+        $server = $this->getRecord();
+
+        return $allocation->id !== $server->allocation_id && $this->may(SubuserPermission::AllocationDelete)
+            && (!$allocation->is_locked || user()?->can('update', $server->node));
+    }
+
+    private function details(Database $database): void
+    {
+        $this->made = [
+            'host' => $database->address(),
+            'name' => $database->database,
+            'user' => $database->username,
+            'password' => $this->may(SubuserPermission::DatabaseViewPassword) ? $database->password : '',
+        ];
+    }
+
+    /** The database the page asked about, and the question answered. */
+    private function asked(string $what): ?Database
+    {
+        [$was, $id] = [...explode(':', $this->asking, 2), ''];
+        $this->asking = '';
+
+        return $was === $what ? $this->getRecord()->databases()->find((int) $id) : null;
+    }
+
+    private function onDatabase(Database $database, callable $do, string $otherwise): bool
+    {
+        $this->said['databases'] = ['', false];
+        try {
+            $do();
+
+            return true;
+        } catch (Throwable $exception) {
+            report($exception);
+            $this->say('databases', "The machine the databases are on didn't answer, so {$database->database} $otherwise. Try again in a minute.", true);
+
+            return false;
+        }
+    }
+
+    private function throttled(ResourceLimit $limit, string $part): bool
+    {
+        try {
+            $limit->hit($this->getRecord());
+
+            return false;
+        } catch (TooManyRequestsHttpException $exception) {
+            $this->say($part, 'That is many in a short while. Try again in ' . ($exception->getHeaders()['Retry-After'] ?? 60) . ' seconds.', true);
+
+            return true;
+        }
+    }
+
+    private function may(SubuserPermission $permission): bool
+    {
+        return (bool) user()?->can($permission, $this->getRecord());
+    }
+
+    /** Each press is asked again on the server: the page shows no button its reader may not use, but a request may name one. */
+    private function allow(SubuserPermission $permission): void
+    {
+        abort_unless($this->may($permission) && !$this->getRecord()->isInConflictState(), 403);
+    }
+
+    private function say(string $part, string $words, bool $wrong = false): void
+    {
+        $this->said[$part] = [$words, $wrong];
+    }
+
+    private function now(): string
+    {
+        return now(user()->timezone ?? 'UTC')->format('H:i');
     }
 }

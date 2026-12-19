@@ -1,0 +1,1623 @@
+/*
+ * The navbar, a server's head and the screens livery draws whole, in the drawing's own values (drawings/plane,
+ * styles/plane.css and the components beside it in design), which is their spec: land's strip, and under it panels one
+ * step lighter than the page with lines only between their rows, 14px text in one weight, and every height a whole
+ * multiple of 4px, its line included, so each line falls on a whole pixel at 125%.
+ */
+
+/* ---- The navbar ----------------------------------------------------------------------------------------------- */
+
+.lv-nav-ctn {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+}
+
+.lv-nav {
+    position: relative;
+    background: #161616;
+}
+
+.lv-nav-inner {
+    display: flex;
+    align-items: stretch;
+    max-width: 99rem;
+    height: 3rem;
+    margin-inline: auto;
+}
+
+.lv-nav .lv-corner {
+    width: auto;
+    margin-inline-start: auto;
+}
+
+.lv-screens {
+    display: none;
+}
+
+/* The screen the reader is on keeps its fill: the page's title is the server's name, so nothing else says which it is. */
+.lv-screens > [aria-current="page"] {
+    background: #262626;
+}
+
+.lv-nav-menu-btn {
+    padding-inline: 0.75rem;
+}
+
+/* Below 1056px the screens are in the menu: all that is under the strip, rows 48px tall. */
+.lv-screen-menu {
+    position: absolute;
+    inset-inline: 0;
+    top: 100%;
+    height: calc(100dvh - 3rem);
+    overflow-y: auto;
+    background: #161616;
+
+    & > p {
+        display: flex;
+        align-items: center;
+        min-height: 3rem;
+        padding-inline: 1rem;
+        color: #a8a8a8;
+        font-size: 1rem;
+        line-height: 1.5rem;
+    }
+
+    & > a {
+        display: flex;
+        align-items: center;
+        min-height: 3rem;
+        padding-inline: 1rem;
+        color: #c6c6c6;
+        font-size: 1rem;
+        line-height: 1.5rem;
+        transition: background-color 70ms cubic-bezier(0.2, 0, 0.38, 0.9);
+
+        &:hover {
+            background: #262626;
+            color: #f4f4f4;
+        }
+
+        &[aria-current="page"] {
+            background: #262626;
+            box-shadow: inset 1px 0 0 #ff9c20;
+            color: #f4f4f4;
+        }
+    }
+
+    & :focus-visible {
+        outline-offset: -2px;
+    }
+}
+
+@media (max-width: 65.99rem) {
+    .lv-nav-open {
+        overflow: hidden;
+    }
+}
+
+@media (min-width: 66rem) {
+    .lv-screens {
+        display: flex;
+    }
+
+    .lv-nav-menu-btn,
+    .lv-screen-menu {
+        display: none !important;
+    }
+}
+
+/* From 1056px to 1312px the screens take the room "Fly home" had, which is then its tile alone. */
+@media (min-width: 66rem) and (max-width: 81.99rem) {
+    .lv-corner-tile .lv-fly {
+        padding-inline: 0.5rem;
+    }
+
+    .lv-corner-tile .lv-fly-words {
+        display: none;
+    }
+}
+
+/* With the navbar there is no list down the left, so the page is land's shell, centered under the strip. */
+.fi-body-has-top-navigation .fi-main {
+    margin-inline: auto;
+}
+
+/* ---- The account menu -----------------------------------------------------------------------------------------
+ * The drawing's: who is logged in, the ways out, the support PIN, the keys, and logging out apart at its foot. */
+
+.fi-dropdown-panel:has(.lv-menu-who) {
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+
+    & .lv-menu-item {
+        font-size: inherit;
+        line-height: inherit;
+        letter-spacing: 0.16px;
+    }
+
+    & .fi-dropdown-list:last-child {
+        border-top: 1px solid #393939 !important;
+
+        & .fi-dropdown-list-item {
+            min-height: 2.9375rem;
+        }
+    }
+}
+
+.fi-dropdown-panel:has(.lv-menu-item) > .lv-menu-who {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    height: 4rem;
+    padding: 0 0.75rem 1px;
+    border-bottom: 1px solid #393939 !important;
+
+    & > svg {
+        flex: none;
+    }
+
+    & > span,
+    & > span > span {
+        display: block;
+        min-width: 0;
+        overflow: hidden;
+        color: #f4f4f4;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    & > span > span:last-child {
+        color: #a8a8a8;
+    }
+}
+
+.lv-menu-pin {
+    & > button {
+        display: flex;
+        align-items: center;
+        width: 100%;
+        min-height: 4rem;
+        padding: 0.5rem 0.75rem;
+        text-align: start;
+        transition: background-color 70ms cubic-bezier(0.2, 0, 0.38, 0.9);
+
+        &:hover {
+            background: #393939;
+        }
+
+        &:focus-visible {
+            outline-offset: -2px;
+        }
+    }
+
+    & > div > p {
+        padding-inline: 0.75rem;
+        color: #a8a8a8;
+
+        &:last-child {
+            padding-bottom: 1rem;
+        }
+    }
+
+    & > div > .lv-menu-digits {
+        margin-bottom: 0.25rem;
+        color: #f4f4f4;
+        font-family: "IBM Plex Mono", monospace;
+        font-size: 1.5rem;
+        line-height: 2rem;
+        letter-spacing: 0.08em;
+    }
+}
+
+.lv-menu-show {
+    color: #78a9ff;
+}
+
+.fi-dropdown-panel:has(.lv-menu-item) > .lv-menu-keys {
+    padding: 0.6875rem 0.75rem 0.75rem;
+    border-top: 1px solid #393939 !important;
+    color: #a8a8a8;
+    font-size: 0.75rem;
+    line-height: 1rem;
+    letter-spacing: 0.32px;
+
+    & kbd {
+        font-family: "IBM Plex Mono", monospace;
+    }
+}
+
+/* ---- The list of servers ----------------------------------------------------------------------------------------
+ * A page, not a screen that is worked in, so it has a page's title, display-01 in light, on whole lines, the gap over it
+ * shrinking as it grows. */
+
+.fi-panel-app .fi-header-heading {
+    font-size: 2.625rem;
+    font-weight: 300;
+    line-height: 3rem;
+    letter-spacing: 0;
+}
+
+.fi-panel-app .fi-page-header-main-ctn {
+    row-gap: 2rem;
+    padding-top: 1.25rem;
+    padding-bottom: 1.5rem;
+}
+
+@media (min-width: 66rem) {
+    .fi-panel-app .fi-header-heading {
+        font-size: 3.375rem;
+        line-height: 4rem;
+    }
+
+    .fi-panel-app .fi-page-header-main-ctn {
+        padding-top: 0.75rem;
+    }
+}
+
+@media (min-width: 82rem) {
+    .fi-panel-app .fi-header-heading {
+        font-size: 3.75rem;
+        line-height: 4.5rem;
+    }
+
+    .fi-panel-app .fi-page-header-main-ctn {
+        padding-top: 0.5rem;
+    }
+}
+
+.lv-servers,
+.lv-servers-foot {
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    letter-spacing: 0.16px;
+}
+
+.lv-servers-foot {
+    margin-top: 0.5rem;
+    color: #c6c6c6;
+}
+
+/* The island at the words' right, on the row's foot; from 1056px before them, on one line. */
+.lv-server {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 3.75rem 1.25rem;
+    gap: 0.5rem 1rem;
+    padding: 0.9375rem 1rem 1rem;
+    border-top: 1px solid #393939;
+    background: #262626;
+    color: #a8a8a8;
+    transition: background-color 70ms cubic-bezier(0.2, 0, 0.38, 0.9);
+
+    &:hover {
+        background: #333333;
+    }
+
+    &:focus-visible {
+        outline-offset: -2px;
+    }
+
+    li:first-child > & {
+        padding-top: 1rem;
+        border-top: 0;
+    }
+
+    & span > span {
+        min-width: 0;
+    }
+}
+
+.lv-island {
+    grid-area: 2 / 2 / 3 / 4;
+    align-self: end;
+
+    & > img {
+        width: 100%;
+        height: 6.25rem;
+        object-fit: contain;
+        object-position: bottom;
+    }
+}
+
+.lv-server-name {
+    grid-area: 1 / 1 / 2 / 3;
+
+    & > span {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        column-gap: 0.75rem;
+    }
+
+    & > span:first-child > span:first-child {
+        overflow-wrap: anywhere;
+        color: #f4f4f4;
+        font-size: 1.25rem;
+        line-height: 1.75rem;
+        letter-spacing: 0;
+    }
+}
+
+.lv-server-facts {
+    display: flex;
+    grid-area: 2 / 1;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-width: 0;
+
+    & > span > span {
+        display: block;
+        overflow-wrap: anywhere;
+    }
+
+    & > span:empty {
+        display: none;
+    }
+
+    & .lv-server-memory {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.25rem 0.5rem;
+
+        & > span:first-child {
+            display: block;
+            flex: none;
+            width: 4rem;
+            height: 0.25rem;
+            background: #525252;
+
+            & > span {
+                display: block;
+                height: 100%;
+                background: #1192e8;
+
+                &.lv-figure-soon {
+                    background: #f1c21b;
+                }
+
+                &.lv-figure-full {
+                    background: #fa4d56;
+                }
+            }
+        }
+    }
+}
+
+.lv-server-arrow {
+    grid-area: 1 / 3;
+    margin-top: 0.25rem;
+    color: #f4f4f4;
+    transition: transform 110ms cubic-bezier(0.2, 0, 0.38, 0.9);
+
+    .lv-server:hover > & {
+        transform: translateX(4px);
+    }
+}
+
+@media (min-width: 42rem) {
+    .lv-server {
+        grid-template-columns: minmax(0, 1fr) 8.5rem 1.25rem;
+        grid-template-rows: auto 1fr;
+    }
+
+    .lv-server-name {
+        grid-area: 1 / 1;
+    }
+
+    .lv-island {
+        grid-area: 1 / 2 / 3 / 3;
+
+        & > img {
+            height: 9rem;
+        }
+    }
+
+    .lv-server-facts {
+        flex-direction: row;
+        gap: 2rem;
+
+        & > span {
+            flex: 1;
+        }
+    }
+}
+
+@media (min-width: 66rem) {
+    .lv-server {
+        grid-template-columns: 8.5rem minmax(0, 1.3fr) minmax(0, 2.2fr) 1.25rem;
+        grid-template-rows: none;
+        align-items: center;
+        column-gap: 2rem;
+        padding: 0.4375rem 1.5rem 0.5rem 1rem;
+
+        li:first-child > & {
+            padding-top: 0.5rem;
+        }
+    }
+
+    .lv-island {
+        grid-area: 1 / 1;
+    }
+
+    .lv-server-name {
+        grid-area: 1 / 2;
+    }
+
+    .lv-server-facts {
+        grid-area: 1 / 3;
+        align-items: center;
+    }
+
+    .lv-server-arrow {
+        grid-area: 1 / 4;
+        margin-top: 0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .lv-server:hover > .lv-server-arrow {
+        transform: none;
+    }
+}
+
+/* ---- A server's head -------------------------------------------------------------------------------------------
+ * 24px under the navbar and 24px over the screen, at the same place on every screen. From 672px it is 64px tall, the
+ * buttons beside the name; below that they are a row of their own under it. */
+
+.lv-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem 2rem;
+    padding-block: 1.5rem;
+    color: #f4f4f4;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    letter-spacing: 0.16px;
+}
+
+.lv-head-main {
+    min-width: 0;
+    margin-inline-end: auto;
+}
+
+.lv-head-name {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    min-height: 2.5rem;
+    column-gap: 0.75rem;
+
+    & > h1 {
+        min-width: 0;
+        overflow-wrap: anywhere;
+        font-size: 1.75rem;
+        font-weight: 400;
+        line-height: 2.25rem;
+        letter-spacing: 0;
+    }
+}
+
+.lv-head-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    min-height: 1.25rem;
+    margin-top: 0.25rem;
+    column-gap: 1rem;
+    color: #c6c6c6;
+
+    & .lv-mono {
+        color: #f4f4f4;
+    }
+}
+
+.lv-head-address {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.lv-head-power {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 0.5rem;
+    width: 100%;
+}
+
+.lv-head-band {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    width: 100%;
+    padding: 0.25rem 0.25rem 0.25rem 1rem;
+    background: #393939;
+
+    & > p {
+        min-width: 0;
+        margin-inline-end: auto;
+        padding-block: 0.375rem;
+    }
+}
+
+.lv-head > .lv-head-band.lv-wrong {
+    padding-block: 0.625rem;
+}
+
+@media (min-width: 42rem) {
+    /* The buttons keep their place beside the name, however long it is: it is cut short instead. */
+    .lv-head-main {
+        flex: 1 1 0;
+    }
+
+    .lv-head-name {
+        flex-wrap: nowrap;
+        height: 2.5rem;
+
+        & > h1 {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+    }
+
+    .lv-head-power {
+        width: auto;
+        grid-auto-columns: 7rem;
+    }
+}
+
+@media (min-width: 82rem) {
+    .lv-head-name > h1 {
+        font-size: 2rem;
+        line-height: 2.5rem;
+    }
+}
+
+/* The screen starts where the head ends; a screen's own title is the navbar's fill, kept for screen readers. */
+.fi-panel-server .fi-page-header-main-ctn {
+    padding-top: 0;
+    padding-bottom: 1.5rem;
+}
+
+.fi-panel-server .fi-header:not(:has(.fi-header-actions-ctn)) {
+    display: none;
+}
+
+.fi-panel-server .fi-header {
+    justify-content: flex-end;
+}
+
+.fi-body-has-top-navigation.fi-panel-server .fi-header-heading {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+/* ---- Tags ------------------------------------------------------------------------------------------------------
+ * land's: a pill, 24px, in its status's color. */
+
+.lv-tag {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    height: 1.5rem;
+    padding-inline: 0.5rem;
+    border-radius: 9999px;
+    font-size: 0.75rem;
+    line-height: 1rem;
+    letter-spacing: 0.32px;
+    white-space: nowrap;
+}
+
+.lv-tag-gray {
+    background: #525252;
+    color: #f4f4f4;
+}
+
+.lv-tag-green {
+    background: #0e6027;
+    color: #a7f0ba;
+}
+
+.lv-tag-blue {
+    background: #0043ce;
+    color: #d0e2ff;
+}
+
+.lv-tag-red {
+    background: #a2191f;
+    color: #ffd7d9;
+}
+
+/* ---- Buttons ---------------------------------------------------------------------------------------------------
+ * 40px, or 32px in a row or a head, the label on the left. Orange is the one thing to press, an outline what stands
+ * beside it, and a quiet one, with no fill until pointed at, what every row repeats. Out of use, the same shape, quieter
+ * and still readable. */
+
+.lv-btn {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    height: 2.5rem;
+    padding-inline: 1rem;
+    border: 0;
+    font-size: 0.875rem;
+    font-weight: 400;
+    line-height: 1.25rem;
+    letter-spacing: 0.16px;
+    text-align: start;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 70ms cubic-bezier(0.2, 0, 0.38, 0.9);
+
+    &:not(.lv-btn-quiet) {
+        min-width: calc-size(max-content, round(up, size, 4px));
+    }
+
+    &:disabled {
+        color: #c6c6c6;
+        pointer-events: none;
+    }
+}
+
+.lv-btn-sm {
+    height: 2rem;
+    padding-inline: 0.75rem;
+}
+
+.lv-btn-main {
+    background: #ff9c20;
+    color: #000000;
+
+    &:hover {
+        background: #ff8d00;
+    }
+
+    &:active {
+        background: #cc6600;
+    }
+
+    &:focus-visible {
+        outline-offset: -2px;
+        box-shadow: inset 0 0 0 3px #161616;
+    }
+
+    &:disabled {
+        background: #393939;
+    }
+}
+
+.lv-btn-second {
+    padding-inline: 0.9375rem;
+    border: 1px solid #ffffff;
+    background: transparent;
+    color: #ffffff;
+
+    &:hover {
+        background: rgb(255 255 255 / 0.1);
+    }
+
+    &:active {
+        background: rgb(255 255 255 / 0.2);
+    }
+
+    &:focus-visible {
+        outline-offset: -4px;
+    }
+
+    &:disabled {
+        border-color: #6f6f6f;
+    }
+}
+
+.lv-btn-quiet {
+    background: transparent;
+    color: #f4f4f4;
+
+    &:hover {
+        background: #333333;
+    }
+
+    &:active {
+        background: #525252;
+    }
+
+    &:focus-visible {
+        outline-offset: -2px;
+    }
+
+    &:disabled {
+        color: #a8a8a8;
+    }
+}
+
+/* One that leaves QuackPlane has the arrow, which moves a little as it is pointed at. */
+.lv-btn-leaves {
+    width: 100%;
+
+    & > svg {
+        transition: transform 110ms cubic-bezier(0.2, 0, 0.38, 0.9);
+    }
+
+    &:hover > svg {
+        transform: translateX(4px);
+    }
+}
+
+@media (min-width: 42rem) {
+    .lv-btn-leaves {
+        width: 16rem;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .lv-btn-leaves > svg {
+        transition: none;
+    }
+
+    .lv-btn-leaves:hover > svg {
+        transform: none;
+    }
+}
+
+.lv-buttons {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+}
+
+/* ---- Links in a screen ----------------------------------------------------------------------------------------- */
+
+.lv-link {
+    color: #78a9ff;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+
+    &:hover {
+        color: #a6c8ff;
+    }
+}
+
+/* 24px to press on a 20px line, and as wide as its longer word. */
+.lv-copy-link {
+    display: inline-grid;
+    flex: none;
+    align-content: center;
+    min-height: 1.5rem;
+    margin-block: -0.125rem;
+    text-align: start;
+    cursor: pointer;
+
+    & > *,
+    &::after {
+        grid-area: 1 / 1;
+    }
+
+    &::after {
+        content: "Copied";
+        visibility: hidden;
+    }
+}
+
+/* ---- Panels and rows ------------------------------------------------------------------------------------------- */
+
+.lv-screen {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: 1rem;
+    color: #f4f4f4;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    letter-spacing: 0.16px;
+}
+
+.lv-column {
+    display: grid;
+    min-width: 0;
+    gap: 1rem;
+}
+
+@media (min-width: 66rem) {
+    .lv-screen-two {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+.lv-panel {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    background: #262626;
+    scroll-margin-top: 4rem;
+}
+
+/* A panel's title is told from what is in it by its size, not its weight. */
+.lv-panel-head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 0.75rem;
+    height: 3rem;
+    padding: 1px 1rem 0;
+    border-bottom: 1px solid #393939;
+
+    & > h2 {
+        min-width: 0;
+        margin-inline-end: auto;
+        overflow: hidden;
+        font-size: 1rem;
+        font-weight: 400;
+        line-height: 1.5rem;
+        letter-spacing: 0;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}
+
+.lv-panel-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    padding: 1rem;
+}
+
+.lv-panel-line {
+    padding: 0.75rem 1rem;
+    color: #a8a8a8;
+}
+
+.lv-panel-form {
+    padding: 0.9375rem 1rem 1rem;
+    border-top: 1px solid #393939;
+}
+
+.lv-panel-head + .lv-panel-form {
+    padding-top: 1rem;
+    border-top: 0;
+}
+
+.lv-panel-foot {
+    padding: 0.4375rem 0.25rem 0.5rem;
+    border-top: 1px solid #393939;
+}
+
+.lv-helper {
+    color: #a8a8a8;
+}
+
+.lv-secondary {
+    color: #c6c6c6;
+    text-wrap: pretty;
+}
+
+/* A row of two lines, 56px with its hairline, which belongs to the row below and takes its pixel from that row's padding. */
+.lv-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 0.75rem;
+    padding: 0.4375rem 1rem 0.5rem;
+    border-top: 1px solid #393939;
+
+    & > span:not(.lv-buttons, .lv-initial) > span {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    /* A quiet button shows no fill until pointed at, so its label is what stands 16px from the edge. */
+    & > .lv-btn-quiet,
+    & > .lv-buttons:last-child {
+        margin-inline-end: -0.75rem;
+    }
+}
+
+.lv-panel-head + .lv-row {
+    padding-top: 0.5rem;
+    border-top: 0;
+}
+
+/* What is asked in place before it is done, on the step above its panel. */
+.lv-ask {
+    display: grid;
+    gap: 1rem;
+    padding: 1rem;
+    background: #393939;
+
+    & > .lv-buttons > .lv-btn-quiet:first-child {
+        margin-inline-start: -0.75rem;
+    }
+
+    & .lv-btn-quiet:hover {
+        background: #525252;
+    }
+}
+
+.lv-row + .lv-ask {
+    padding: 1rem;
+}
+
+/* A label and its value, pair after pair. */
+.lv-pairs {
+    display: grid;
+    grid-template-columns: minmax(6rem, auto) minmax(0, 1fr);
+    gap: 0.5rem 1rem;
+
+    & > dt {
+        color: #a8a8a8;
+    }
+
+    & > dd {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        min-width: 0;
+        column-gap: 0.75rem;
+
+        &.lv-mono,
+        & > .lv-mono {
+            min-width: 0;
+            word-break: break-all;
+        }
+    }
+}
+
+.lv-mono {
+    font-family: "IBM Plex Mono", monospace;
+    letter-spacing: 0;
+}
+
+/* ---- Fields ---------------------------------------------------------------------------------------------------- */
+
+.lv-field {
+    width: 100%;
+    min-width: 0;
+    height: 2.5rem;
+    padding-block: 0;
+    padding-inline: 1rem;
+    border: 0;
+    background-color: #393939;
+    color: #f4f4f4;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    letter-spacing: 0.16px;
+
+    &::placeholder {
+        color: #a8a8a8;
+        opacity: 1;
+    }
+
+    &:focus,
+    &:focus-visible {
+        box-shadow: none;
+        outline: 2px solid #ffffff;
+        outline-offset: -2px;
+    }
+
+    &:disabled {
+        color: #a8a8a8;
+        opacity: 1;
+    }
+
+    &[aria-invalid="true"]:not(:focus) {
+        outline: 2px solid #fa4d56;
+        outline-offset: -2px;
+    }
+}
+
+select.lv-field {
+    padding-inline-end: 2.5rem;
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='%23f4f4f4'%3E%3Cpath d='M16 22 6 12l1.4-1.4 8.6 8.6 8.6-8.6L26 12z'/%3E%3C/svg%3E");
+    background-position: right 12px center;
+    background-repeat: no-repeat;
+    background-size: 16px;
+}
+
+.lv-label {
+    display: block;
+    margin-bottom: 0.5rem;
+    color: #c6c6c6;
+    font-size: 0.75rem;
+    line-height: 1rem;
+    letter-spacing: 0.32px;
+}
+
+.lv-hint {
+    margin-top: 0.5rem;
+    color: #a8a8a8;
+    font-size: 0.75rem;
+    line-height: 1rem;
+    letter-spacing: 0.32px;
+    text-wrap: pretty;
+}
+
+.lv-wrong,
+.lv-hint.lv-wrong,
+.lv-answer.lv-wrong {
+    color: #ff8389;
+}
+
+.lv-line {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.lv-prefix {
+    display: flex;
+    flex: none;
+    align-items: center;
+    color: #a8a8a8;
+}
+
+.lv-fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+}
+
+@media (min-width: 42rem) {
+    .lv-fields {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+/* Each field's name over it, the button on the fields' line. */
+.lv-port-line {
+    display: grid;
+    grid-template-columns: 6rem minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 0.5rem;
+}
+
+/* Buttons, and beside them, on their line where it has the room and under them where not, their answer. */
+.lv-act {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+
+    & > .lv-btn + .lv-btn {
+        margin-inline-start: -0.5rem;
+    }
+
+    & > p {
+        flex: 1 1 12rem;
+        min-width: 0;
+    }
+
+    /* Until it speaks, it takes no line of its own. */
+    & > p:empty {
+        flex-basis: 0;
+        min-height: 0;
+    }
+
+    & > .lv-ask {
+        flex-basis: 100%;
+    }
+}
+
+.lv-answer {
+    min-height: 1.25rem;
+    color: #c6c6c6;
+    text-wrap: pretty;
+}
+
+/* ---- The console -----------------------------------------------------------------------------------------------
+ * The log, black, in Plex Mono on 20px lines: a whole number of them, so it never shows half a line, as many as the
+ * window has room for with the line for commands and the tiles under it, so the whole console fits the window. Its room
+ * is set here, from the first frame, and xterm puts in it the lines it holds. */
+
+.fi-console-page .fi-page-content,
+.fi-console-page .fi-wi {
+    gap: 0;
+}
+
+.console-wrapper #terminal {
+    box-sizing: border-box;
+    height: calc(20 * 20px + 24px);
+    overflow: hidden;
+    padding: 12px 0 12px 16px;
+    border-radius: 0;
+    background: #000000;
+}
+
+@media (min-width: 42rem) {
+    .console-wrapper #terminal {
+        height: calc(round(down, max(16rem, 100dvh - 544px), 20px) + 24px);
+    }
+}
+
+@media (min-width: 66rem) {
+    .console-wrapper #terminal {
+        height: calc(round(down, max(16rem, 100dvh - 396px), 20px) + 24px);
+    }
+}
+
+.console-wrapper .xterm .xterm-rows > div {
+    padding: 0;
+}
+
+.lv-prompt {
+    display: flex;
+    align-items: center;
+    min-height: 2.5rem;
+    background: #262626;
+    color: #a8a8a8;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    letter-spacing: 0.16px;
+
+    & > p {
+        flex: 1;
+        min-width: 0;
+        padding: 0.625rem 1rem;
+    }
+}
+
+/* Typing in it: the focus outline around the line, inside its edge, as the text in it draws no ring of its own. */
+.lv-prompt-line {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    min-width: 0;
+    padding-inline-start: 1rem;
+
+    &:has(.lv-prompt-input:focus) {
+        outline: 2px solid #ffffff;
+        outline-offset: -2px;
+    }
+
+    &.lv-prompt-off {
+        display: none;
+    }
+}
+
+.lv-prompt-mark {
+    margin-inline-end: 0.75rem;
+    color: #ff9c20;
+    font-family: "IBM Plex Mono", monospace;
+}
+
+.lv-prompt-input {
+    flex: 1;
+    min-width: 0;
+    height: 2.5rem;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #f4f4f4;
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 0.875rem;
+    letter-spacing: 0;
+
+    &::placeholder {
+        color: #a8a8a8;
+        opacity: 1;
+    }
+
+    &:focus,
+    &:focus-visible {
+        outline: none;
+        box-shadow: none;
+    }
+}
+
+.lv-prompt-log {
+    display: flex;
+    flex: none;
+    color: #c6c6c6;
+
+    & > .lv-btn {
+        color: inherit;
+
+        &:hover {
+            color: #f4f4f4;
+        }
+    }
+
+    /* As wide as its words are at their longest, so nothing beside it moves as they change. */
+    & > #console-copy > span {
+        min-width: 3.5rem;
+    }
+}
+
+/* On a phone the line is for the command. */
+@media (max-width: 41.99rem) {
+    .lv-prompt-line:not(.lv-prompt-off) ~ .lv-prompt-log {
+        display: none;
+    }
+
+    .lv-prompt {
+        flex-wrap: wrap;
+
+        & > p {
+            flex-basis: 100%;
+            padding-bottom: 0.125rem;
+        }
+    }
+}
+
+/* What the server uses: four tiles, 132px tall, their line 40px; two to a row below 1056px. */
+.lv-figures {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+    margin-top: 1rem;
+    color: #f4f4f4;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    letter-spacing: 0.16px;
+    font-variant-numeric: tabular-nums;
+
+    & > figure {
+        position: relative;
+        min-width: 0;
+        padding: 1rem;
+        background: #262626;
+    }
+
+    & figcaption > span {
+        display: block;
+    }
+
+    & figcaption > span:first-child {
+        color: #c6c6c6;
+    }
+
+    & figcaption > .lv-figure-now {
+        display: flex;
+        flex-wrap: wrap;
+        column-gap: 1rem;
+        min-height: 1.5rem;
+        font-size: 1rem;
+        line-height: 1.5rem;
+        letter-spacing: 0;
+
+        & > span {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            white-space: nowrap;
+
+            & > span {
+                color: #a8a8a8;
+            }
+        }
+
+        & i {
+            flex: none;
+            width: 0.5rem;
+            height: 0.5rem;
+            background: #1192e8;
+
+            &.lv-figure-out {
+                background: #ee5396;
+            }
+        }
+    }
+}
+
+@media (min-width: 42rem) {
+    .lv-figures figcaption > .lv-figure-now {
+        min-height: 1.75rem;
+        font-size: 1.25rem;
+        line-height: 1.75rem;
+
+        & i {
+            margin-top: 0.25rem;
+        }
+    }
+}
+
+@media (min-width: 66rem) {
+    .lv-figures {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+
+.lv-figure-line {
+    position: relative;
+    height: 2.5rem;
+    margin-top: 0.75rem;
+
+    & > svg {
+        width: 100%;
+        height: 2.5rem;
+        overflow: visible;
+    }
+
+    & line,
+    & polyline {
+        fill: none;
+        vector-effect: non-scaling-stroke;
+    }
+
+    & line {
+        stroke: #525252;
+        stroke-width: 1px;
+    }
+
+    & polyline {
+        stroke: #1192e8;
+        stroke-width: 1.5px;
+        stroke-linejoin: round;
+
+        &.lv-figure-out {
+            stroke: #ee5396;
+        }
+    }
+
+    & polygon {
+        fill: #1192e8;
+        opacity: 0.18;
+    }
+}
+
+.lv-figure-at {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: #c6c6c6;
+    pointer-events: none;
+
+    &[hidden] {
+        display: none;
+    }
+}
+
+/* The moment pointed at, over the name and the value. */
+.lv-figure-reading {
+    position: absolute;
+    inset: 0 0 auto;
+    display: flex;
+    align-items: center;
+    height: 4rem;
+    padding-inline: 1rem;
+    background: #393939;
+    white-space: pre-wrap;
+    pointer-events: none;
+
+    &[hidden] {
+        display: none;
+    }
+}
+
+.lv-figure-bar {
+    display: flex;
+    align-items: flex-end;
+    height: 2.5rem;
+    margin-top: 0.75rem;
+
+    & > span {
+        display: block;
+        width: 100%;
+        height: 0.5rem;
+        background: #525252;
+
+        & > span {
+            display: block;
+            min-width: 2px;
+            height: 100%;
+            background: #1192e8;
+
+            &.lv-figure-soon {
+                background: #f1c21b;
+            }
+
+            &.lv-figure-full {
+                background: #fa4d56;
+            }
+        }
+    }
+}
+
+/* ---- Staff ------------------------------------------------------------------------------------------------------- */
+
+/* A choice that is on or off: a square box, filled white with a dark tick when on, with a bar for some of it. */
+.lv-check {
+    flex: none;
+    width: 1rem;
+    height: 1rem;
+    margin: 0;
+    border: 1px solid #f4f4f4;
+    border-radius: 0;
+    appearance: none;
+    background-color: transparent;
+    background-position: center;
+    background-size: 100%;
+    cursor: pointer;
+    transition: background-color 70ms cubic-bezier(0.2, 0, 0.38, 0.9);
+
+    &:checked,
+    &:indeterminate {
+        border-color: #f4f4f4;
+        background-color: #f4f4f4;
+    }
+
+    &:checked {
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23161616' stroke-width='2' d='M3.5 8.2 6.6 11.2 12.5 4.8'/%3E%3C/svg%3E");
+    }
+
+    &:indeterminate {
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23161616' d='M4 7h8v2H4z'/%3E%3C/svg%3E");
+    }
+
+    &:focus {
+        box-shadow: none;
+    }
+
+    &:focus-visible {
+        outline: 2px solid #ffffff;
+        outline-offset: 2px;
+    }
+
+    &:disabled {
+        border-color: #6f6f6f;
+        cursor: default;
+
+        &:checked,
+        &:indeterminate {
+            background-color: #6f6f6f;
+        }
+    }
+}
+
+/* A box and its words on a 24px line, so the box stands on whole pixels at 125%. */
+.lv-tick {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 1.5rem;
+    color: #c6c6c6;
+}
+
+.lv-grant {
+    display: grid;
+    gap: 0.75rem;
+
+    & .lv-label {
+        padding: 0;
+    }
+
+    & .lv-tick {
+        color: #f4f4f4;
+    }
+}
+
+.lv-initial {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    color: #000000;
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+
+.lv-person {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
+
+    & > span:not(.lv-initial, .lv-tag) {
+        min-width: 0;
+
+        & > span {
+            display: block;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+    }
+}
+
+.lv-staff-head {
+    display: none;
+}
+
+.lv-staff-row {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+    padding: 0.6875rem 1rem 0.75rem;
+    border-top: 1px solid #393939;
+}
+
+.lv-panel-head + .lv-staff-head + .lv-staff-row {
+    padding-top: 0.75rem;
+    border-top: 0;
+}
+
+.lv-staff-end {
+    margin-inline-start: -0.75rem;
+
+    &:empty {
+        display: none;
+    }
+}
+
+.lv-staff-ask {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    width: 100%;
+    padding: 0.75rem 1rem;
+    background: #393939;
+
+    & > p {
+        margin-inline-end: auto;
+    }
+
+    & .lv-btn-quiet:hover {
+        background: #525252;
+    }
+}
+
+@media (min-width: 66rem) {
+    .lv-staff-head,
+    .lv-staff-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) repeat(var(--lv-permissions), round(down, 12%, 4px)) 4.5rem;
+        align-items: center;
+        gap: 0.75rem;
+    }
+
+    .lv-staff-head {
+        min-height: 3rem;
+        padding: 0.5rem 1rem;
+        background: #393939;
+        color: #c6c6c6;
+        font-size: 0.75rem;
+        line-height: 1rem;
+        letter-spacing: 0.32px;
+    }
+
+    .lv-staff-row .lv-tick > span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+
+    .lv-staff-end {
+        margin-inline: 0 -0.75rem;
+        text-align: end;
+
+        &:empty {
+            display: block;
+        }
+    }
+
+    .lv-staff-ask {
+        grid-column: 1 / -1;
+    }
+}
+
+.lv-act-row {
+    grid-template-columns: 2rem minmax(0, 1fr) auto;
+
+    & > span:nth-child(2) {
+        overflow-wrap: anywhere;
+    }
+}

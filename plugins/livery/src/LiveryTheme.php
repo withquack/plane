@@ -3,27 +3,27 @@
 namespace QuackHost\Livery;
 
 use App\Contracts\Plugins\HasTheme;
+use App\Extensions\OAuth\OAuthService;
 use App\Filament\Admin\Widgets\CanaryWidget;
 use App\Filament\Admin\Widgets\HelpWidget;
 use App\Filament\Admin\Widgets\NoNodesWidget;
 use App\Filament\Admin\Widgets\SupportWidget;
 use App\Filament\Admin\Widgets\UpdateWidget;
-use App\Extensions\OAuth\OAuthService;
 use App\Models\Mount;
 use App\Models\Server;
 use Filament\Actions\Action;
+use Filament\Enums\UserMenuPosition;
 use Filament\Facades\Filament;
 use Filament\FontProviders\LocalFontProvider;
 use Filament\Navigation\NavigationItem;
-use Filament\Enums\UserMenuPosition;
 use Filament\Panel;
 use Filament\View\PanelsRenderHook;
 use Illuminate\Foundation\Vite;
 use Illuminate\Support\HtmlString;
 use Livewire\Livewire;
+use QuackHost\Livery\Livewire\Navbar;
 use QuackHost\Livery\Pages\Login;
 use QuackHost\Livery\Pages\Profile;
-use QuackHost\Livery\Pages\ServerList;
 use QuackHost\Livery\Widgets\NeedsYou;
 
 /**
@@ -47,13 +47,6 @@ class LiveryTheme implements HasTheme
             ->monoFont('IBM Plex Mono', provider: LocalFontProvider::class)
             // Gray 100 is a dark theme, and QuackPlane has no other.
             ->darkMode(true, isForced: true)
-            ->sidebarWidth('17.5rem')
-            // One list down the left, as in the drawing: the goose and the name at its top, the pages under them. No
-            // bar along the top, and no navigation along it either, whatever a person once chose in Pelican's
-            // customization, which QuackPlane leaves out. The way home and the account stand in the page's top right
-            // corner, where quack.host has its Log in button (Livewire\Corner, put there by a hook below).
-            ->topbar(false)
-            ->topNavigation(false)
             ->userMenu(true, position: UserMenuPosition::Topbar)
             // Pelican's single-page mode, kept as it has it (off on the console, whose socket a page swap would
             // break), and a page is fetched while its link is pointed at, so it is there when clicked.
@@ -71,42 +64,49 @@ class LiveryTheme implements HasTheme
             $panel->login(Login::class);
         }
 
-        // The profile is a page in the list down the left. The account menu is quack.host's: the Client Portal, where
-        // servers are ordered and paid for, and logging out.
         if ($panel->hasProfile()) {
             $panel->profile(Profile::class, isSimple: false);
         }
 
+        // The navbar along the top, in the drawing's place for it: this site and its screens at the near end, the ways
+        // out at the far one (Livewire\Navbar). Nine screens fit on its line, so there is no list down the left. The
+        // admin side has more pages than a line holds, in groups, so it keeps its list, with the goose and the name at
+        // its top, and the ways out in the page's top right corner (Livewire\Corner, put there by a hook below).
+        $strip = $panel->getId() !== 'admin';
+        $panel
+            ->topbar($strip)
+            ->topNavigation($strip)
+            ->navigation(!$strip)
+            ->topbarLivewireComponent(Navbar::class)
+            ->sidebarWidth('17.5rem')
+            ->tenantMenu(false);
+
+        // The account menu, the same in both: where orders and bills are, the account, the admin side for whoever may
+        // open it, and logging out. Each says what it is for, so no page has to explain the difference.
+        $item = fn (string $name, string $does, string $key = '') => fn () => new HtmlString(view('livery::menu-item', ['name' => $name, 'does' => $does, 'key' => $key])->render());
         $panel->userMenuItems([
             'profile' => fn (Action $action) => $action->hidden(),
+            'to_admin' => Action::make('to_admin')->hidden(),
+            'to_serverList' => Action::make('to_serverList')->hidden(),
             'client_portal' => Action::make('client_portal')
-                ->label(fn () => new HtmlString(view('livery::menu-item', ['name' => 'Client Portal', 'does' => 'Orders and invoices', 'key' => 'C'])->render()))
+                ->label($item('Client Portal', 'Orders, invoices and sizes', 'C'))
                 ->url('https://client.quack.host')
-                ->sort(-1),
-            'logout' => fn (Action $action) => $action
-                ->label(fn () => new HtmlString(view('livery::menu-item', ['name' => 'Log out', 'does' => 'From QuackPlane, in this browser', 'key' => 'X'])->render())),
+                ->sort(-4),
+            'account' => Action::make('account')
+                ->label($item('Account', 'Your name, API keys and activity'))
+                ->url(fn () => Filament::getPanel('app')->getProfileUrl())
+                ->sort(-3),
+            'admin' => Action::make('admin')
+                ->label(fn () => ($panel->getId() === 'admin' ? $item('Servers', 'The list its customers have') : $item('Admin', 'Every server, node and person'))())
+                ->url(fn () => Filament::getPanel($panel->getId() === 'admin' ? 'app' : 'admin')->getUrl())
+                ->visible(fn () => (bool) user()?->canAccessPanel(Filament::getPanel('admin')))
+                ->sort(-2),
+            'logout' => fn (Action $action) => $action->label($item('Log out', '')),
         ]);
 
-        // The list of servers, where a customer lands, is navigated like every other panel: from the list down the
-        // left, which Pelican leaves off here. Admin moves there from the account menu.
+        // The account's sections are its screens, in the navbar while it is open. The list of servers has none.
         if ($panel->getId() === 'app') {
-            $panel
-                ->navigation(true)
-                ->navigationItems([
-                    ...$this->serverLists(),
-                    ...$this->account($panel),
-                    NavigationItem::make('Admin')
-                        ->url(fn () => Filament::getPanel('admin')->getUrl())
-                        ->visible(fn () => (bool) user()?->canAccessPanel(Filament::getPanel('admin')))
-                        ->sort(20),
-                ])
-                ->userMenuItems(['to_admin' => Action::make('to_admin')->hidden()]);
-        }
-
-        // A server's pages list under the way back to the list of servers. Which server they belong to is the head of
-        // the page, whose name moves between servers; the list keeps to pages.
-        if ($panel->getId() === 'server') {
-            $panel->tenantMenu(false);
+            $panel->navigationItems($this->account($panel));
         }
 
         // The admin dashboard is what needs an admin (NeedsYou): failing health checks, silent nodes, failed installs,
@@ -132,56 +132,8 @@ class LiveryTheme implements HasTheme
     }
 
     /**
-     * The lists of servers, each a row of its own in the list down the left, with how many it holds, where the page
-     * had them as tabs: someone's own servers and those shared with them (for an admin, everyone else's, and all of
-     * them). Someone with no shared servers has the one list, "Servers". Each opens Pelican's tab by its address.
-     *
-     * @return NavigationItem[]
-     */
-    private function serverLists(): array
-    {
-        $url = fn (?string $tab = null) => Filament::getPanel('app')->getUrl() . ($tab ? "?tab=$tab" : '');
-        $onList = fn () => request()->routeIs('filament.app.resources.*');
-        $open = fn () => request()->query('tab') ?? ServerList::defaultTab();
-        $servers = fn () => user()?->accessibleServers();
-        $shared = fn () => (bool) $servers()?->whereNot('owner_id', user()?->id)->exists();
-        $count = fn (string $tab) => (string) match ($tab) {
-            'my' => $servers()?->where('owner_id', user()?->id)->count(),
-            'other' => $servers()?->whereNot('owner_id', user()?->id)->count(),
-            default => $servers()?->count(),
-        };
-
-        return [
-            NavigationItem::make('Servers')
-                ->url(fn () => $url())
-                ->isActiveWhen($onList)
-                ->visible(fn () => !$shared())
-                ->sort(1),
-            NavigationItem::make('Your servers')
-                ->url(fn () => $url('my'))
-                ->isActiveWhen(fn () => $onList() && $open() === 'my')
-                ->badge(fn () => $count('my'))
-                ->visible($shared)
-                ->sort(1),
-            NavigationItem::make('Shared with you')
-                ->label(fn () => user()?->isRootAdmin() ? "Others' servers" : 'Shared with you')
-                ->url(fn () => $url('other'))
-                ->isActiveWhen(fn () => $onList() && $open() === 'other')
-                ->badge(fn () => $count('other'))
-                ->visible($shared)
-                ->sort(2),
-            NavigationItem::make('All servers')
-                ->url(fn () => $url('all'))
-                ->isActiveWhen(fn () => $onList() && $open() === 'all')
-                ->badge(fn () => $count('all'))
-                ->visible(fn () => $shared() && user()?->isRootAdmin())
-                ->sort(3),
-        ];
-    }
-
-    /**
-     * The account (Pelican's profile) and its sections, each a row of its own in the list down the left, always there.
-     * Each opens its section by the address Filament gives it; the account's own page is its first.
+     * The sections of the account (Pelican's profile), while one of them is open. Each opens by the address Filament
+     * gives it; the account's own page is its first.
      *
      * @return NavigationItem[]
      */
@@ -205,7 +157,8 @@ class LiveryTheme implements HasTheme
 
             $items[] = NavigationItem::make($label)
                 ->url(fn () => Filament::getPanel('app')->getProfileUrl() . ($key === 'account' ? '' : "?tab=$key::data::tab"))
-                ->isActiveWhen(fn () => $onProfile() && $open() === $key)
+                ->visible($onProfile)
+                ->isActiveWhen(fn () => $open() === $key)
                 ->sort(10 + count($items));
         }
 
@@ -213,8 +166,8 @@ class LiveryTheme implements HasTheme
     }
 
     /**
-     * The list down the left is never folded, on the admin pages either, where Pelican lets it fold to pictures (its fold
-     * buttons are hidden in livery.css). Folding, Filament kept the whole list hidden until Alpine started on each page,
+     * The admin side's list down the left is never folded, where Pelican lets it fold to pictures (its fold buttons are
+     * hidden in livery.css). Folding, Filament kept the whole list hidden until Alpine started on each page,
      * and narrow until then. Set here, as the panel starts, because Pelican's admin panel sets it after the theme
      * registers.
      */
@@ -270,8 +223,8 @@ class LiveryTheme implements HasTheme
     }
 
     /**
-     * The header along the top of the login page, and its picture; once logged in, Fly home and the account in the top
-     * right corner, as on every site in the family; and on a server's pages, the server's head.
+     * The header along the top of the login page, and its picture; on the admin side, Fly home and the account in the
+     * top right corner; and on a server's screens, the server's head, over whatever the screen is.
      */
     public function getThemeRenderHooks(): array
     {
@@ -280,21 +233,14 @@ class LiveryTheme implements HasTheme
             // An error page asks for a picture of its own (pelican/errors/layout).
             PanelsRenderHook::SIMPLE_LAYOUT_END => fn () => view('livery::picture', ['name' => view()->shared('liveryPicture', 'plane')])->render(),
             PanelsRenderHook::USER_MENU_BEFORE => fn () => view('livery::fly-home')->render(),
-            PanelsRenderHook::SIDEBAR_LOGO_AFTER => fn () => Filament::getCurrentPanel()?->getId() === 'server' && ($server = Filament::getTenant())
-                ? view('livery::server-crumb', ['server' => $server])->render()
-                : '',
-            // Mounts, an admin's shared folders, is a page in a server's list only while one is offered to the server.
-            PanelsRenderHook::SIDEBAR_NAV_START => fn () => Filament::getCurrentPanel()?->getId() === 'server' && ($server = Filament::getTenant()) && !self::offersMounts($server)
-                ? '<style>.fi-sidebar-item:has(> a[href$="/mounts"]) { display: none; }</style>'
-                : '',
             // Pelican's uploads (file-uploader.js) with every page, not only with the upload manager: the script names its
             // parts as Alpine starts, so one first brought in by a change of page (the list of servers to a server) came
             // too late, and uploading and dropping files did nothing until a reload.
             PanelsRenderHook::HEAD_END => fn () => view('livery::night')->render() . (Filament::auth()->check() ? app(Vite::class)(['resources/js/file-uploader.js'])->toHtml() : ''),
             PanelsRenderHook::BODY_END => fn () => view('livery::keys')->render() . view('livery::confirm')->render() . view('livery::fresh')->render() . (app()->isLocal() ? '' : view('livery::warm')->render()),
-            PanelsRenderHook::CONTENT_BEFORE => fn () => Filament::auth()->check() ? Livewire::mount('livery-corner') : '',
-            PanelsRenderHook::PAGE_HEADER_HEADING_AFTER => fn () => Filament::getCurrentPanel()?->getId() === 'server' && ($server = Filament::getTenant())
-                ? view('livery::server-head', ['server' => $server])->render()
+            PanelsRenderHook::CONTENT_BEFORE => fn () => Filament::auth()->check() && Filament::getCurrentPanel()?->getId() === 'admin' ? Livewire::mount('livery-corner') : '',
+            PanelsRenderHook::CONTENT_START => fn () => Filament::getCurrentPanel()?->getId() === 'server' && ($server = Filament::getTenant())
+                ? Livewire::mount('livery-server-head', ['server' => $server])
                 : '',
         ];
     }

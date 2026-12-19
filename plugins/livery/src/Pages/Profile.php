@@ -7,18 +7,15 @@ use App\Filament\Pages\Auth\EditProfile;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
-use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\Support\Htmlable;
-use Illuminate\Support\HtmlString;
-use QuackHost\Livery\SupportPin;
 
 /**
- * Pelican's profile page, as the design site lays out a page of sections: one list down the left holds them (see
- * LiveryTheme), and the page shows the open one, each field's label over it. Its actions are where a form's actions are
+ * Pelican's profile page, its sections in the navbar while it is open (see LiveryTheme), as a server's screens are, and
+ * the page shows the open one, each field's label over it. Its actions are where a form's actions are
  * found: Save, and Cancel beside it, in words under the form. Pelican puts three unlabelled pictures in the page's
  * corner instead: back, save, and deleting the account, which does not belong beside saving a name.
  *
@@ -42,14 +39,6 @@ class Profile extends EditProfile
 
     /** The section the page opened on, by its key in SECTIONS, kept for the requests the page makes after. */
     public string $section = 'account';
-
-    /** The account's support PIN, once Show has been pressed (SupportPin). */
-    public ?string $supportPin = null;
-
-    public function showSupportPin(): void
-    {
-        $this->supportPin = SupportPin::current($this->getUser())->pin;
-    }
 
     /** "Account", where Pelican says "Profile": what the reader keeps here is their account. */
     public function getTitle(): string|Htmlable
@@ -104,15 +93,6 @@ class Profile extends EditProfile
                     ->visible(fn () => Filament::hasMultiFactorAuthentication())
                     ->schema($parts($twoFactor)),
                 ...array_map(fn ($component) => $component instanceof Section ? $component->contained(false)->hidden(fn () => !request()->isSecure()) : $component, $parts($passkeys)),
-                Section::make('Support PIN')
-                    ->contained(false)
-                    ->description('Send it to QuackHost\'s support, on Discord or in a ticket, so they know the account is yours. It changes every day, and as soon as support has checked it.')
-                    ->schema([
-                        TextEntry::make('lv_support_pin')
-                            ->label('Your support PIN')
-                            ->hiddenLabel()
-                            ->state(fn () => new HtmlString(view('livery::support-pin', ['pin' => $this->supportPin])->render())),
-                    ]),
             ]);
             $tabs = array_values(array_filter($tabs, fn (Tab $tab) => $tab !== $twoFactor && $tab !== $passkeys));
         }

@@ -1,0 +1,230 @@
+<?php
+
+namespace QuackHost\Livery\Pages;
+
+use App\Enums\ResourceLimit;
+use App\Enums\SubuserPermission;
+use App\Exceptions\Service\Subuser\ServerSubuserExistsException;
+use App\Exceptions\Service\Subuser\UserIsServerOwnerException;
+use App\Filament\Server\Resources\Activities\ActivityResource;
+use App\Filament\Server\Resources\Subusers\Pages\ListSubusers;
+use App\Models\ActivityLog;
+use App\Models\Server;
+use App\Models\Subuser;
+use App\Models\User;
+use App\Services\Subusers\SubuserCreationService;
+use App\Services\Subusers\SubuserDeletionService;
+use App\Services\Subusers\SubuserUpdateService;
+use Filament\Facades\Filament;
+use Livewire\Attributes\Locked;
+use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
+
+/**
+ * Staff, as the drawing has it (drawings/plane, servers/[id]/staff.astro in design): who else looks after the server,
+ * and what each may do. One row a person, one column a permission, five of them, where Pelican has 43 in tabs in a
+ * window; a change holds as soon as it is made. Someone may have some of what a column covers, given before it was one,
+ * or over the API: its box then says so, and pressing it gives the rest. What no column covers is left as it is.
+ *
+ * Someone invited is on the staff at once, and logs in with the account their address has, or makes one. Under it,
+ * Activity: who did what to the server and when, newest first, here with the people it is about. What QuackPlane does by
+ * itself, such as the nightly backup, is not in it. LiveryProvider puts this in Pelican's Users page's place.
+ */
+class ServerStaff extends ListSubusers
+{
+    /** How many rows of Activity are shown, and brought by Show older. */
+    private const ROWS = 10;
+
+    protected string $view = 'livery::staff';
+
+    public string $email = '';
+
+    /** @var string[] the permissions ticked for someone new */
+    public array $grant = ['power', 'players'];
+
+    #[Locked]
+    public int $shown = self::ROWS;
+
+    #[Locked]
+    public ?int $removing = null;
+
+    #[Locked]
+    public string $saved = '';
+
+    #[Locked]
+    public string $fault = '';
+
+    /** @var array{0: string, 1: bool} the answer to Send invite: its words, and whether it is a refusal */
+    #[Locked]
+    public array $answer = ['', false];
+
+    /**
+     * What a person may be let do, each with the permissions of Pelican's it stands for. Reading the console and its
+     * figures comes with being staff at all.
+     *
+     * @return array<string, array{name: string, of: string[]}>
+     */
+    public static function permissions(): array
+    {
+        $all = fn (string $group) => array_values(array_filter(
+            array_map(fn (SubuserPermission $permission) => $permission->value, SubuserPermission::cases()),
+            fn (string $permission) => str_starts_with($permission, "$group."),
+        ));
+
+        return array_filter([
+            'console' => ['name' => 'Send commands', 'of' => [SubuserPermission::ControlConsole->value]],
+            'power' => ['name' => 'Start, restart and stop', 'of' => [SubuserPermission::ControlStart->value, SubuserPermission::ControlRestart->value, SubuserPermission::ControlStop->value]],
+            'files' => ['name' => 'Manage files', 'of' => $all('file')],
+            'backups' => ['name' => 'Take and restore backups', 'of' => $all('backup')],
+            // The Players screen's own, where the plugin that has it is installed.
+            'players' => Subuser::doesPermissionExist('players.manage') ? ['name' => 'Manage players', 'of' => ['players.manage']] : null,
+        ]);
+    }
+
+    public function toggle(int $id, string $permission, bool $on): void
+    {
+        $this->allow(SubuserPermission::UserUpdate);
+        $of = self::permissions()[$permission]['of'] ?? abort(422);
+        $member = $this->member($id);
+
+        $kept = array_diff($member->permissions ?? [], $of);
+        app(SubuserUpdateService::class)->handle($member, $this->server(), [...$kept, ...($on ? $of : []), SubuserPermission::WebsocketConnect->value]);
+        $this->saved = 'Saved at ' . $this->now();
+    }
+
+    public function askRemove(?int $id): void
+    {
+        $this->allow(SubuserPermission::UserDelete);
+        $this->removing = $id === null ? null : $this->member($id)->id;
+    }
+
+    public function remove(): void
+    {
+        $this->allow(SubuserPermission::UserDelete);
+        if ($this->removing === null) {
+            return;
+        }
+
+        $member = $this->member($this->removing);
+        app(SubuserDeletionService::class)->handle($member, $this->server());
+        $this->removing = null;
+        $this->saved = "Removed {$member->user->username} at {$this->now()}";
+    }
+
+    public function invite(): void
+    {
+        $this->allow(SubuserPermission::UserCreate);
+        $server = $this->server();
+        $this->answer = ['', false];
+        $email = strtolower(trim($this->email));
+        $this->fault = match (true) {
+            $email === '' => 'Write the email address to send the invite to.',
+            !filter_var($email, FILTER_VALIDATE_EMAIL) => '“' . trim($this->email) . '” is not an email address: one looks like wren@example.com.',
+            default => '',
+        };
+        if ($this->fault !== '') {
+            return;
+        }
+
+        try {
+            ResourceLimit::SubuserCreate->hit($server);
+            $permissions = array_merge([SubuserPermission::WebsocketConnect->value], ...array_map(fn (array $one) => $one['of'], array_values(array_intersect_key(self::permissions(), array_flip($this->grant)))));
+            app(SubuserCreationService::class)->handle($server, $email, $permissions);
+        } catch (TooManyRequestsHttpException $exception) {
+            $this->answer = ['That is many invites in a short while. Try again in ' . ($exception->getHeaders()['Retry-After'] ?? 60) . ' seconds.', true];
+
+            return;
+        } catch (ServerSubuserExistsException) {
+            $this->answer = ["$email is on the staff already.", true];
+
+            return;
+        } catch (UserIsServerOwnerException) {
+            $this->answer = ["$email is the owner's own address.", true];
+
+            return;
+        }
+
+        $this->email = '';
+        $this->answer = ["Invited $email at {$this->now()}.", false];
+    }
+
+    public function older(): void
+    {
+        $this->shown += self::ROWS;
+    }
+
+    /** @return array<string, mixed> */
+    protected function getViewData(): array
+    {
+        $server = $this->server();
+        $can = fn (SubuserPermission $permission) => (bool) user()?->can($permission, $server);
+
+        $acts = $can(SubuserPermission::ActivityRead)
+            ? ActivityResource::getEloquentQuery()->whereNotNull('actor_id')->latest('timestamp')->limit($this->shown + 1)->get()
+            : null;
+
+        return [
+            'server' => $server,
+            'permissions' => self::permissions(),
+            'members' => $server->subusers()->with('user')->get()->filter(fn (Subuser $one) => $one->user !== null)->values(),
+            'mayChange' => $can(SubuserPermission::UserUpdate),
+            'mayRemove' => $can(SubuserPermission::UserDelete),
+            'mayInvite' => $can(SubuserPermission::UserCreate),
+            'acts' => $acts?->take($this->shown)->map(fn (ActivityLog $act) => [
+                'id' => $act->id,
+                'by' => $act->actor instanceof User ? $act->actor->username : 'Someone deleted since',
+                'did' => lcfirst(strip_tags($act->getLabel())),
+                'when' => ServerFiles::when($act->timestamp),
+            ]),
+            'more' => ($acts?->count() ?? 0) > $this->shown,
+        ];
+    }
+
+    /** Whether someone has all of a permission, some of it or none: "on", "some" or "off". */
+    public static function has(Subuser $member, array $of): string
+    {
+        $has = count(array_intersect($of, $member->permissions ?? []));
+
+        return $has === 0 ? 'off' : ($has === count($of) ? 'on' : 'some');
+    }
+
+    /** A person's color, of their own from the palette's 40 step, never orange, which means "press this". */
+    public static function tint(string $name): string
+    {
+        $colors = ['#33b1ff', '#ff7eb6', '#42be65', '#be95ff', '#08bdba', '#78a9ff', '#ff8389'];
+
+        return $colors[crc32(strtolower($name)) % count($colors)];
+    }
+
+    private function server(): Server
+    {
+        /** @var Server $server */
+        $server = Filament::getTenant();
+
+        return $server;
+    }
+
+    private function member(int $id): Subuser
+    {
+        $member = $this->server()->subusers()->with('user')->findOrFail($id);
+        // Nobody changes what they may do themselves.
+        abort_if($member->user_id === user()?->id, 403);
+
+        return $member;
+    }
+
+    private function allow(SubuserPermission $permission): void
+    {
+        abort_unless(user()?->can($permission, $this->server()), 403);
+    }
+
+    private function now(): string
+    {
+        return now(user()->timezone ?? 'UTC')->format('H:i');
+    }
+
+    /** Filament knows a resource's pages by class: this one answers to the name of the page it stands in for. */
+    protected static function resolveResourcePageName(): string
+    {
+        return ListSubusers::getResourcePageName();
+    }
+}

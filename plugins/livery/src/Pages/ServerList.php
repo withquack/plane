@@ -2,62 +2,129 @@
 
 namespace QuackHost\Livery\Pages;
 
+use App\Enums\ContainerStatus;
+use App\Enums\ServerResourceType;
+use App\Enums\ServerState;
 use App\Filament\App\Resources\Servers\Pages\ListServers;
-use Filament\Schemas\Components\Tabs\Tab;
-use Filament\Tables\Table;
+use App\Filament\Server\Pages\Console;
+use App\Models\Server;
+use Illuminate\Support\Collection;
+use QuackHost\Livery\Game;
+use QuackHost\Livery\Players;
+use QuackHost\Livery\Power;
 
 /**
- * Pelican's list of servers, with tabs that say what someone has, each a row in the list down the left (LiveryTheme).
- * A customer sees their own servers and the ones shared with them; Pelican's third tab, all of them, is those two
- * again, so it is for admins alone, for whom it is every server in the panel. The list opens on the tab with servers
- * in it. While someone's own list is empty, it says what to
- * do next: launch a server. LiveryProvider puts this in Pelican's page's place.
+ * QuackPlane's home, as the drawing has it (drawings/plane, index.astro in design): the servers someone can reach, theirs
+ * first, then those they are staff on, in one list, where Pelican has a tab for each. A row answers what someone opening
+ * QuackPlane wants to know before anything else, server by server: is it up, since when, and is anyone on? Its island
+ * says it before the words do: lit while it runs, with a goose for each player on, dark and the goose asleep while it
+ * is stopped. The row opens its console. An admin reaches everyone else's from the admin side.
+ *
+ * The whole list asks for itself again every 15 seconds while it is in sight, in one request, where Pelican asks for
+ * each server's card apart. LiveryProvider puts this in Pelican's page's place.
  */
 class ServerList extends ListServers
 {
-    /** Titled as the list down the left names it, a page's name. */
+    protected string $view = 'livery::servers';
+
+    /** The pictures are drawn into public/art by QuackPlane's build; without one, its row has none. */
+    private const FLOCK = 5;
+
     public function getTitle(): string
     {
         return 'Servers';
     }
 
-    public function table(Table $table): Table
-    {
-        return parent::table($table)
-            ->emptyState(fn () => $this->activeTab === 'other' ? null : view('livery::no-servers'));
-    }
-
-    /** @return array<string, Tab> */
+    /** Pelican's tabs: one list has no need of them. */
     public function getTabs(): array
     {
-        $tabs = parent::getTabs();
-
-        if ($tabs === [] || user()?->isRootAdmin()) {
-            return $tabs;
-        }
-
-        unset($tabs['all']);
-        $tabs['my']->label('Your servers');
-        $tabs['other']->label('Shared with you');
-
-        return $tabs;
+        return [];
     }
 
-    public function getDefaultActiveTab(): string|int|null
+    /** @return array<string, mixed> */
+    protected function getViewData(): array
     {
-        return self::defaultTab();
+        return ['rows' => $this->rows()];
     }
 
-    /**
-     * The list someone lands on: their own servers, or, while they own none, those shared with them. With neither, it is
-     * their own, whose empty list says what to do next.
-     */
-    public static function defaultTab(): string
+    /** @return Collection<int, array<string, mixed>> */
+    private function rows(): Collection
     {
-        $user = user();
+        $me = user()?->id;
+        $servers = user()?->directAccessibleServers()
+            ->with(['egg', 'node', 'allocation', 'transfer', 'user', 'subusers' => fn ($query) => $query->where('user_id', $me)])
+            ->get()
+            ->sortBy([fn (Server $a, Server $b) => ($a->owner_id !== $me) <=> ($b->owner_id !== $me), fn (Server $a, Server $b) => strnatcasecmp($a->name, $b->name)])
+            ->values() ?? collect();
+        Server::preloadDaemonDetails($servers);
 
-        return $user && !$user->accessibleServers()->where('owner_id', $user->id)->exists()
-            && $user->accessibleServers()->whereNot('owner_id', $user->id)->exists() ? 'other' : 'my';
+        return $servers->map(function (Server $server) use ($me) {
+            $status = $server->retrieveStatus();
+            $runs = $status === ContainerStatus::Running && !$server->isInConflictState();
+            $players = Players::of($server);
+            $memory = $runs ? ServerResourceType::Memory->getResourceAmount($server) : 0;
+            $limit = (int) $server->memory * 1024 * 1024;
+            [$word, $color] = Power::of($server, $status);
+
+            return [
+                'id' => $server->id,
+                'name' => $server->name,
+                'url' => Console::getUrl(panel: 'server', tenant: $server),
+                'word' => $word,
+                'color' => $color,
+                'since' => Power::since($server, $status),
+                'owner' => $server->owner_id === $me ? null : $server->user?->username,
+                'asking' => $players['asking'],
+                'address' => Game::address($server),
+                'port' => Game::port($server),
+                'game' => Game::name($server),
+                'software' => $server->egg->name === Game::name($server) ? null : $server->egg->name,
+                'on' => $runs && $players['playing'] !== null ? "{$players['playing']} of {$players['places']} on" : null,
+                'names' => $runs ? Players::named($players['names']) : '',
+                'memory' => $runs && $memory > 0 ? ['share' => $limit ? min(100, $memory / $limit * 100) : 0, 'words' => self::ofLimit($memory, $limit) . ' memory'] : null,
+                'island' => self::island($server, $status, $players['playing']),
+            ];
+        });
+    }
+
+    /** The picture of a server in its state, with this many on; nothing where the build drew none. */
+    private static function island(Server $server, ContainerStatus $status, ?int $playing): ?string
+    {
+        $name = match (true) {
+            $server->node->isUnderMaintenance() => 'unseen',
+            $server->transfer !== null => 'migrate',
+            $server->status === ServerState::Installing => 'setup',
+            $server->status === ServerState::RestoringBackup => 'restoring',
+            $server->isSuspended() => 'suspended',
+            $server->status !== null => 'crashed',
+            $status === ContainerStatus::Missing => 'unseen',
+            in_array($status, [ContainerStatus::Starting, ContainerStatus::Restarting], true) => 'arrive',
+            // How many are on isn't known: lit, with the one goose who came home.
+            $status === ContainerStatus::Running && $playing === null => 'arrive',
+            $status === ContainerStatus::Running => $playing > 0 ? 'flock' . min($playing, self::FLOCK) : 'up',
+            default => 'stopped',
+        };
+
+        return is_file($file = public_path("art/$name.svg")) ? asset("art/$name.svg") . '?v=' . substr(md5_file($file), 0, 8) : null;
+    }
+
+    /** "2.5 of 4 GiB", or "512 MiB of 4 GiB" where the two are counted in different units. */
+    private static function ofLimit(int $used, int $limit): string
+    {
+        $size = function (int $bytes): array {
+            $step = $bytes >= 1024 ** 3 ? 3 : 2;
+            $value = round($bytes / 1024 ** $step, $step === 3 ? 1 : 0);
+
+            return [rtrim(rtrim(number_format($value, 1, '.', ''), '0'), '.'), $step === 3 ? 'GiB' : 'MiB'];
+        };
+        [$usedIs, $usedUnit] = $size($used);
+        [$limitIs, $limitUnit] = $size($limit);
+
+        return match (true) {
+            $limit <= 0 => "$usedIs $usedUnit",
+            $usedUnit === $limitUnit => "$usedIs of $limitIs $limitUnit",
+            default => "$usedIs $usedUnit of $limitIs $limitUnit",
+        };
     }
 
     /** Filament knows a resource's pages by class: this one answers to the name of the page it stands in for. */

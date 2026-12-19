@@ -1,0 +1,59 @@
+{{-- The list of servers (Pages/ServerList), as the drawing's. From 1056px a row is one line, 160px tall: the island, the
+     name and its state, where it is and what it runs, and who is on; under that the words stand under the name with the
+     island at their right. The whole row is the link. --}}
+<x-filament-panels::page>
+    @if ($rows->isEmpty())
+        @include('livery::no-servers')
+    @else
+        <ul class="lv-servers" wire:poll.visible.15s>
+            @foreach ($rows as $row)
+                <li wire:key="server-{{ $row['id'] }}">
+                    <a {{ \Filament\Support\generate_href_html($row['url']) }} class="lv-server">
+                        <span class="lv-island">@if ($row['island'])<img src="{{ $row['island'] }}" alt="" width="136" height="144" decoding="async" />@endif</span>
+                        <span class="lv-server-name">
+                            <span><span>{{ $row['name'] }}</span><span class="lv-tag lv-tag-{{ $row['color'] }}">{{ $row['word'] }}</span></span>
+                            <span>
+                                @if ($row['since'])
+                                    <span>{{ $row['since'] }}</span>
+                                @endif
+                                @if ($row['owner'])
+                                    <span>{{ $row['owner'] }}'s</span>
+                                @endif
+                                @if ($row['asking'])
+                                    <span class="lv-secondary">{{ $row['asking'] }} asking to join</span>
+                                @endif
+                            </span>
+                        </span>
+                        <span class="lv-server-facts">
+                            <span>
+                                @if ($row['address'])
+                                    <span class="lv-secondary"><span class="lv-mono">{{ $row['address'] }}</span>@if ($row['port']), port {{ $row['port'] }}@endif</span>
+                                @endif
+                                <span>{{ $row['game'] }}</span>
+                                @if ($row['software'])
+                                    <span>{{ $row['software'] }}</span>
+                                @endif
+                            </span>
+                            <span>
+                                @if ($row['on'])
+                                    <span class="lv-secondary">{{ $row['on'] }}</span>
+                                @endif
+                                @if ($row['names'])
+                                    <span>{{ $row['names'] }}</span>
+                                @endif
+                                @if ($row['memory'])
+                                    <span class="lv-server-memory">
+                                        <span aria-hidden="true"><span @class(['lv-figure-soon' => $row['memory']['share'] >= 70 && $row['memory']['share'] < 90, 'lv-figure-full' => $row['memory']['share'] >= 90]) style="width: {{ round($row['memory']['share']) }}%"></span></span>
+                                        <span>{{ $row['memory']['words'] }}</span>
+                                    </span>
+                                @endif
+                            </span>
+                        </span>
+                        <svg class="lv-server-arrow" viewBox="0 0 20 20" width="20" height="20" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true"><path d="M1 9h18v2H1zM15 7h2v2h-2zM13 5h2v2h-2zM11 3h2v2h-2zM15 11h2v2h-2zM13 13h2v2h-2zM11 15h2v2h-2z"/></svg>
+                    </a>
+                </li>
+            @endforeach
+        </ul>
+        <p class="lv-servers-foot">Servers are ordered in the <a class="lv-link" href="https://client.quack.host">Client Portal</a>.</p>
+    @endif
+</x-filament-panels::page>

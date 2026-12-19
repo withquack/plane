@@ -12,16 +12,17 @@ use Livewire\Attributes\On;
 use Livewire\Component;
 
 /**
- * The page's top right corner once someone is logged in: Fly home, then their account, where quack.host has its Log in
- * button. The goose and the name head the list down the left, so of Filament's bar along the top this is all QuackPlane
- * keeps. A component of its own, as Filament's bar is, because the account menu's items are read from the component
- * that draws it.
+ * The admin side's top right corner, and an error page's: Fly home, then the account, where quack.host has its Log in
+ * button. On the admin side the goose and the name head the list down the left, so of Filament's bar along the top this
+ * is all it keeps; everywhere else the navbar (Navbar) has both. A component of its own, as Filament's bar is, because
+ * the account menu's items are read from the component that draws it.
  */
 class Corner extends Component implements HasActions, HasSchemas
 {
     use HasUserMenu;
     use InteractsWithActions;
     use InteractsWithSchemas;
+    use ShowsSupportPin;
 
     /** Saving the account dispatches this, so a new name shows here at once. */
     #[On('refresh-topbar')]

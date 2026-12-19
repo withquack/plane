@@ -1,5 +1,5 @@
 <?php
-// Runs a server's settings in the local panel and checks the way to change its size beside Size (size-legend): the
+// Runs a server's settings in the local panel and checks the way to change its size under Size (settings.blade.php): the
 // Client Portal for a server it made, whose external_id is its order's number, and an email to us for one made by hand,
 // which has no order. From .local/panel, after ./local.sh, with a server in it:
 //   ../php/php.exe ../../tests/server-size.php [a file to write the second page to]
@@ -31,8 +31,8 @@ $page = function (?string $order) use ($app, $kernel, $server) {
 
     return $response;
 };
-// The title over the size, its link and the words in it.
-$legend = fn (string $html) => preg_match('~<span class="lv-legend">Size\s*<a href="([^"]+)"[^>]*>([^<]+)</a>~', $html, $m) ? [html_entity_decode($m[1]), $m[2]] : ['none', 'none'];
+// The link in the size's panel, and the words in it.
+$legend = fn (string $html) => preg_match('~id="size-title".*?<a[^>]*href="([^"]+)"[^>]*>([^<]+)<~s', $html, $m) ? [html_entity_decode($m[1]), trim($m[2])] : ['none', 'none'];
 
 $results = [];
 try {

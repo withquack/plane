@@ -8,7 +8,7 @@
         const hour = new Date().getHours();
         const light = hour >= 19 || hour < 5 ? '#night' : '';
         const turn = () => {
-            for (const picture of document.querySelectorAll('.lv-picture > img')) {
+            for (const picture of document.querySelectorAll('.lv-picture > img, .lv-island > img')) {
                 const [file, asked = ''] = picture.src.split(/(?=#)/);
                 if (asked !== light) picture.src = file + light;
             }

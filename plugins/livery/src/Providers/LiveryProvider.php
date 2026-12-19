@@ -2,98 +2,99 @@
 
 namespace QuackHost\Livery\Providers;
 
-use App\Enums\SubuserPermission;
 use App\Extensions\Avatar\AvatarService;
 use App\Extensions\Features\FeatureService;
+use App\Filament\Admin\Pages\ListLogs as AdminListLogs;
+use App\Filament\Admin\Resources\Eggs\Pages\ListEggs as AdminListEggs;
+use App\Filament\Admin\Resources\Nodes\Pages\ListNodes as AdminListNodes;
+use App\Filament\Admin\Resources\Plugins\Pages\ListPlugins as AdminListPlugins;
+use App\Filament\Admin\Resources\Servers\Pages\CreateServer;
+use App\Filament\Admin\Resources\Servers\Pages\ListServers as AdminListServers;
 use App\Filament\App\Resources\Servers\Pages\ListServers;
 use App\Filament\Server\Pages\Console;
 use App\Filament\Server\Pages\Settings;
-use App\Filament\Server\Pages\Startup;
-use App\Filament\Admin\Resources\Servers\Pages\CreateServer;
-use App\Filament\Server\Resources\Activities\ActivityResource;
 use App\Filament\Server\Resources\Allocations\AllocationResource;
 use App\Filament\Server\Resources\Backups\BackupResource;
-use App\Filament\Server\Resources\Databases\DatabaseResource;
-use App\Filament\Server\Resources\Schedules\ScheduleResource;
-use App\Filament\Server\Resources\Subusers\SubuserResource;
-use App\Filament\Server\Resources\Webhooks\WebhookResource;
 use App\Filament\Server\Resources\Backups\Pages\ListBackups;
 use App\Filament\Server\Resources\Files\Pages\EditFiles;
 use App\Filament\Server\Resources\Files\Pages\ListFiles;
 use App\Filament\Server\Resources\Schedules\Pages\CreateSchedule;
 use App\Filament\Server\Resources\Schedules\Pages\EditSchedule;
 use App\Filament\Server\Resources\Schedules\Pages\ViewSchedule;
-use App\Models\DatabaseHost;
+use App\Filament\Server\Resources\Schedules\ScheduleResource;
+use App\Filament\Server\Resources\Subusers\Pages\ListSubusers;
+use App\Filament\Server\Resources\Subusers\SubuserResource;
+use App\Filament\Server\Resources\Webhooks\WebhookResource;
 use App\Models\Server;
-use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
-use Filament\Actions\DeleteAction;
-use Filament\Actions\EditAction;
 use Filament\Auth\Http\Responses\Contracts\LogoutResponse;
 use Filament\Facades\Filament;
-use Filament\Forms\Components\Select;
-use Filament\Forms\Components\TextInput;
 use Filament\Forms\View\FormsIconAlias;
-use Filament\Support\Enums\FontFamily;
-use Filament\Support\Facades\FilamentIcon;
 use Filament\Notifications\Livewire\Notifications;
+use Filament\Schemas\Schema;
 use Filament\Support\Enums\Alignment;
 use Filament\Support\Enums\VerticalAlignment;
+use Filament\Support\Facades\FilamentIcon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use GuzzleHttp\TransportSharing;
 use GuzzleHttp\Utils;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Auth\Events\Authenticated;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Cookie\Middleware\EncryptCookies;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Routing\Events\RouteMatched;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\ServiceProvider;
 use Livewire\Livewire;
-use App\Filament\Admin\Resources\Eggs\Pages\ListEggs as AdminListEggs;
-use App\Filament\Admin\Resources\Nodes\Pages\ListNodes as AdminListNodes;
-use App\Filament\Admin\Resources\Plugins\Pages\ListPlugins as AdminListPlugins;
-use App\Filament\Admin\Resources\Servers\Pages\ListServers as AdminListServers;
 use QuackHost\Livery\AccountEmail;
 use QuackHost\Livery\Admin;
 use QuackHost\Livery\Features;
+use QuackHost\Livery\Language;
+use QuackHost\Livery\LiveryAvatar;
 use QuackHost\Livery\Livewire\Corner;
-use App\Filament\Admin\Pages\ListLogs as AdminListLogs;
+use QuackHost\Livery\Livewire\Navbar;
+use QuackHost\Livery\Livewire\ServerHead;
 use QuackHost\Livery\Pages\AdminEggs;
 use QuackHost\Livery\Pages\AdminLogs;
 use QuackHost\Livery\Pages\AdminNodes;
 use QuackHost\Livery\Pages\AdminPlugins;
 use QuackHost\Livery\Pages\AdminServers;
-use QuackHost\Livery\LiveryAvatar;
-use QuackHost\Livery\Network;
-use QuackHost\Livery\SingleLogout;
-use QuackHost\Livery\StaleCallback;
-use QuackHost\Livery\ServerProfile;
-use QuackHost\Livery\UnknownProvider;
-use QuackHost\Livery\Words;
 use QuackHost\Livery\Pages\ServerBackups;
 use QuackHost\Livery\Pages\ServerConsolePage;
 use QuackHost\Livery\Pages\ServerCreate;
 use QuackHost\Livery\Pages\ServerFileEditor;
 use QuackHost\Livery\Pages\ServerFiles;
 use QuackHost\Livery\Pages\ServerList;
-use QuackHost\Livery\Pages\ServerSettings;
-use QuackHost\Livery\Pages\ServerStartup;
 use QuackHost\Livery\Pages\ServerScheduleCreate;
 use QuackHost\Livery\Pages\ServerScheduleEdit;
 use QuackHost\Livery\Pages\ServerScheduleView;
-use QuackHost\Livery\Language;
+use QuackHost\Livery\Pages\ServerSettings;
+use QuackHost\Livery\Pages\ServerStaff;
 use QuackHost\Livery\Schedules;
 use QuackHost\Livery\ScheduleTasks;
-use Filament\Schemas\Schema;
+use QuackHost\Livery\ServerProfile;
+use QuackHost\Livery\SetUpAgain;
+use QuackHost\Livery\SingleLogout;
+use QuackHost\Livery\StaleCallback;
+use QuackHost\Livery\UnknownProvider;
+use QuackHost\Livery\Words;
 
 class LiveryProvider extends ServiceProvider
 {
+    /** Pelican's pages that are now a part of another screen, by the name of their route, and where that part is. */
+    private const MOVED = [
+        'filament.server.pages.startup' => 'settings#software',
+        'filament.server.resources.ports.index' => 'settings#ports',
+        'filament.server.resources.databases.index' => 'settings#databases',
+        'filament.server.resources.activities.index' => 'staff#activity',
+    ];
+
     /**
      * Pelican's pages that livery changes, in their place. A page's route names Pelican's class, and Laravel's container
      * builds it, so the container hands over livery's; the requests the page makes after name livery's class, which
@@ -118,7 +119,7 @@ class LiveryProvider extends ServiceProvider
         $this->app->bind(ListBackups::class, ServerBackups::class);
         $this->app->bind(CreateServer::class, ServerCreate::class);
         $this->app->bind(EditFiles::class, ServerFileEditor::class);
-        $this->app->bind(Startup::class, ServerStartup::class);
+        $this->app->bind(ListSubusers::class, ServerStaff::class);
         $this->app->bind(Console::class, ServerConsolePage::class);
         $this->app->bind(AdminListNodes::class, AdminNodes::class);
         $this->app->bind(AdminListServers::class, AdminServers::class);
@@ -143,10 +144,10 @@ class LiveryProvider extends ServiceProvider
         // whitelist (Features.php).
         $this->app->extend(FeatureService::class, fn (FeatureService $pelican) => Features::from($pelican));
 
-        // A server's pages at addresses in the words the list down the left uses: /users, /ports and /webhooks, where
-        // Pelican has /subusers, /allocations and /webhook. Filament keeps each resource's address in a lookup by class,
+        // A server's pages at addresses in the words the navbar uses: /staff, where Pelican has /subusers; /ports, which
+        // Settings has taken in (MOVED); and /webhooks. Filament keeps each resource's address in a lookup by class,
         // filled here before the routes are made from it.
-        foreach ([SubuserResource::class => 'users', AllocationResource::class => 'ports', WebhookResource::class => 'webhooks'] as $resource => $slug) {
+        foreach ([SubuserResource::class => 'staff', AllocationResource::class => 'ports', WebhookResource::class => 'webhooks'] as $resource => $slug) {
             \Closure::bind(fn () => static::$cachedDefaultSlugs[$resource] = $slug, null, $resource)();
         }
     }
@@ -176,7 +177,7 @@ class LiveryProvider extends ServiceProvider
         Livewire::component(ServerBackups::class, ServerBackups::class);
         Livewire::component(ServerCreate::class, ServerCreate::class);
         Livewire::component(ServerFileEditor::class, ServerFileEditor::class);
-        Livewire::component(ServerStartup::class, ServerStartup::class);
+        Livewire::component(ServerStaff::class, ServerStaff::class);
         Livewire::component(ServerConsolePage::class, ServerConsolePage::class);
         Livewire::component(AdminNodes::class, AdminNodes::class);
         Livewire::component(AdminServers::class, AdminServers::class);
@@ -189,31 +190,6 @@ class LiveryProvider extends ServiceProvider
         Table::configureUsing(fn (Table $table) => $table
             ->filtersTriggerAction(fn (Action $action) => $action->label('Filter')->hiddenLabel(false)->tooltip(null)->icon(null)->badge(null)->color('gray')->button())
             ->columnManagerTriggerAction(fn (Action $action) => $action->label('Columns')->hiddenLabel(false)->tooltip(null)->icon(null)->color('gray')->button()));
-
-        // A server's activity is searched from the top of its box, by what happened (its event, as "file.read"), who
-        // did it, or what it was done to (a file's name, a backup's): Pelican's two filters, behind a picture at the
-        // other end, did the first two of those. Times read as the drawing's, and the pictures before each event, a
-        // person or a computer, say again what the next column says.
-        ActivityResource::modifyTable(function (Table $table): Table {
-            foreach ($table->getColumns() as $column) {
-                if (!$column instanceof TextColumn) {
-                    continue;
-                }
-
-                match ($column->getName()) {
-                    'event' => $column->icon(null)->searchable(query: fn (Builder $query, string $search) => $query->where(fn (Builder $query) => $query
-                        ->where('event', 'like', "%{$search}%")
-                        ->orWhere('properties', 'like', "%{$search}%")
-                        ->orWhereHasMorph('actor', [User::class], fn (Builder $query) => $query
-                            ->where('username', 'like', "%{$search}%")
-                            ->orWhere('email', 'like', "%{$search}%")))),
-                    'timestamp' => $column->label('When')->formatStateUsing(fn ($state) => ServerFiles::when($state)),
-                    default => null,
-                };
-            }
-
-            return Words::rows(Words::head($table, 'Activity'))->filters([])->searchPlaceholder('Search activity');
-        });
 
         // What a click did is said at the bottom right, out of the way of the header and the page's own buttons, as
         // Carbon's toasts are (livery.css draws them).
@@ -238,99 +214,9 @@ class LiveryProvider extends ServiceProvider
         // Schedules in words: when each runs, as the drawing says it, and a form that asks how often, not for cron.
         ScheduleResource::modifyTable(fn (Table $table) => Schedules::table($table));
         ScheduleResource::modifyForm(fn (Schema $schema) => Schedules::form($schema));
-        SubuserResource::modifyTable(function (Table $table): Table {
-            // A person's row: what they may do changed, or them removed, in words where Pelican draws a pencil and a bin.
-            foreach ($table->getRecordActions() as $action) {
-                if ($action instanceof EditAction) {
-                    $action->label('Change access')->icon(null)->link()->color('gray');
-                }
-
-                if ($action instanceof DeleteAction) {
-                    $action->label('Remove')->icon(null)->link()->color('gray');
-                }
-            }
-
-            // Inviting someone, and changing what they may do: a dialog wide enough for every group of permissions
-            // to show as one row of tabs, the email over its field, and "Assign all" a quiet button beside it.
-            foreach ([...$table->getToolbarActions(), ...$table->getRecordActions()] as $action) {
-                if (!$action instanceof CreateAction && !$action instanceof EditAction) {
-                    continue;
-                }
-
-                $action->modalWidth('6xl')->modalIcon(null);
-                if ($action instanceof CreateAction) {
-                    $action->modalHeading('Invite someone');
-                }
-
-                Words::fields($action, function ($component) {
-                    if ($component instanceof TextInput && $component->getName() === 'email') {
-                        $component->inlineLabel(false)->label('Email');
-                    }
-
-                    if ($component instanceof Action && $component->getName() === 'exclude_assignAll') {
-                        $component->label('Allow everything')->color('gray')->outlined();
-                    }
-                });
-            }
-
-            // What a person may do, of all there is: "Everything", or "12 of 43", where Pelican writes "12".
-            $all = collect(SubuserPermission::cases())->reject(fn (SubuserPermission $permission) => $permission->isHidden())->count();
-            foreach ($table->getColumns() as $column) {
-                if ($column instanceof TextColumn && $column->getName() === 'permissions_count') {
-                    $column->label('May do')->formatStateUsing(fn ($state) => (int) $state >= $all ? 'Everything' : "{$state} of {$all}");
-                }
-            }
-
-            return Words::head($table, 'Users', words: ['invite' => 'Invite someone']);
-        });
         WebhookResource::modifyTable(fn (Table $table) => Words::head($table, 'Webhooks', words: ['create' => 'New webhook'])
             ->filters([])
             ->emptyStateHeading('No webhooks yet'));
-        DatabaseResource::modifyTable(function (Table $table): Table {
-            /** @var Server $server */
-            $server = Filament::getTenant();
-
-            // Where the server's node has one database host, a new database goes on it, without a choice of one. The
-            // choice is a field of the button's form, made with the table, so it is found there.
-            $hosts = fn () => DatabaseHost::query()->whereRelation('nodes', 'nodes.id', $server->node_id)->pluck('id');
-            $walk = function (array $components) use (&$walk, $hosts) {
-                foreach ($components as $component) {
-                    if ($component instanceof Select && $component->getName() === 'database_host_id') {
-                        $component->default(fn () => $hosts()->first())
-                            ->hidden(fn () => $hosts()->count() === 1)
-                            ->dehydratedWhenHidden();
-                    }
-
-                    if (is_object($component) && method_exists($component, 'getDefaultChildComponents') && is_array($children = $component->getDefaultChildComponents())) {
-                        $walk($children);
-                    }
-                }
-            };
-            // The address a server connects to, as an address: Plex Mono, no badge; and times as everywhere else.
-            foreach ($table->getColumns() as $column) {
-                match ($column instanceof TextColumn ? $column->getName() : null) {
-                    'host' => $column->badge(false)->fontFamily(FontFamily::Mono),
-                    'database', 'username' => $column->fontFamily(FontFamily::Mono),
-                    // Where connections may come from: MySQL's "%" is anywhere.
-                    'remote' => $column->formatStateUsing(fn ($state) => $state === '%' ? 'Anywhere' : $state),
-                    'created_at' => $column->label('Made')->formatStateUsing(fn ($state) => ServerFiles::when($state)),
-                    default => null,
-                };
-            }
-
-            foreach ($table->getToolbarActions() as $action) {
-                if ($action instanceof CreateAction && is_array($form = (fn () => $this->schema)->call($action))) {
-                    $walk($form);
-                    $action->modalHeading('New database')->modalSubmitActionLabel('Make it');
-                }
-            }
-
-            return Words::rows(Words::head($table, 'Databases', fn () => $server->databases()->count() . ' of ' . (int) $server->database_limit, words: ['new' => 'New database']));
-        });
-
-        // A server's ports: opened by number, chosen by its owner.
-        AllocationResource::modifyTable(fn (Table $table) => Network::table($table));
-
         // The file editor's colors, as the drawing's: the file on near black in Carbon's gray, its line numbers
         // gray, the line with the caret a shade lighter, the caret orange; strings cyan, numbers purple, comments gray.
         config([
@@ -369,6 +255,19 @@ class LiveryProvider extends ServiceProvider
             ],
         ]);
         Livewire::component('livery-corner', Corner::class);
+        Livewire::component('livery-navbar', Navbar::class);
+        Livewire::component('livery-server-head', ServerHead::class);
+
+        // An address from before, in a bookmark, a guide or a notice, leads to where the page has gone.
+        Event::listen(RouteMatched::class, function (RouteMatched $event) {
+            if ($to = self::MOVED[$event->route->getName()] ?? null) {
+                throw new HttpResponseException(redirect("/server/{$event->route->parameter('tenant')}/$to"));
+            }
+        });
+        Route::get('server/{server}/users', fn (string $server) => redirect("/server/$server/staff"))->middleware('web');
+
+        // Setting a server up again goes on as Wings says each step is done, without the page (SetUpAgain).
+        SetUpAgain::boot();
 
         // Backups, as the drawing's: the box headed by its title and how many it holds of how many it may, with "Back up
         // now" at the head's other end; times as "Today, 04:00"; and the empty list says what a backup is.
