@@ -6,14 +6,14 @@
 
     $digits = fn (string $pin) => substr($pin, 0, 3) . ' ' . substr($pin, 3);
     $ended = fn ($pin) => match ($pin->ended_by) {
-        'check' => 'Checked by ' . ($pin->checker?->username ?? 'support') . ', ' . SupportPin::when($pin->ended_at),
+        'check' => 'Checked by ' . ($pin->checked_name ?? $pin->checker?->username ?? 'support') . ', ' . SupportPin::when($pin->ended_at),
         'day' => 'A day old, ' . SupportPin::when($pin->ended_at),
         'misses' => 'Three wrong tries, ' . SupportPin::when($pin->ended_at),
         default => 'In use until ' . SupportPin::when($pin->until()) . ($pin->misses ? ', ' . $pin->misses . ' wrong ' . str('try')->plural($pin->misses) . ' so far' : ''),
     };
 @endphp
 @if ($pins->isEmpty())
-    <p class="lv-count">None yet. Their Account page makes one when they press Show.</p>
+    <p class="lv-count">None yet. Their account menu makes one when they press Show.</p>
 @else
     <table class="lv-pins">
         <thead>

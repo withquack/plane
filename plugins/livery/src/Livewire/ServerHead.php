@@ -15,6 +15,7 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Component;
 use QuackHost\Livery\Game;
+use QuackHost\Livery\People;
 use QuackHost\Livery\Power;
 use QuackHost\Livery\SetUpAgain;
 
@@ -201,7 +202,7 @@ class ServerHead extends Component
             'address' => Game::address($this->server),
             'port' => Game::port($this->server),
             'since' => $busy ? null : Power::since($this->server, $status),
-            'owner' => $this->server->owner_id === user()?->id ? null : $this->server->user?->username,
+            'owner' => $this->server->owner_id === user()?->id ? null : ($this->server->user ? People::name($this->server->user) : null),
             'look' => match (true) {
                 $busy => '2s',
                 $this->awaiting, in_array($this->server->status, [ServerState::Installing, ServerState::RestoringBackup], true) => '5s',

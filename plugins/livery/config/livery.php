@@ -8,6 +8,10 @@ return [
     // out at the provider logs out here, is SingleLogout's, at /livery/logout/{provider}, and needs nothing set here.
     'logout_url' => env('LIVERY_LOGOUT_URL'),
 
+    // Where the account provider gives and checks the support PIN of whoever logs in through it, so a person has one PIN
+    // in every account menu (ProviderPins). Without it, the panel keeps PINs of its own.
+    'support_pin_url' => env('LIVERY_SUPPORT_PIN_URL'),
+
     // The games, by the UUID of the egg a server runs: what its players call the game, the port it has unless told
     // otherwise, and how its address is said to a player (Game.php). "own": the address alone while the port is the
     // game's usual one, as the game finds it by itself. "apart": the port after the address, as the game asks for it in

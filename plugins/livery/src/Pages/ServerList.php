@@ -10,6 +10,7 @@ use App\Filament\Server\Pages\Console;
 use App\Models\Server;
 use Illuminate\Support\Collection;
 use QuackHost\Livery\Game;
+use QuackHost\Livery\People;
 use QuackHost\Livery\Players;
 use QuackHost\Livery\Power;
 use QuackHost\Livery\Version;
@@ -58,8 +59,9 @@ class ServerList extends ListServers
             ->sortBy([fn (Server $a, Server $b) => ($a->owner_id !== $me) <=> ($b->owner_id !== $me), fn (Server $a, Server $b) => strnatcasecmp($a->name, $b->name)])
             ->values() ?? collect();
         Server::preloadDaemonDetails($servers);
+        $names = People::names($servers->where('owner_id', '!=', $me)->pluck('user'));
 
-        return $servers->map(function (Server $server) use ($me) {
+        return $servers->map(function (Server $server) use ($me, $names) {
             $status = $server->retrieveStatus();
             $runs = $status === ContainerStatus::Running && !$server->isInConflictState();
             $players = Players::of($server);
@@ -74,7 +76,7 @@ class ServerList extends ListServers
                 'word' => $word,
                 'color' => $color,
                 'since' => Power::since($server, $status),
-                'owner' => $server->owner_id === $me ? null : $server->user?->username,
+                'owner' => $names[$server->owner_id] ?? null,
                 'asking' => $players['asking'],
                 'address' => Game::address($server),
                 'port' => Game::port($server),

@@ -24,8 +24,8 @@
 
             <div class="lv-staff-row">
                 <span class="lv-person">
-                    <span class="lv-initial" style="background: {{ ServerStaff::tint($server->user->username) }}" aria-hidden="true">{{ $initial($server->user->username) }}</span>
-                    <span><span>{{ $server->user->username }}</span><span class="lv-helper">{{ $server->user->email }}</span></span>
+                    <span class="lv-initial" style="background: {{ ServerStaff::tint($names[$server->user->id]) }}" aria-hidden="true">{{ $initial($names[$server->user->id]) }}</span>
+                    <span><span>{{ $names[$server->user->id] }}</span><span class="lv-helper">{{ $server->user->email }}</span></span>
                     <span class="lv-tag lv-tag-gray">Owner</span>
                 </span>
                 @foreach ($permissions as $one)
@@ -37,7 +37,7 @@
             @foreach ($members as $member)
                 @php
                     $self = $member->user_id === user()?->id;
-                    $name = $member->user->username;
+                    $name = $names[$member->user->id];
                 @endphp
                 <div class="lv-staff-row" wire:key="member-{{ $member->id }}">
                     <span class="lv-person">

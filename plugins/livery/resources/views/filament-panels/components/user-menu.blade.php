@@ -124,7 +124,7 @@
     @if (method_exists($this, 'showSupportPin'))
         <div class="lv-menu-pin">
             <button type="button" wire:click="showSupportPin" aria-expanded="{{ $this->supportPin ? 'true' : 'false' }}">
-                <span class="lv-menu-item"><span><span class="lv-menu-name">Support PIN</span><span class="lv-menu-does">Shows support it is your account</span></span><span class="lv-menu-show">{{ $this->supportPin ? 'Hide' : 'Show' }}</span></span>
+                <span class="lv-menu-item"><span><span class="lv-menu-name">Support PIN</span><span @class(['lv-menu-does', 'lv-wrong' => $this->supportPinSilent]) role="status">{{ $this->supportPinSilent ?: 'Shows support it is your account' }}</span></span><span class="lv-menu-show">{{ $this->supportPin ? 'Hide' : 'Show' }}</span></span>
             </button>
             <div aria-live="polite">
                 @if ($this->supportPin)

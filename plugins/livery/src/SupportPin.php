@@ -16,7 +16,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\HtmlString;
+use Throwable;
 
 /**
  * An account's support PIN: six digits the person gives QuackHost's support, on Discord or in a ticket, to show
@@ -29,6 +31,9 @@ use Illuminate\Support\HtmlString;
  * it away; the ones before it are listed in full, with how each ended. The ten newest of each account are kept, the
  * digits encrypted with the panel's key.
  *
+ * Someone who logs in through an account provider that keeps the PINs has the provider's, the same one in every account
+ * menu they have: it is asked for there (ProviderPins), read into these as it answers, and nothing of it is kept here.
+ *
  * @property int $id
  * @property int $user_id
  * @property string $pin
@@ -38,6 +43,7 @@ use Illuminate\Support\HtmlString;
  * @property ?string $ended_by 'check', 'day' or 'misses'
  * @property ?int $checked_by
  * @property ?User $checker
+ * @property ?string $checked_name who checked it, as the account provider was told
  */
 final class SupportPin extends Model
 {
@@ -64,9 +70,15 @@ final class SupportPin extends Model
         return $this->belongsTo(User::class, 'checked_by');
     }
 
-    /** The PIN the account has in use, made now if it has none. */
+    /** The PIN the account has in use, made now if it has none. Throws when the provider that keeps it doesn't answer. */
     public static function current(User $user): self
     {
+        if (ProviderPins::keeps($user)) {
+            $said = ProviderPins::ask($user, 'show');
+
+            return new self(['pin' => $said['pin'], 'created_at' => Carbon::parse($said['made'])]);
+        }
+
         return DB::transaction(fn () => self::inUse($user) ?? self::issue($user));
     }
 
@@ -80,6 +92,9 @@ final class SupportPin extends Model
         if (strlen($typed) !== 6) {
             return 'A support PIN is six digits.';
         }
+        if (ProviderPins::keeps($user)) {
+            return self::checkThere($user, $typed);
+        }
 
         return DB::transaction(function () use ($user, $typed) {
             $inUse = self::inUse($user);
@@ -90,39 +105,90 @@ final class SupportPin extends Model
                 $inUse->end('check', checker: user());
                 Activity::event('user:support-pin.match')->subject($user)->log();
 
-                return 'It is the PIN in use, so the account is theirs. That PIN has now ended; their Account page will show a new one.';
+                return self::MATCH;
             }
 
             if ($match) {
                 Activity::event('user:support-pin.old')->subject($user)->log();
 
-                return 'It is an old PIN of theirs, which ended ' . self::when($match->ended_at) . '. Ask for the one their Account page shows now.';
+                return self::old($match->ended_at);
             }
 
             Activity::event('user:support-pin.miss')->subject($user)->log();
             if (!$inUse) {
-                return 'It is not one of their PINs, and they have none in use: their Account page makes one when they press Show.';
+                return self::NONE;
             }
 
             $inUse->misses++;
             if ($inUse->misses >= self::TRIES) {
                 $inUse->end('misses');
 
-                return 'It is not one of their PINs. That was the third wrong try, so the PIN in use has ended.';
+                return self::miss(0);
             }
             $inUse->save();
 
-            return 'It is not one of their PINs. ' . (self::TRIES - $inUse->misses) . ' more wrong ' . str('try')->plural(self::TRIES - $inUse->misses) . ' will end the PIN in use.';
+            return self::miss(self::TRIES - $inUse->misses);
         });
+    }
+
+    /** The same, of a PIN the account provider keeps: it counts the tries and ends the PIN, and here is what it said. */
+    private static function checkThere(User $user, string $typed): string
+    {
+        try {
+            $said = ProviderPins::ask($user, 'check', ['pin' => $typed, 'by' => user()?->username]);
+        } catch (Throwable $e) {
+            Log::warning('livery: a support PIN was not checked: ' . $e->getMessage());
+
+            return 'Not checked: no answer from ' . ProviderPins::host() . ' yet. Try again.';
+        }
+        Activity::event('user:support-pin.' . match ($said['result']) {
+            'match' => 'match',
+            'old' => 'old',
+            default => 'miss',
+        })->subject($user)->log();
+
+        return match ($said['result']) {
+            'match' => self::MATCH,
+            'old' => self::old(Carbon::parse($said['ended'])),
+            'none' => self::NONE,
+            default => self::miss((int) $said['left']),
+        };
+    }
+
+    private const MATCH = 'It is the PIN in use, so the account is theirs. That PIN has now ended; their account menu will show a new one.';
+
+    private const NONE = 'It is not one of their PINs, and they have none in use: their account menu makes one when they press Show.';
+
+    private static function old(?Carbon $ended): string
+    {
+        return 'It is an old PIN of theirs, which ended ' . self::when($ended) . '. Ask for the one their account menu shows now.';
+    }
+
+    private static function miss(int $left): string
+    {
+        return 'It is not one of their PINs. ' . ($left ? "$left more wrong " . str('try')->plural($left) . ' will end the PIN in use.' : 'That was the third wrong try, so the PIN in use has ended.');
     }
 
     /**
      * The account's PINs, newest first, for its admin page. A PIN whose day is over is ended first, so the list says so.
      *
+     * Throws when the provider that keeps them doesn't answer.
+     *
      * @return Collection<int, self>
      */
     public static function history(User $user): Collection
     {
+        if (ProviderPins::keeps($user)) {
+            return new Collection(array_map(fn (array $one) => (new self)->forceFill([
+                'pin' => (string) $one['pin'],
+                'misses' => $one['misses'],
+                'created_at' => Carbon::parse($one['made']),
+                'ended_at' => $one['ended'] ? Carbon::parse($one['ended']) : null,
+                'ended_by' => $one['endedBy'],
+                'checked_name' => $one['checkedBy'],
+            ]), ProviderPins::ask($user, 'list')));
+        }
+
         DB::transaction(fn () => self::inUse($user));
 
         return self::query()->with('checker')->where('user_id', $user->id)->orderByDesc('id')->get();
@@ -167,7 +233,15 @@ final class SupportPin extends Model
                     ->helperText(fn (Get $get) => $get('lv_support_pin_said')),
                 TextEntry::make('lv_support_pins')
                     ->label('Recent PINs')
-                    ->state(fn (User $record) => new HtmlString(view('livery::support-pins', ['pins' => self::history($record)])->render())),
+                    ->state(function (User $record) {
+                        try {
+                            return new HtmlString(view('livery::support-pins', ['pins' => self::history($record)])->render());
+                        } catch (Throwable $e) {
+                            Log::warning('livery: support PINs not listed: ' . $e->getMessage());
+
+                            return 'No answer from ' . ProviderPins::host() . ' yet. Load the page again.';
+                        }
+                    }),
             ]);
     }
 

@@ -17,6 +17,7 @@ use App\Services\Subusers\SubuserDeletionService;
 use App\Services\Subusers\SubuserUpdateService;
 use Filament\Facades\Filament;
 use Livewire\Attributes\Locked;
+use QuackHost\Livery\People;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 
 /**
@@ -107,7 +108,7 @@ class ServerStaff extends ListSubusers
         $member = $this->member($this->removing);
         app(SubuserDeletionService::class)->handle($member, $this->server());
         $this->removing = null;
-        $this->saved = "Removed {$member->user->username} at {$this->now()}";
+        $this->saved = 'Removed ' . People::name($member->user) . " at {$this->now()}";
     }
 
     public function invite(): void
@@ -162,18 +163,23 @@ class ServerStaff extends ListSubusers
             ? ActivityResource::getEloquentQuery()->whereNotNull('actor_id')->latest('timestamp')->limit($this->shown + 1)->get()
             : null;
 
+        $members = $server->subusers()->with('user')->get()->filter(fn (Subuser $one) => $one->user !== null)->values();
+        // What everyone on the page is called, in one query.
+        $names = People::names([$server->user, ...$members->pluck('user'), ...($acts?->pluck('actor')->filter(fn ($actor) => $actor instanceof User) ?? [])]);
+
         return [
             'server' => $server,
+            'names' => $names,
             'permissions' => self::permissions(),
             // Nobody gives what they don't have: those a member of staff lacks are not theirs to tick.
             'mayGive' => array_filter(self::permissions(), fn (array $one) => collect($one['of'])->every(fn (string $permission) => user()?->can($permission, $server))),
-            'members' => $server->subusers()->with('user')->get()->filter(fn (Subuser $one) => $one->user !== null)->values(),
+            'members' => $members,
             'mayChange' => $can(SubuserPermission::UserUpdate),
             'mayRemove' => $can(SubuserPermission::UserDelete),
             'mayInvite' => $can(SubuserPermission::UserCreate),
             'acts' => $acts?->take($this->shown)->map(fn (ActivityLog $act) => [
                 'id' => $act->id,
-                'by' => $act->actor instanceof User ? $act->actor->username : 'Someone deleted since',
+                'by' => $act->actor instanceof User ? $names[$act->actor->id] : 'Someone deleted since',
                 'did' => lcfirst(strip_tags($act->getLabel())),
                 'when' => ServerFiles::when($act->timestamp),
             ]),

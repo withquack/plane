@@ -1,15 +1,23 @@
 <?php
-// Runs AccountEmail against a faked account provider (its own Ed25519 key, discovery and key set) in the local panel, and
-// checks what it does: the provider's account token gives the user its account's new address, as a log-in through the
-// provider does, and every other token is refused or changes nothing. From .local/panel, after ./local.sh:
-//   ../php/php.exe ../../tests/account-email.php
-// It leaves no user behind.
+// Runs ProviderAccount against a faked account provider (its own Ed25519 key, discovery and key set) in the local panel,
+// and checks what it does with the provider's account tokens: a changed account gives its user the new address and name, as
+// a log-in through the provider does; one asked about is answered with its servers; a deleted one goes, with its places as
+// staff, unless it owns a server or is an admin's; and every other token is refused or changes nothing. From .local/panel,
+// after ./local.sh:
+//   ../php/php.exe ../../tests/provider-account.php
+// It leaves no user, node, egg or server behind.
 require 'vendor/autoload.php';
 $app = require 'bootstrap/app.php';
 $kernel = $app->make(Illuminate\Contracts\Http\Kernel::class);
 $app->instance('request', Illuminate\Http\Request::create('/'));
 $kernel->bootstrap();
 
+use App\Models\Allocation;
+use App\Models\Egg;
+use App\Models\Node;
+use App\Models\Role;
+use App\Models\Server;
+use App\Models\Subuser;
 use App\Models\User;
 use App\Services\Users\UserCreationService;
 use Illuminate\Auth\Events\Login;
@@ -19,6 +27,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Laravel\Socialite\Facades\Socialite;
 use Laravel\Socialite\Two\AbstractProvider;
+use QuackHost\Livery\People;
 
 $provider = 'livery-test';
 $issuer = 'https://gate.test/api/auth';
@@ -84,12 +93,15 @@ try {
         return $kernel->handle($request);
     };
     $old = $now();
+    $results['someone the panel was never told the name of goes by their username'] = People::name($user->fresh()) === "accountemail$mark";
     $refused = fn (string $jwt) => $post($jwt)->getStatusCode() === 400 && $now() === $old;
 
     $results['a provider the panel does not have is not found'] = $post($jwt($token()), '/livery/account/nobody')->getStatusCode() === 404;
     $results['neither an ID token nor a logout token is taken for an account token'] = $refused($jwt($token(), 'JWT')) && $refused($jwt($token(), 'logout+jwt'));
     $results['an account token for another client, from another issuer, or expired, is refused'] = $refused($jwt($token(['aud' => 'client-portal'])))
         && $refused($jwt($token(['iss' => 'https://evil.test/api/auth']))) && $refused($jwt($token(['exp' => time() - 3600])));
+    $results['so is one with an event the panel does not know, or with two'] = $refused($jwt($token(['events' => ['https://quack.host/events/account-sold' => new stdClass]])))
+        && $refused($jwt($token(['events' => ['https://quack.host/events/account-changed' => new stdClass, 'https://quack.host/events/account-deleted' => new stdClass]])));
     $results['one with an address not confirmed, or none, or without its event or account, is refused'] = $refused($jwt($token(['email_verified' => false])))
         && $refused($jwt(array_diff_key($token(), ['email_verified' => 0]))) && $refused($jwt($token(['email' => 'nobody'])))
         && $refused($jwt($token(['events' => new stdClass]))) && $refused($jwt(array_diff_key($token(), ['sub' => 0])));
@@ -107,6 +119,7 @@ try {
         && str_contains((string) $answer->headers->get('Cache-Control'), 'no-store') && count($answer->headers->getCookies()) === 0;
     $results['and gives the user the new address, in lowercase, with the account still theirs'] = $now() === "new-$mark@example.com"
         && $user->fresh()->oauth[$provider] === $sub && $user->fresh()->username === "accountemail$mark";
+    $results['and the name on the account, kept beside their username'] = People::name($user->fresh()) === 'Gus' && People::names([$user, $other, null]) === [$user->id => 'Gus', $other->id => "other$mark"];
 
     // A token that never came: the next log-in through the provider brings the address all the same.
     $logIn = function (string $path, array $claims) use ($visit, $read, $user) {
@@ -119,11 +132,45 @@ try {
     $results['a log-in with an address not confirmed changes nothing'] = $now() === "new-$mark@example.com";
     $logIn('/', ['email' => "later-$mark@example.com", 'email_verified' => true]);
     $results['nor does one that is not from the provider'] = $now() === "new-$mark@example.com";
-    $logIn($callback, ['email' => "later-$mark@example.com", 'email_verified' => true]);
-    $results['a log-in through the provider brings the address up to date'] = $now() === "later-$mark@example.com";
+    $logIn($callback, ['email' => "later-$mark@example.com", 'email_verified' => true, 'name' => 'Gus the Goose']);
+    $results['a log-in through the provider brings the address and the name up to date'] = $now() === "later-$mark@example.com" && People::name($user) === 'Gus the Goose';
+
+    // Asked about, and then deleted. The user owns one server here and is staff on another's.
+    $event = fn (string $name, array $extra = []) => array_diff_key($token(['events' => ["https://quack.host/events/account-$name" => new stdClass], ...$extra]), ['email' => 0, 'email_verified' => 0, 'name' => 0]);
+    $ask = fn (array $extra = []) => json_decode((string) $post($jwt($event('asked', $extra)))->getContent(), true);
+    $results['an account with no server here has none, as has one nobody here logs in with'] = $ask() === ['owns' => [], 'staffOn' => []] && $ask(['sub' => "other-$sub"]) === ['owns' => [], 'staffOn' => []];
+    $node = Node::factory()->create(['name' => "account-$mark"]);
+    $egg = Egg::query()->firstOrFail();
+    $serve = function (User $owner, string $name) use ($node, $egg) {
+        $allocation = Allocation::factory()->create(['node_id' => $node->id]);
+
+        return Server::factory()->create(['owner_id' => $owner->id, 'node_id' => $node->id, 'allocation_id' => $allocation->id, 'egg_id' => $egg->id, 'name' => $name]);
+    };
+    $own = $serve($user, 'Creative Flock');
+    $pond = $serve($other, 'The Pond');
+    Subuser::factory()->create(['user_id' => $user->id, 'server_id' => $pond->id, 'permissions' => ['websocket.connect']]);
+    $results['one with both is answered with their names'] = $ask() === ['owns' => ['Creative Flock'], 'staffOn' => ['The Pond']];
+    $results['one that owns a server is not deleted, and keeps its place as staff'] = $post($jwt($event('deleted')))->getStatusCode() === 409 && $user->fresh() && Subuser::where('user_id', $user->id)->count() === 1;
+    $own->delete();
+
+    $user->syncRoles(Role::getRootAdmin());
+    $results["an admin's is neither answered nor deleted"] = $post($jwt($event('asked')))->getStatusCode() === 403 && $post($jwt($event('deleted')))->getStatusCode() === 403 && $user->fresh() !== null;
+    $user->syncRoles([]);
+
+    $results['nothing is deleted by a token for another client, or typed as another'] = $post($jwt($event('deleted', ['aud' => 'client-portal'])))->getStatusCode() === 400
+        && $post($jwt($event('deleted'), 'logout+jwt'))->getStatusCode() === 400 && $user->fresh() !== null;
+    $results['a deleted one goes, with its places as staff and its name'] = $post($jwt($event('deleted')))->getStatusCode() === 200 && $user->fresh() === null
+        && Subuser::where('user_id', $user->id)->count() === 0 && Illuminate\Support\Facades\DB::table('livery_names')->where('user_id', $user->id)->count() === 0
+        && $pond->fresh() !== null && $other->fresh() !== null;
+    $results['and the same again is answered 200 and does nothing more'] = $post($jwt($event('deleted')))->getStatusCode() === 200;
 } finally {
-    $user->delete();
-    $other->delete();
+    Server::whereIn('owner_id', [$user->id, $other->id])->get()->each->delete();
+    foreach (Node::where('name', "account-$mark")->get() as $node) {
+        Allocation::where('node_id', $node->id)->delete();
+        $node->delete();
+    }
+    $user->fresh()?->delete();
+    $other->fresh()?->delete();
     Cache::flush();
 }
 foreach ($results as $name => $ok) {
