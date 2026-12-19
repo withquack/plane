@@ -1,0 +1,199 @@
+/*
+ * Whose servers the list shows, for an administrator (Whose), in the drawing's own values (drawings/plane, whose.astro and
+ * all.astro): the switch beside the title, and the list of everyone's.
+ */
+
+.lv-whose-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1rem 2rem;
+}
+
+/* Two links side by side, the one shown keeping the lighter fill, as a screen does in the strip. */
+.lv-whose {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    background: #262626;
+    font-size: 1rem;
+    line-height: 1.5rem;
+
+    & > a {
+        display: flex;
+        align-items: center;
+        height: 3rem;
+        padding-inline: 1rem;
+        color: #c6c6c6;
+        transition: background-color 70ms cubic-bezier(0.2, 0, 0.38, 0.9), color 70ms cubic-bezier(0.2, 0, 0.38, 0.9);
+
+        &:hover {
+            background: #333333;
+            color: #f4f4f4;
+        }
+
+        &[aria-current="page"] {
+            background: #393939;
+            color: #f4f4f4;
+        }
+
+        &:focus-visible {
+            outline-offset: -2px;
+        }
+    }
+}
+
+.lv-all {
+    display: flex;
+    align-items: stretch;
+    gap: 0;
+}
+
+@media (max-width: 41.99rem) {
+    .fi-page:has(.lv-all) .fi-page-header-main-ctn {
+        row-gap: 1rem;
+    }
+}
+
+.lv-all-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.5rem 2rem;
+    padding: 0.75rem 1rem 1rem;
+
+    & > div {
+        width: 100%;
+    }
+}
+
+/* A server: two lines on a phone, its name and state over whose it is and where. The line over it is the row's own. */
+.lv-all-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: center;
+    column-gap: 0.75rem;
+    padding: 0.5625rem 1rem 0.625rem;
+    border-top: 1px solid #393939;
+    transition: background-color 70ms cubic-bezier(0.2, 0, 0.38, 0.9);
+
+    &:hover {
+        background: #333333;
+    }
+
+    &:focus-visible {
+        outline-offset: -2px;
+    }
+
+    & > span {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    & > span:not(.lv-all-name) {
+        display: none;
+    }
+}
+
+.lv-all-name {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.75rem;
+
+    & > span:first-child {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+}
+
+.lv-all-under {
+    display: flex;
+    gap: 0.75rem;
+    width: 100%;
+}
+
+.lv-all-row.lv-all-th {
+    display: none;
+}
+
+.lv-all-none {
+    padding: 0.6875rem 1rem 0.75rem;
+    border-top: 1px solid #393939;
+}
+
+@media (min-width: 42rem) {
+    .lv-whose {
+        width: 16rem;
+        font-size: 0.875rem;
+        line-height: 1.25rem;
+        letter-spacing: 0.16px;
+
+        & > a {
+            height: 2.5rem;
+        }
+    }
+
+    .lv-all-head {
+        & > div {
+            width: 24rem;
+        }
+
+        & > p {
+            display: flex;
+            align-items: center;
+            height: 2.5rem;
+            margin-inline-start: auto;
+        }
+    }
+
+    /* A line, 40px with the hairline over it, under the names of its columns. */
+    .lv-all-row {
+        grid-template-columns: minmax(0, 1fr) 8rem 12rem;
+        height: 2.5rem;
+        padding-block: 0 1px;
+
+        & > span:nth-child(2),
+        & > span:nth-child(3) {
+            display: block;
+        }
+
+        & > .lv-all-name {
+            flex-wrap: nowrap;
+        }
+    }
+
+    #all-rows > .lv-all-row:first-child {
+        padding-bottom: 0;
+        border-top: 0;
+    }
+
+    .lv-all-under {
+        display: none;
+    }
+
+    .lv-all-row.lv-all-th {
+        display: grid;
+        height: 2rem;
+        padding-block: 0;
+        border-top: 0;
+        background: #393939;
+        color: #c6c6c6;
+        font-size: 0.75rem;
+        line-height: 1rem;
+        letter-spacing: 0.32px;
+    }
+}
+
+@media (min-width: 66rem) {
+    .lv-all-row {
+        grid-template-columns: minmax(0, 1.3fr) 8rem 12rem minmax(0, 1.5fr) minmax(0, 1fr);
+
+        & > span:nth-child(n + 4) {
+            display: block;
+        }
+    }
+}

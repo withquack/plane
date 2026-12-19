@@ -84,6 +84,7 @@ use QuackHost\Livery\ProviderAccount;
 use QuackHost\Livery\SingleLogout;
 use QuackHost\Livery\StaleCallback;
 use QuackHost\Livery\UnknownProvider;
+use QuackHost\Livery\Whose;
 use QuackHost\Livery\Words;
 
 class LiveryProvider extends ServiceProvider
@@ -163,7 +164,7 @@ class LiveryProvider extends ServiceProvider
         // timezone, which here is the one the browser says it is in (the lv_tz cookie, set by keys.blade.php), for as
         // long as the request lasts. The cookie is the browser's own word, so it is read as it is, not decrypted; and an old
         // name is one too, as Chrome says Asia/Calcutta for India.
-        EncryptCookies::except(['lv_tz']);
+        EncryptCookies::except(['lv_tz', Whose::COOKIE]);
         Event::listen(Authenticated::class, function (Authenticated $event) {
             $timezone = request()->cookie('lv_tz');
             if (is_string($timezone) && in_array($timezone, timezone_identifiers_list(DateTimeZone::ALL_WITH_BC), true) && isset($event->user->timezone)) {

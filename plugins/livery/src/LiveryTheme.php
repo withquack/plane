@@ -22,8 +22,10 @@ use Illuminate\Foundation\Vite;
 use Illuminate\Support\HtmlString;
 use Livewire\Livewire;
 use QuackHost\Livery\Livewire\Navbar;
+use QuackHost\Livery\Pages\AllServers;
 use QuackHost\Livery\Pages\Login;
 use QuackHost\Livery\Pages\Profile;
+use QuackHost\Livery\Whose;
 use QuackHost\Livery\Widgets\NeedsYou;
 
 /**
@@ -104,9 +106,10 @@ class LiveryTheme implements HasTheme
             'logout' => fn (Action $action) => $action->label($item('Log out', '')),
         ]);
 
-        // The account's sections are its screens, in the navbar while it is open. The list of servers has none.
+        // The account's sections are its screens, in the navbar while it is open. The list of servers has none. Everyone's
+        // servers are a page of their own beside it, for whoever's role reaches them (Whose).
         if ($panel->getId() === 'app') {
-            $panel->navigationItems($this->account($panel));
+            $panel->navigationItems($this->account($panel))->pages([AllServers::class]);
         }
 
         // The admin dashboard is what needs an admin (NeedsYou): failing health checks, silent nodes, failed installs,
@@ -174,6 +177,11 @@ class LiveryTheme implements HasTheme
     public function boot(Panel $panel): void
     {
         $panel->sidebarCollapsibleOnDesktop(false)->sidebarFullyCollapsibleOnDesktop(false);
+
+        // Home is the list of servers last chosen, for someone with two (Whose).
+        if ($panel->getId() !== 'admin') {
+            $panel->homeUrl(fn () => Whose::home());
+        }
     }
 
     /**

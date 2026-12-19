@@ -8,19 +8,23 @@ use App\Enums\ServerState;
 use App\Filament\App\Resources\Servers\Pages\ListServers;
 use App\Filament\Server\Pages\Console;
 use App\Models\Server;
+use Illuminate\Contracts\View\View;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Collection;
 use QuackHost\Livery\Game;
 use QuackHost\Livery\People;
 use QuackHost\Livery\Players;
 use QuackHost\Livery\Power;
 use QuackHost\Livery\Version;
+use QuackHost\Livery\Whose;
 
 /**
  * QuackPlane's home, as the drawing has it (drawings/plane, index.astro in design): the servers someone can reach, theirs
  * first, then those they are staff on, in one list, where Pelican has a tab for each. A row answers what someone opening
  * QuackPlane wants to know before anything else, server by server: is it up, since when, and is anyone on? Its island
  * says it before the words do: lit while it runs, with a goose for each player on, dark and the goose asleep while it
- * is stopped. The row opens its console. An admin reaches everyone else's from the admin side.
+ * is stopped. The row opens its console. Someone whose role reaches other servers too has a switch beside the title, to
+ * a list of them all (Whose).
  *
  * The whole list asks for itself again every 15 seconds while it is in sight, in one request, where Pelican asks for
  * each server's card apart. LiveryProvider puts this in Pelican's page's place.
@@ -35,6 +39,22 @@ class ServerList extends ListServers
     public function getTitle(): string
     {
         return 'Servers';
+    }
+
+    /** "/" is the door to the list last chosen, for someone with two: each has an address of its own. */
+    public function mount(): void
+    {
+        parent::mount();
+
+        $reach = Whose::reach();
+        if ($reach['all'] && (!$reach['yours'] || request()->query('list') !== 'yours')) {
+            throw new HttpResponseException(redirect(Whose::home()));
+        }
+    }
+
+    public function getHeader(): ?View
+    {
+        return Whose::both() ? view('livery::whose', ['all' => false, 'both' => true]) : null;
     }
 
     /** Pelican's tabs: one list has no need of them. */

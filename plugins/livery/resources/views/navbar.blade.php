@@ -51,7 +51,7 @@
                     </a>
                 @endforeach
                 @if ($server)
-                    <a {{ \Filament\Support\generate_href_html(filament()->getHomeUrl()) }} class="lv-screen-menu-last">Your servers</a>
+                    <a {{ \Filament\Support\generate_href_html(filament()->getHomeUrl()) }} class="lv-screen-menu-last">{{ \QuackHost\Livery\Whose::reach()['all'] ? 'Servers' : 'Your servers' }}</a>
                 @endif
             </nav>
         @endif

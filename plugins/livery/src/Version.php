@@ -15,10 +15,25 @@ final class Version
     /** @var ?Closure(Server): ?string */
     private static ?Closure $tell = null;
 
-    /** @param Closure(Server): ?string $tell */
-    public static function from(Closure $tell): void
+    /** @var ?Closure(Server): ?string */
+    private static ?Closure $kept = null;
+
+    /**
+     * How to tell it, which may ask the server's machine for a file, and what was last told, which asks nobody.
+     *
+     * @param Closure(Server): ?string $tell
+     * @param ?Closure(Server): ?string $kept
+     */
+    public static function from(Closure $tell, ?Closure $kept = null): void
     {
         self::$tell = $tell;
+        self::$kept = $kept;
+    }
+
+    /** The version a server was last seen on, if any: for a list of many, where asking for each would take seconds. */
+    public static function kept(Server $server): ?string
+    {
+        return self::$kept ? (self::$kept)($server) : null;
     }
 
     public static function of(Server $server): ?string
