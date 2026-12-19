@@ -506,8 +506,13 @@ svg.fi-icon,
     line-height: 1.25rem;
 }
 
+/* The one with :has() is a rule of its own: in a list, the build's minifier writes the three as one :is(), all as heavy as
+   it, and a screen's own gap loses to them. The console's did, and its page scrolled for nothing. */
 .fi-page-content,
-.fi-page-main,
+.fi-page-main {
+    gap: 1rem;
+}
+
 .fi-sc-has-gap:has(> * > .fi-wi-widget) {
     gap: 1rem;
 }
