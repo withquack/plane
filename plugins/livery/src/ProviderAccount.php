@@ -6,7 +6,9 @@ use App\Models\Server;
 use App\Models\Subuser;
 use App\Models\User;
 use App\Services\Subusers\SubuserDeletionService;
+use Filament\Notifications\Notification;
 use Illuminate\Auth\Events\Login;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
@@ -31,7 +33,8 @@ use Throwable;
  *    409: a server ends where it was ordered, never by this.
  *
  * An address is taken only when the provider says it is confirmed, and never from another user of the panel's: the two
- * would be one at the next first log-in, which Pelican links by email. An admin's account is never deleted from outside.
+ * would be one at the next first log-in, which Pelican links by email. Nor does that log-in take a user from the account
+ * they have there already (keepTied). An admin's account is never deleted from outside.
  */
 final class ProviderAccount
 {
@@ -40,6 +43,7 @@ final class ProviderAccount
     public static function boot(): void
     {
         Event::listen(Login::class, [self::class, 'atLogIn']);
+        Event::listen('eloquent.updating: ' . User::class, [self::class, 'keepTied']);
         // The provider's own call, not a browser's: no session, no cookies, and so no CSRF token to ask for.
         Route::post('livery/account/{provider}', [self::class, 'told'])->where('provider', '[\w-]+')->name('livery.account');
     }
@@ -51,6 +55,30 @@ final class ProviderAccount
         if ($route?->getName() === 'auth.oauth.callback' && $event->user instanceof User) {
             self::take($event->user, SingleLogout::read((string) $route->parameter('driver')));
         }
+    }
+
+    /**
+     * A first log-in, linked by email to a user who has another account at the provider, is turned away. A user can have
+     * an address that is no longer their account's: a change the panel was never told of, or one to an address another
+     * user has. Whoever has the address at the provider now is someone else, and Pelican would give them the user, with
+     * every server they own, and leave the owner without.
+     */
+    public static function keepTied(User $user): void
+    {
+        $route = request()->route();
+        if ($route?->getName() !== 'auth.oauth.callback' || request()->user()) {
+            return;
+        }
+        $provider = (string) $route->parameter('driver');
+        $theirs = $user->getOriginal('oauth')[$provider] ?? null;
+        if (!$theirs || ($user->oauth[$provider] ?? null) === $theirs) {
+            return;
+        }
+        Log::warning("livery: user {$user->id} stays with the account they have at $provider, as another there has their email now");
+        Notification::make()->title('Not logged in')->body("Someone here already has {$user->email}, with another account. Write to howdy@quack.host, and we sort it out.")
+            ->danger()->persistent()->send();
+
+        throw new HttpResponseException(redirect()->route('auth.login'));
     }
 
     /**

@@ -1,9 +1,9 @@
 <?php
 // Runs ProviderAccount against a faked account provider (its own Ed25519 key, discovery and key set) in the local panel,
 // and checks what it does with the provider's account tokens: a changed account gives its user the new address and name, as
-// a log-in through the provider does; one asked about is answered with its servers; a deleted one goes, with its places as
-// staff, unless it owns a server or is an admin's; and every other token is refused or changes nothing. From .local/panel,
-// after ./local.sh:
+// a log-in through the provider does; a first log-in never takes a user from another account there; one asked about is
+// answered with its servers; a deleted one goes, with its places as staff, unless it owns a server or is an admin's; and
+// every other token is refused or changes nothing. From .local/panel, after ./local.sh:
 //   ../php/php.exe ../../tests/provider-account.php
 // It leaves no user, node, egg or server behind.
 require 'vendor/autoload.php';
@@ -134,6 +134,22 @@ try {
     $results['nor does one that is not from the provider'] = $now() === "new-$mark@example.com";
     $logIn($callback, ['email' => "later-$mark@example.com", 'email_verified' => true, 'name' => 'Gus the Goose']);
     $results['a log-in through the provider brings the address and the name up to date'] = $now() === "later-$mark@example.com" && People::name($user) === 'Gus the Goose';
+
+    // Pelican's first log-in, linked by email: to someone with no account at the provider yet, and to someone with one.
+    $link = function (User $whose, string $to) use ($visit, $app, $callback, $provider) {
+        $visit($callback);
+        $app['auth']->forgetGuards();
+        try {
+            $whose->fresh()->update(['oauth' => [$provider => $to]]);
+        } catch (Illuminate\Http\Exceptions\HttpResponseException $e) {
+            return $e->getResponse()->headers->get('Location');
+        }
+
+        return null;
+    };
+    $results['a first log-in takes the user with its email'] = $link($other, "first-$sub") === null && $other->fresh()->oauth[$provider] === "first-$sub";
+    $results['but not from another account at the provider: it goes back to the login page'] = $link($user, "thief-$sub") === route('auth.login')
+        && $user->fresh()->oauth[$provider] === $sub;
 
     // Asked about, and then deleted. The user owns one server here and is staff on another's.
     $event = fn (string $name, array $extra = []) => array_diff_key($token(['events' => ["https://quack.host/events/account-$name" => new stdClass], ...$extra]), ['email' => 0, 'email_verified' => 0, 'name' => 0]);

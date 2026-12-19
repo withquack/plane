@@ -3,6 +3,7 @@
 namespace QuackHost\Livery;
 
 use App\Models\User;
+use App\Models\UserSession;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Http\Request;
@@ -26,8 +27,8 @@ use Throwable;
  * ID token's sid) beside the panel's session, and keeps it in a cookie, so a log-in from the remember cookie, once the
  * panel's session has run out, is noted beside it too. When the provider's session ends, however it ends, the provider
  * posts a signed logout token to /livery/logout/{provider} (OpenID Connect Back-Channel Logout), and every panel session
- * noted beside that one ends, with the remember cookies that would log the browser straight back in, as Pelican's own
- * log out ends them.
+ * noted beside that one ends, with the remember cookies that would log the browser straight back in, and its place among
+ * the devices the account lists, as Pelican's own log out ends them.
  */
 final class SingleLogout
 {
@@ -103,9 +104,13 @@ final class SingleLogout
         }
 
         $sessions = app('session')->driver()->getHandler();
-        foreach (Cache::pull(self::key($provider, $claims['sid']), []) as $id) {
+        $noted = Cache::pull(self::key($provider, $claims['sid']), []);
+        foreach ($noted as $id) {
             $sessions->destroy($id);
         }
+        // Pelican turns away a session whose device is gone, so a request under way just now, such as a page's own every few
+        // seconds, can't bring the browser back by writing its session as it ends.
+        UserSession::whereIn('session_id', $noted)->delete();
         $user = User::whereJsonContains("oauth->$provider", $claims['sub'])->first();
         if ($user) {
             Auth::guard()->getProvider()->updateRememberToken($user, Str::random(60));

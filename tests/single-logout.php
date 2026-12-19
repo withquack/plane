@@ -1,7 +1,7 @@
 <?php
 // Runs SingleLogout against a faked account provider (its own Ed25519 key, discovery and key set) in the local panel,
 // and checks what it does: a log-in through the provider, and a log-in from the remember cookie after it, are noted
-// beside the provider's session; the provider's logout token for that session ends both and the remember cookies;
+// beside the provider's session; the provider's logout token for that session ends both, their devices and the remember cookies;
 // every other token is refused or ends nothing. From .local/panel, after ./local.sh:
 //   ../php/php.exe ../../tests/single-logout.php
 // It leaves no user behind.
@@ -102,6 +102,9 @@ try {
         $handler->write($id, serialize(['login_web_test' => $user->id]));
     }
     $alive = fn () => $handler->read($first) !== '' && $handler->read($second) !== '';
+    // Pelican lists a device for each of the three log-ins.
+    $devices = fn (array $ids) => $user->sessions()->whereIn('session_id', $ids)->count();
+    $listed = $devices([$first, $second]) === 2 && $user->sessions()->count() === 3;
     $post = function (string $token, ?string $to = null) use ($kernel, $app, $provider) {
         $request = Request::create($to ?? "/livery/logout/$provider", 'POST', ['logout_token' => $token], [], [], ['HTTP_ACCEPT' => 'application/json']);
         $app->instance('request', $request);
@@ -123,6 +126,7 @@ try {
     $results['the logout token for the session is answered 200, no-store, with no cookie'] = $answer->getStatusCode() === 200
         && str_contains((string) $answer->headers->get('Cache-Control'), 'no-store') && count($answer->headers->getCookies()) === 0;
     $results['it ends both panel sessions noted beside it'] = $handler->read($first) === '' && $handler->read($second) === '' && !Cache::has($key);
+    $results['and their devices, so a request under way brings neither back, and no other'] = $listed && $devices([$first, $second]) === 0 && $user->sessions()->count() === 1;
     $results['and the remember cookies, as logging out here does'] = $user->fresh()->remember_token !== 'before';
     $results['the same token again is answered 200 and does nothing more'] = $post($jwt($logout()))->getStatusCode() === 200;
 } finally {
