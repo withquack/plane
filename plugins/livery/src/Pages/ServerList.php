@@ -12,6 +12,7 @@ use Illuminate\Support\Collection;
 use QuackHost\Livery\Game;
 use QuackHost\Livery\Players;
 use QuackHost\Livery\Power;
+use QuackHost\Livery\Version;
 
 /**
  * QuackPlane's home, as the drawing has it (drawings/plane, index.astro in design): the servers someone can reach, theirs
@@ -78,7 +79,8 @@ class ServerList extends ListServers
                 'address' => Game::address($server),
                 'port' => Game::port($server),
                 'game' => Game::name($server),
-                'software' => $server->egg->name === Game::name($server) ? null : $server->egg->name,
+                // "Paper 1.21.1", or either alone where the other isn't known or is the game's own name.
+                'runs' => implode(' ', array_filter([$server->egg->name === Game::name($server) ? null : $server->egg->name, Version::of($server)])),
                 'on' => $runs && $players['playing'] !== null ? "{$players['playing']} of {$players['places']} on" : null,
                 'names' => $runs ? Players::named($players['names']) : '',
                 'memory' => $runs && $memory > 0 ? ['share' => $limit ? min(100, $memory / $limit * 100) : 0, 'words' => self::ofLimit($memory, $limit) . ' memory'] : null,

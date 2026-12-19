@@ -30,8 +30,8 @@
                                     <span class="lv-secondary"><span class="lv-mono">{{ $row['address'] }}</span>@if ($row['port']), port {{ $row['port'] }}@endif</span>
                                 @endif
                                 <span>{{ $row['game'] }}</span>
-                                @if ($row['software'])
-                                    <span>{{ $row['software'] }}</span>
+                                @if ($row['runs'])
+                                    <span>{{ $row['runs'] }}</span>
                                 @endif
                             </span>
                             <span>
