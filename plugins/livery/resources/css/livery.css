@@ -743,7 +743,7 @@ svg.fi-icon,
     background: none;
 }
 
-.lv-empty .lv-picture > svg {
+.lv-empty .lv-picture > img {
     width: min(100%, 20rem);
     height: auto;
 }
@@ -1963,6 +1963,7 @@ div.fi-select-input {
 }
 
 .lv-server {
+    container-type: inline-size;
     padding: 1.25rem 1.5rem 1.5rem;
     background: #262626;
     cursor: pointer;
@@ -2053,6 +2054,26 @@ div.fi-select-input {
 .lv-gauge {
     display: grid;
     gap: 0.125rem;
+}
+
+/* In a box too narrow for three figures side by side, as on a phone, each gauge is a row: its name, and its figure at the
+   far end, over the meter. */
+@container (max-width: 29rem) {
+    .lv-gauges {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 1rem;
+    }
+
+    .lv-gauge {
+        grid-template-columns: auto auto;
+        justify-content: space-between;
+        align-items: baseline;
+    }
+
+    .lv-gauge > .lv-meter {
+        grid-column: 1 / -1;
+        margin-top: 0.25rem;
+    }
 }
 
 .lv-gauge-label {
@@ -2708,6 +2729,15 @@ div.fi-select-input {
     display: flex;
 }
 
+/* Logged in, an error page has the corner every page has, in the bar, so Filament's own copy of the account is left out. */
+.lv-bar .lv-corner {
+    width: auto;
+}
+
+.fi-simple-layout-header {
+    display: none;
+}
+
 /* Log in, as on quack.host: the words and the goose on blue, whose bill opens while pointed at or with its menu open;
    the menu under it, 16rem wide, flush under the header's far end. */
 .lv-login {
@@ -2836,6 +2866,20 @@ div.fi-select-input {
     line-height: 1.4;
 }
 
+/* An error page's way back, and for an admin, under the words, what the fault was. */
+.fi-simple-header > .lv-button {
+    margin-top: 2.5rem;
+}
+
+.lv-fault {
+    margin-top: 1.5rem;
+    color: #a8a8a8;
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    overflow-wrap: anywhere;
+}
+
 .fi-simple-layout {
     letter-spacing: 0;
 
@@ -2931,7 +2975,7 @@ div.fi-select-input {
         background: #003a6d;
     }
 
-    .lv-picture > svg {
+    .lv-picture > img {
         width: min(100%, 26rem);
         height: auto;
     }

@@ -39,7 +39,7 @@
         @endif
 
         @php
-            $title = trim(strip_tags($livewire?->getTitle() ?? ''));
+            $title = trim(strip_tags($livewire?->getTitle() ?? view()->shared('liveryTitle', ''))); // livery: an error's (pelican/errors/layout)
             $brandName = trim(strip_tags(filament()->getBrandName()));
         @endphp
 

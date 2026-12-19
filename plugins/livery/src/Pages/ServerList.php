@@ -48,12 +48,16 @@ class ServerList extends ListServers
         return self::defaultTab();
     }
 
-    /** The list someone lands on: their own servers, or, while they own none, those shared with them. */
+    /**
+     * The list someone lands on: their own servers, or, while they own none, those shared with them. With neither, it is
+     * their own, whose empty list says what to do next.
+     */
     public static function defaultTab(): string
     {
         $user = user();
 
-        return $user && !$user->accessibleServers()->where('owner_id', $user->id)->exists() ? 'other' : 'my';
+        return $user && !$user->accessibleServers()->where('owner_id', $user->id)->exists()
+            && $user->accessibleServers()->whereNot('owner_id', $user->id)->exists() ? 'other' : 'my';
     }
 
     /** Filament knows a resource's pages by class: this one answers to the name of the page it stands in for. */

@@ -168,7 +168,7 @@ JS
 # at $TARMAC), they are drawn and laid in as QuackPlane's build does; without it, the panel runs without them.
 tarmac=${TARMAC:-$root/../tarmac}
 if [ -f "$tarmac/art/draw.mjs" ]; then
-  node "$tarmac/art/draw.mjs" "$root/plugins/livery/resources/art"
+  node "$tarmac/art/draw.mjs" "$panel/public/art"
   cp "$tarmac/art/goose.svg" "$root/plugins/livery/resources/goose.svg"
 fi
 

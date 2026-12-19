@@ -36,7 +36,10 @@
         @else
             <span class="lv-mono">{{ trans('server/dashboard.none') }}</span>
         @endif
-        <span>Uptime {{ $server->formatResource(ServerResourceType::Uptime) }}</span>
+        {{-- Only while it is up: for any other server Pelican gives its state here again, as "Uptime Offline". --}}
+        @if (!$server->status && ServerResourceType::Uptime->getResourceAmount($server) > 0)
+            <span>Uptime {{ $server->formatResource(ServerResourceType::Uptime) }}</span>
+        @endif
         @if ($server->owner_id !== user()?->id)
             <span>Shared by {{ $server->user?->username }}</span>
         @endif

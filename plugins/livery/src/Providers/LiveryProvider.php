@@ -413,6 +413,8 @@ class LiveryProvider extends ServiceProvider
 
         // Pelican's own views that livery changes (resources/views/pelican), found ahead of Pelican's.
         View::getFinder()->prependLocation(plugin_path('livery', 'resources', 'views', 'pelican'));
+        // Laravel looks for error pages in the folders this names, not where the finder looks.
+        config()->prepend('view.paths', plugin_path('livery', 'resources', 'views', 'pelican'));
 
         // Pelican's labels as sentences, then livery's own words over Pelican's and Filament's (resources/words.php).
         Language::boot($this->app['translator']);

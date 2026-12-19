@@ -277,7 +277,8 @@ class LiveryTheme implements HasTheme
     {
         return [
             PanelsRenderHook::SIMPLE_LAYOUT_START => fn () => view('livery::bar')->render(),
-            PanelsRenderHook::SIMPLE_LAYOUT_END => fn () => view('livery::picture', ['name' => 'plane'])->render(),
+            // An error page asks for a picture of its own (pelican/errors/layout).
+            PanelsRenderHook::SIMPLE_LAYOUT_END => fn () => view('livery::picture', ['name' => view()->shared('liveryPicture', 'plane')])->render(),
             PanelsRenderHook::USER_MENU_BEFORE => fn () => view('livery::fly-home')->render(),
             PanelsRenderHook::SIDEBAR_LOGO_AFTER => fn () => Filament::getCurrentPanel()?->getId() === 'server' && ($server = Filament::getTenant())
                 ? view('livery::server-crumb', ['server' => $server])->render()
@@ -289,7 +290,7 @@ class LiveryTheme implements HasTheme
             // Pelican's uploads (file-uploader.js) with every page, not only with the upload manager: the script names its
             // parts as Alpine starts, so one first brought in by a change of page (the list of servers to a server) came
             // too late, and uploading and dropping files did nothing until a reload.
-            PanelsRenderHook::HEAD_END => fn () => Filament::auth()->check() ? app(Vite::class)(['resources/js/file-uploader.js'])->toHtml() : '',
+            PanelsRenderHook::HEAD_END => fn () => view('livery::night')->render() . (Filament::auth()->check() ? app(Vite::class)(['resources/js/file-uploader.js'])->toHtml() : ''),
             PanelsRenderHook::BODY_END => fn () => view('livery::keys')->render() . view('livery::confirm')->render() . view('livery::fresh')->render() . (app()->isLocal() ? '' : view('livery::warm')->render()),
             PanelsRenderHook::CONTENT_BEFORE => fn () => Filament::auth()->check() ? Livewire::mount('livery-corner') : '',
             PanelsRenderHook::PAGE_HEADER_HEADING_AFTER => fn () => Filament::getCurrentPanel()?->getId() === 'server' && ($server = Filament::getTenant())
