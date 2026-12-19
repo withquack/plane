@@ -1843,12 +1843,65 @@ select.lv-field {
 }
 
 .lv-staff-row {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.75rem;
     padding: 0.6875rem 1rem 0.75rem;
     border-top: 1px solid #393939;
+
+    & > .lv-person {
+        position: relative;
+        align-items: flex-start;
+
+        & > span:not(.lv-initial, .lv-tag) {
+            flex: 1;
+        }
+    }
+
+    /* What opens on a press: the boxes, each on a line of its own, then Remove, in line with the names. */
+    & > .lv-tick,
+    & > .lv-staff-end {
+        display: none;
+    }
+
+    &.lv-staff-open {
+        & > .lv-tick {
+            display: flex;
+            padding-inline-start: 2.75rem;
+        }
+
+        & > .lv-person + .lv-tick {
+            margin-top: 0.5rem;
+        }
+
+        & > .lv-staff-end:not(:empty) {
+            display: block;
+            padding-inline-start: 2.75rem;
+        }
+
+        & .lv-staff-more {
+            transform: rotate(180deg);
+        }
+    }
+}
+
+.lv-staff-mays {
+    text-wrap: pretty;
+}
+
+.lv-person > span > span.lv-staff-mays {
+    white-space: normal;
+}
+
+.lv-staff-more {
+    flex: none;
+    transition: transform 110ms cubic-bezier(0.2, 0, 0.38, 0.9);
+}
+
+.lv-staff-press {
+    position: absolute;
+    inset: -0.75rem -1rem;
+
+    &:focus-visible {
+        outline-offset: -2px;
+    }
 }
 
 .lv-panel-head + .lv-staff-head + .lv-staff-row {
@@ -1858,10 +1911,6 @@ select.lv-field {
 
 .lv-staff-end {
     margin-inline-start: -0.75rem;
-
-    &:empty {
-        display: none;
-    }
 }
 
 .lv-staff-ask {
@@ -1870,6 +1919,7 @@ select.lv-field {
     align-items: center;
     gap: 0.5rem 1rem;
     width: 100%;
+    margin-top: 0.5rem;
     padding: 0.75rem 1rem;
     background: #393939;
 
@@ -1889,6 +1939,32 @@ select.lv-field {
         grid-template-columns: minmax(0, 1fr) repeat(var(--lv-permissions), round(down, 12%, 4px)) 4.5rem;
         align-items: center;
         gap: 0.75rem;
+    }
+
+    .lv-staff-row {
+        & > .lv-person {
+            align-items: center;
+        }
+
+        & > .lv-tick,
+        &.lv-staff-open > .lv-tick {
+            display: flex;
+            margin-top: 0;
+            padding-inline-start: 0;
+        }
+
+        & > .lv-staff-end,
+        &.lv-staff-open > .lv-staff-end:not(:empty) {
+            display: block;
+            padding-inline-start: 0;
+        }
+    }
+
+    .lv-staff-mays.lv-helper,
+    .lv-person > span > span.lv-staff-mays,
+    .lv-staff-more,
+    .lv-staff-press {
+        display: none;
     }
 
     .lv-staff-head {
@@ -1913,21 +1989,39 @@ select.lv-field {
     .lv-staff-end {
         margin-inline: 0 -0.75rem;
         text-align: end;
-
-        &:empty {
-            display: block;
-        }
     }
 
     .lv-staff-ask {
         grid-column: 1 / -1;
+        margin-top: 0;
     }
 }
 
+/* On a phone its time is under what was done, as the two share no line there without both breaking. */
 .lv-act-row {
-    grid-template-columns: 2rem minmax(0, 1fr) auto;
+    grid-template-columns: 2rem minmax(0, 1fr);
 
     & > span:nth-child(2) {
         overflow-wrap: anywhere;
+    }
+
+    & > .lv-helper {
+        grid-column-start: 2;
+    }
+}
+
+@media (max-width: 41.99rem) {
+    .lv-grant {
+        gap: 0;
+    }
+}
+
+@media (min-width: 42rem) {
+    .lv-act-row {
+        grid-template-columns: 2rem minmax(0, 1fr) auto;
+
+        & > .lv-helper {
+            grid-column-start: auto;
+        }
     }
 }

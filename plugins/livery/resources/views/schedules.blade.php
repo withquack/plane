@@ -26,7 +26,7 @@
         @vite('plugins/livery/resources/js/schedules.js')
     @endassets
 
-    <div class="lv-screen lv-schedules" x-data="liverySchedules" wire:ignore>
+    <div class="lv-screen lv-schedules" x-data="liverySchedules" x-opened="{ depth: chosen ? 1 : 0, back: () => close() }" wire:ignore>
         <script type="application/json" data-schedules>@json($data)</script>
 
         {{-- Every schedule --}}
@@ -43,14 +43,14 @@
             </div>
             <div>
                 @foreach ($list as $schedule)
-                    <div class="lv-schedules-row" data-first-draw>
+                    <div class="lv-schedules-row lv-opens" data-first-draw>
                         <span>{{ $schedule['name'] }}</span>
                         <span class="lv-helper">{{ $schedule['next'] }}</span>
                         <span class="lv-helper">{{ $schedule['words'] }}</span>
                     </div>
                 @endforeach
                 <template x-for="schedule in list" :key="schedule.id">
-                    <button type="button" class="lv-schedules-row" x-bind:aria-current="chosen?.id === schedule.id ? 'true' : null" x-on:click="choose(schedule)">
+                    <button type="button" class="lv-schedules-row lv-opens" x-bind:aria-current="chosen?.id === schedule.id ? 'true' : null" x-on:click="choose(schedule)">
                         <span x-text="schedule.name"></span>
                         <span class="lv-helper" x-text="schedule.next"></span>
                         <span class="lv-helper" x-text="schedule.words"></span>
@@ -68,8 +68,8 @@
         {{-- The chosen schedule --}}
         <section class="lv-panel lv-schedules-side" x-bind:class="{ 'lv-schedules-near': chosen }" aria-labelledby="schedule-title">
             <div class="lv-panel-head">
+                @include('livery::back', ['to' => 'the schedules', 'press' => 'close()'])
                 <h2 id="schedule-title" x-text="heading()">{{ $first['name'] ?? 'No schedule chosen' }}</h2>
-                <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet lv-schedules-narrow" x-on:click="close()">Close</button>
             </div>
 
             {{-- Asked here, as what asks it is pressed in the list or in this head. --}}

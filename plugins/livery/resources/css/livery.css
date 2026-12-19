@@ -15,6 +15,7 @@
 @import "./screens.css";
 @import "./files.css";
 @import "./schedules.css";
+@import "./phone.css";
 
 :root {
     /* Square corners. A tag, a switch and a dot stay round: rounded-full is not one of these. */

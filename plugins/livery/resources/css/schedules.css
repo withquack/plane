@@ -4,10 +4,6 @@
  */
 
 .lv-schedules {
-    & .lv-panel-head:has(> .lv-btn-quiet) {
-        padding-inline-end: 0.25rem;
-    }
-
     /* Out of use, and still where the keyboard is: one that takes itself out of use as it is pressed keeps the focus. */
     & .lv-btn[aria-disabled="true"] {
         color: #a8a8a8;
@@ -39,10 +35,6 @@
 @media (min-width: 66rem) {
     .lv-schedules {
         grid-template-columns: 22rem minmax(0, 1fr);
-    }
-
-    .lv-schedules-narrow {
-        display: none;
     }
 }
 
@@ -123,6 +115,21 @@ button.lv-schedules-row:focus-visible {
     padding: 0.6875rem 1rem 0.75rem;
     border-top: 1px solid #393939;
     color: #a8a8a8;
+}
+
+/* On a phone the list keeps its columns' names, as Next says something its rows don't, in line with what is under them. */
+@media (max-width: 41.99rem) {
+    .lv-schedules-th {
+        padding-inline-end: 2.75rem;
+    }
+
+    .lv-schedules-row {
+        padding-block: 0.5625rem 0.625rem;
+
+        &:nth-child(1 of .lv-schedules-row) {
+            padding-top: 0.625rem;
+        }
+    }
 }
 
 /* ---- The chosen one --------------------------------------------------------------------------------------------- */
@@ -209,8 +216,8 @@ button.lv-schedules-row:focus-visible {
     }
 }
 
-/* A step: its time, what it does and the command, with Remove at the end; on a phone the command has a line of its own,
- * and on one under 368px, where "Send a command" would be cut short, so has Remove. */
+/* A step: its time, what it does and the command, with Remove at the end; on a phone the command and Remove have a line
+ * each, or "Send a command" would be cut short. */
 .lv-schedules-steps > ol {
     display: grid;
     gap: 1.25rem;
@@ -226,7 +233,7 @@ button.lv-schedules-row:focus-visible {
 
 .lv-schedules-step {
     display: grid;
-    grid-template-columns: 5rem minmax(0, 1fr) auto;
+    grid-template-columns: 5rem minmax(0, 1fr);
     align-items: center;
     gap: 0.5rem;
 
@@ -235,8 +242,10 @@ button.lv-schedules-row:focus-visible {
     }
 
     & > .lv-btn {
-        grid-column-start: 3;
-        margin-inline-end: -0.75rem;
+        order: 2;
+        grid-column-start: 2;
+        justify-self: start;
+        margin-inline-start: -0.75rem;
     }
 }
 
@@ -269,19 +278,6 @@ button.lv-schedules-row:focus-visible {
     }
 }
 
-@media (max-width: 22.99rem) {
-    .lv-schedules-step {
-        grid-template-columns: 5rem minmax(0, 1fr);
-
-        & > .lv-btn {
-            order: 2;
-            grid-column-start: 2;
-            justify-self: start;
-            margin-inline: -0.75rem 0;
-        }
-    }
-}
-
 @media (min-width: 42rem) {
     .lv-schedules-name {
         grid-template-columns: minmax(0, 24rem) auto;
@@ -300,7 +296,10 @@ button.lv-schedules-row:focus-visible {
         grid-template-columns: 5rem 11rem minmax(0, 1fr) auto;
 
         & > .lv-btn {
+            order: 0;
             grid-column-start: 4;
+            justify-self: auto;
+            margin-inline: 0 -0.75rem;
         }
     }
 

@@ -1,0 +1,199 @@
+/*
+ * A server's screens on a phone (design.md, "A screen that is worked in", from "On a phone"), in the drawing's own values
+ * (drawings/plane, styles/plane.css): the parts every screen shares. What one screen alone has is in its own file.
+ */
+
+/* ---- What is opened over its list -------------------------------------------------------------------------------
+ * Below 1056px what is chosen takes its list's place, with the arrow back at the start of its head (back.blade.php): 48px
+ * wide, the arrow on the line every word under it starts on. The phone's own Back does the same (js/opened.js). */
+
+.lv-back {
+    display: flex;
+    flex: none;
+    align-items: center;
+    align-self: stretch;
+    justify-content: center;
+    width: 3rem;
+    margin-inline: -1rem -0.75rem;
+    color: #f4f4f4;
+    transition: background-color 70ms cubic-bezier(0.2, 0, 0.38, 0.9);
+
+    & > svg {
+        transform: scaleX(-1);
+    }
+
+    &:hover {
+        background: #333333;
+    }
+
+    &:active {
+        background: #525252;
+    }
+
+    &:focus-visible {
+        outline-offset: -2px;
+    }
+}
+
+/* Beside its list a panel needs no way back. */
+@media (min-width: 66rem) {
+    .lv-back {
+        display: none;
+    }
+}
+
+/* Its squares are 2px, so at some scales the drawing is scaled until a square is a whole number of screen pixels. */
+@media (resolution: 1.25dppx) {
+    .lv-back > svg > path {
+        transform: scale(0.8);
+        transform-origin: center;
+    }
+}
+
+@media (resolution: 1.75dppx) {
+    .lv-back > svg > path {
+        transform: scale(calc(6 / 7));
+        transform-origin: center;
+    }
+}
+
+@media (resolution: 2.25dppx) {
+    .lv-back > svg > path {
+        transform: scale(calc(8 / 9));
+        transform-origin: center;
+    }
+}
+
+/* ---- A phone ----------------------------------------------------------------------------------------------------
+ * Below 672px a screen is held, read at arm's length and pressed with a thumb, so what is read is 16px with 14px under
+ * it, what is pressed is 48px tall, or 40px in a row or a head, and a panel's title is told from both by its 20px. */
+
+/* An iPhone zooms the page in on a field whose text is under 16px, and leaves it there. So what is typed in has 16px
+ * wherever a finger is what points, a phone on its side and a tablet included. */
+@media (pointer: coarse) {
+    .lv-field {
+        font-size: 1rem;
+        line-height: 1.5rem;
+        letter-spacing: 0;
+    }
+}
+
+@media (max-width: 41.99rem) {
+    .lv-screen {
+        font-size: 1rem;
+        line-height: 1.5rem;
+        letter-spacing: 0;
+    }
+
+    .lv-btn {
+        height: 3rem;
+        font-size: 1rem;
+        line-height: 1.5rem;
+        letter-spacing: 0;
+    }
+
+    .lv-btn-sm {
+        height: 2.5rem;
+        font-size: 0.875rem;
+        line-height: 1.25rem;
+        letter-spacing: 0.16px;
+    }
+
+    .lv-field {
+        height: 3rem;
+        font-size: 1rem;
+        line-height: 1.5rem;
+        letter-spacing: 0;
+    }
+
+    .lv-helper {
+        font-size: 0.875rem;
+        line-height: 1.25rem;
+        letter-spacing: 0.16px;
+    }
+
+    /* A fact's name is quieter than the fact, on one line with it. */
+    .lv-pairs > dt {
+        font-size: 0.875rem;
+        line-height: 1.5rem;
+        letter-spacing: 0.16px;
+    }
+
+    .lv-panel-head {
+        height: 3.5rem;
+
+        & > h2 {
+            font-size: 1.25rem;
+            line-height: 1.75rem;
+        }
+
+        /* A file's name or a folder's way is as long as it is. */
+        & > h2.lv-mono {
+            font-size: 1rem;
+            line-height: 1.5rem;
+        }
+    }
+
+    /* A row: its name in 16px and the line under it in 14px, 64px tall with the two. */
+    .lv-row {
+        padding-block: 0.5625rem 0.625rem;
+
+        & .lv-secondary {
+            font-size: 0.875rem;
+            line-height: 1.25rem;
+            letter-spacing: 0.16px;
+        }
+    }
+
+    .lv-panel-head + .lv-row {
+        padding-top: 0.625rem;
+    }
+
+    /* One that opens, in its list's place, says so: there is no pointer to light it. */
+    .lv-opens {
+        position: relative;
+        padding-inline-end: 2.75rem;
+
+        &::after {
+            content: "";
+            position: absolute;
+            top: 50%;
+            right: 1rem;
+            width: 1rem;
+            height: 1rem;
+            margin-top: -0.5rem;
+            background: #a8a8a8;
+            mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M22 16 12 26l-1.4-1.4 8.6-8.6-8.6-8.6L12 6z'/%3E%3C/svg%3E") center / contain;
+        }
+
+        &:active {
+            background: #333333;
+        }
+    }
+
+    /* The whole line of a box presses it. */
+    .lv-check {
+        width: 1.25rem;
+        height: 1.25rem;
+    }
+
+    label:has(> .lv-check) {
+        min-height: 2.5rem;
+    }
+
+    /* The words stay where they are, and the room around them is pressed too. */
+    .lv-copy-link {
+        min-height: 2.5rem;
+        margin: -0.625rem -0.5rem;
+        padding-inline: 0.5rem;
+    }
+
+    /* What is opened has the whole page: the server's head is one press back. */
+    [data-opened] .lv-head {
+        display: none;
+    }
+
+    [data-opened] .fi-main {
+        padding-top: 1rem;
+    }
+}

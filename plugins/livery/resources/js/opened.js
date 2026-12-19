@@ -1,0 +1,93 @@
+/*
+ * What is opened over its list, below 1056px, where it takes the list's place, as the drawing has it (drawings/plane,
+ * scripts/screens.ts in design): x-opened="{ depth: chosen ? 1 : 0, back: () => close() }". Each step in is an entry in
+ * the browser's history, so the phone's own Back, the button or the swipe, goes one step back, as the arrow in the
+ * panel's head does (back.blade.php), rather than leaving the screen. Where going back asks first, as with a schedule
+ * that isn't saved, the entry is put back until it is answered.
+ *
+ * What is opened starts at the top of the page, and the list is where it was once the reader is back in it. <html> says
+ * so in data-opened, for a phone, where what is opened has the server's head's room too (phone.css). `over` is for a step
+ * in that is a list itself, such as a folder: it takes nothing's place.
+ *
+ * Livewire answers every Back itself, with the page as it was when it was left, so what is ours is taken ahead of it. Its
+ * own entries keep nothing of these, so another screen never begins with something open.
+ */
+
+/** Where the list was, and what was pressed in it, while something covers it. */
+let covered = null;
+
+/** Says that something covers the list, or no longer does: a screen that keeps its own history, as Files does, says it itself. */
+export const cover = (on) => {
+    if (on === (covered !== null)) return;
+    const { top, from } = covered ?? {};
+    covered = on ? { top: window.scrollY, from: document.activeElement } : null;
+    document.documentElement.toggleAttribute('data-opened', on);
+    window.Alpine.nextTick(() =>
+        requestAnimationFrame(() => {
+            window.scrollTo({ top: on ? 0 : top, behavior: 'instant' });
+            if (!on && from?.isConnected) from.focus({ preventScroll: true });
+        }),
+    );
+};
+
+const opened = (_el, { expression }, { evaluateLater, effect, cleanup }) => {
+    const read = evaluateLater(expression);
+    const wide = matchMedia('(width >= 66rem)');
+    const here = location.pathname;
+    let now = { depth: 0, back: () => {} };
+    let depth = 0;
+    /** The way back is being taken by us, not by the reader. */
+    let leaving = false;
+    const entry = () => Number(history.state?.opened ?? 0);
+
+    const settle = () => {
+        if (leaving || entry() === depth) return;
+        if (entry() > depth) {
+            leaving = true;
+            history.go(depth - entry());
+        }
+        while (entry() < depth) history.pushState({ opened: entry() + 1 }, '');
+    };
+
+    const place = () => {
+        depth = wide.matches ? 0 : now.depth;
+        settle();
+        cover(depth > 0 && (now.over ?? true));
+    };
+
+    const moved = (event) => {
+        if (location.pathname !== here) return;
+        if (leaving) {
+            event.stopImmediatePropagation();
+            leaving = false;
+            settle();
+            return;
+        }
+        if (entry() === depth) return;
+        event.stopImmediatePropagation();
+        for (let step = entry(); step < depth; step += 1) now.back();
+        window.Alpine.nextTick(settle);
+    };
+
+    // After a reload, or Back from another screen, the entry is there and what was open in it is not.
+    settle();
+    document.documentElement.removeAttribute('data-opened');
+    effect(() =>
+        read((value) => {
+            now = value;
+            place();
+        }),
+    );
+    window.addEventListener('popstate', moved, { capture: true });
+    wide.addEventListener('change', place);
+    cleanup(() => {
+        window.removeEventListener('popstate', moved, { capture: true });
+        wide.removeEventListener('change', place);
+        covered = null;
+        document.documentElement.removeAttribute('data-opened');
+    });
+};
+
+const register = () => window.Alpine.directive('opened', opened);
+if (window.Alpine) register();
+else document.addEventListener('alpine:init', register);

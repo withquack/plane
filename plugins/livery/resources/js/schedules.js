@@ -7,6 +7,7 @@
  * the time it happens, and goes to its place by it. When a draft comes round next is asked of the page, as the panel
  * that runs it counts it.
  */
+import './opened.js';
 
 const DAY = 24 * 60;
 

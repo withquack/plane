@@ -59,10 +59,10 @@ class ServerStaff extends ListSubusers
     public array $answer = ['', false];
 
     /**
-     * What a person may be let do, each with the permissions of Pelican's it stands for. Reading the console and its
-     * figures comes with being staff at all.
+     * What a person may be let do, each with the permissions of Pelican's it stands for, and in a word or two, for a
+     * line that lists what someone may. Reading the console and its figures comes with being staff at all.
      *
-     * @return array<string, array{name: string, of: string[]}>
+     * @return array<string, array{name: string, short: string, of: string[]}>
      */
     public static function permissions(): array
     {
@@ -72,12 +72,12 @@ class ServerStaff extends ListSubusers
         ));
 
         return array_filter([
-            'console' => ['name' => 'Send commands', 'of' => [SubuserPermission::ControlConsole->value]],
-            'power' => ['name' => 'Start, restart and stop', 'of' => [SubuserPermission::ControlStart->value, SubuserPermission::ControlRestart->value, SubuserPermission::ControlStop->value]],
-            'files' => ['name' => 'Manage files', 'of' => $all('file')],
-            'backups' => ['name' => 'Take and restore backups', 'of' => $all('backup')],
+            'console' => ['name' => 'Send commands', 'short' => 'commands', 'of' => [SubuserPermission::ControlConsole->value]],
+            'power' => ['name' => 'Start, restart and stop', 'short' => 'start and stop', 'of' => [SubuserPermission::ControlStart->value, SubuserPermission::ControlRestart->value, SubuserPermission::ControlStop->value]],
+            'files' => ['name' => 'Manage files', 'short' => 'files', 'of' => $all('file')],
+            'backups' => ['name' => 'Take and restore backups', 'short' => 'backups', 'of' => $all('backup')],
             // The Players screen's own, where the plugin that has it is installed.
-            'players' => Subuser::doesPermissionExist('players.manage') ? ['name' => 'Manage players', 'of' => ['players.manage']] : null,
+            'players' => Subuser::doesPermissionExist('players.manage') ? ['name' => 'Manage players', 'short' => 'players', 'of' => ['players.manage']] : null,
         ]);
     }
 
@@ -193,6 +193,20 @@ class ServerStaff extends ListSubusers
         $has = count(array_intersect($of, $member->permissions ?? []));
 
         return $has === 0 ? 'off' : ($has === count($of) ? 'on' : 'some');
+    }
+
+    /** What someone may do, in a line: "Commands, start and stop, files in part". */
+    public static function mays(Subuser $member): string
+    {
+        $words = [];
+        foreach (self::permissions() as $one) {
+            $has = self::has($member, $one['of']);
+            if ($has !== 'off') {
+                $words[] = $one['short'] . ($has === 'some' ? ' in part' : '');
+            }
+        }
+
+        return $words ? ucfirst(implode(', ', $words)) : 'Reading the console only';
     }
 
     /** A person's color, of their own from the palette's 40 step, never orange, which means "press this". */
