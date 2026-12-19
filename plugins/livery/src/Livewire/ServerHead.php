@@ -36,14 +36,22 @@ use QuackHost\Livery\SetUpAgain;
  *
  * It also sees a server taken up by something longer: set up again (SetUpAgain) or restored. Pelican then refuses every
  * screen but the console, the open one's next request too, so whoever is on another is brought there, where it goes on.
+ * A plugin whose own screen stays open meanwhile says so ($open).
  */
 class ServerHead extends Component
 {
     /** How long a press is waited for before its state is believed again, in seconds: Wings acts on it a moment later. */
     private const WAIT = 6;
 
+    /** @var array<string, ServerState> the screens that stay open in a state that closes the rest, by their routes' names */
+    public static array $open = [];
+
     #[Locked]
     public Server $server;
+
+    /** The name of the route this stands on, as its own requests have another. */
+    #[Locked]
+    public string $route = '';
 
     /** Force stop was pressed once, and waits to be answered. */
     #[Locked]
@@ -78,6 +86,7 @@ class ServerHead extends Component
     public function mount(): void
     {
         $this->onConsole = request()->routeIs('filament.server.pages.console');
+        $this->route = (string) request()->route()?->getName();
         $this->awaiting = SetUpAgain::asked($this->server) !== null;
     }
 
@@ -123,7 +132,9 @@ class ServerHead extends Component
         $this->server->refresh();
         $this->server->forgetStatus();
 
-        if (!$this->onConsole && $this->server->isInConflictState()) {
+        $open = self::$open[$this->route] ?? null;
+
+        if (!$this->onConsole && $this->server->isInConflictState() && ($open === null || $this->server->status !== $open)) {
             $this->redirect(Console::getUrl(tenant: $this->server));
         } elseif ($this->awaiting && SetUpAgain::asked($this->server) === null) {
             // Its backup failed, so nothing was changed, or it is done already: Settings says which.
