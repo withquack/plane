@@ -2,108 +2,332 @@
 
 namespace QuackHost\Livery\Pages;
 
+use App\Enums\SubuserPermission;
+use App\Exceptions\Http\Server\FileSizeTooLargeException;
+use App\Exceptions\Repository\FileNotEditableException;
+use App\Facades\Activity;
+use App\Filament\Server\Resources\Files\Pages\DownloadFiles;
 use App\Filament\Server\Resources\Files\Pages\ListFiles;
 use App\Models\File;
-use Carbon\CarbonInterface;
-use Filament\Actions\Action;
-use Filament\Actions\ActionGroup;
-use Filament\Actions\DeleteAction;
+use App\Models\Server;
+use App\Repositories\Daemon\DaemonFileRepository;
+use Closure;
 use Filament\Facades\Filament;
-use Filament\Support\Enums\FontFamily;
-use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Contracts\Filesystem\FileNotFoundException;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\HtmlString;
-use QuackHost\Livery\Words;
+use Illuminate\Support\Str;
+use Livewire\Attributes\Async;
+use Livewire\Attributes\Renderless;
+use QuackHost\Livery\Game;
+use QuackHost\Livery\SweepDownload;
 
 /**
- * Pelican's file manager, as the drawing's Files: the folder's path at the head of its box with how many items it
- * holds, each step of the path a way back up; names in Plex Mono, a folder's ending in "/", with no pictures; sizes as
- * "1.2 KiB" and times as "Today, 01:19". The toolbar is in words where Pelican shows colored pictures, with one
- * search, for this folder, and no SFTP link; a row's actions are one menu, Delete last in it. LiveryProvider puts this in Pelican's page's place.
+ * Files, as the drawing has it (drawings/plane, servers/[id]/files.astro in design): the folder on the left, the file
+ * open in it on the right, or the folder's own facts and buttons while none is. A folder opens in place and a file
+ * beside it, so the page is drawn once, with its first folder in it, and the rest is asked for by the script
+ * (resources/js/files.js): each method below answers one press, with what it asked for or why not, in words.
+ *
+ * What a name leads to is settled here: text the editor opens, text too big for it, an archive that unzips, or a file
+ * to download. Every method checks what the reader may do, whatever the page showed them, and Wings keeps every path
+ * inside the server's own folder. LiveryProvider puts this in Pelican's page's place, and ServerFileEditor, the same
+ * screen with a file open, in its editor's.
  */
 class ServerFiles extends ListFiles
 {
+    /** The largest file the editor opens. Logs grow past it; they download. */
+    public const EDIT = 512 * 1024;
+
+    /** How many of a folder's rows are drawn, and added by Show more: a world's folder of regions has thousands. */
+    public const ROWS = 500;
+
+    /** How long a press waits for Wings to pack or unpack, in seconds: less than the minute Fly keeps a request open. */
+    private const WAIT = 45;
+
+    /** The folders a download is packed in on the server, which the list leaves out and SweepDownload deletes. */
+    public const PACKED = '.quackplane-download-';
+
+    /** Endings an archive's name loses to give its folder's. */
+    private const ARCHIVES = '/\.(zip|rar|7z|tar|tgz|tbz2?|txz|tar\.(gz|bz2|xz|zst|br|lz4|lz|sz)|mcworld|mcpack|mrpack)$/i';
+
+    /** Endings of one file packed by itself, as Minecraft's old logs are: it unpacks to its name without them. */
+    private const PACKED_ALONE = '/\.(gz|bz2|xz|zst|br|lz4|lz|sz)$/i';
+
+    protected string $view = 'livery::files';
+
+    /** @var array<string, mixed> what the page opens on, read once, as it is first drawn */
+    protected array $first = [];
+
+    public function mount(): void
+    {
+        parent::mount();
+
+        // While the machine is known not to answer, as Pelican keeps for 15 seconds, the page doesn't wait for it.
+        $this->first = ['path' => self::steps($this->path), 'open' => null]
+            + ($this->server()->node->isUnreachable() ? $this->silent() : $this->listing($this->path));
+    }
+
+    /** Pelican's list is not drawn, so its table is left without columns, and asks Wings for nothing. */
     public function table(Table $table): Table
     {
-        $table = parent::table($table);
-
-        // The folder's files come with the page, not in a second request after it: from far away that request is one
-        // more round trip to the panel, about half a second of the folder's opening, and a page fetched ahead of a
-        // click (warm.blade.php) then has its files already. Pelican waits for them so the page can show while Wings
-        // is slow; so does this while the node is marked as not answering, as Pelican marks it for 15 seconds when a
-        // call to it fails (the server's state in the head, drawn above the list, is one).
-        $table->deferLoading(fn () => Filament::getTenant()?->node->isUnreachable() ?? false);
-
-        // One search, the box, for this folder: Pelican's button that searches every folder beside it read as a second
-        // search box. And no SFTP button: an sftp:// link opens only where an SFTP app has claimed it, and the
-        // server's settings give its SFTP address to copy.
-        foreach ($table->getToolbarActions() as $action) {
-            if ($action instanceof Action && in_array($action->getName(), ['search', 'connect_sftp'], true)) {
-                $action->hidden();
-            }
-        }
-
-        // The rest in words at the head's far end; the path heads its near end (below).
-        $table = Words::head($table, '', main: 'uploadFile')->searchPlaceholder('Search this folder');
-
-        foreach ($table->getColumns() as $column) {
-            if (!$column instanceof TextColumn) {
-                continue;
-            }
-
-            match ($column->getName()) {
-                'name' => $column
-                    ->icon(null)
-                    ->fontFamily(FontFamily::Mono)
-                    ->formatStateUsing(fn (string $state, File $file) => $file->is_directory ? "$state/" : $state),
-                'size' => $column->width('7rem')->alignEnd()->formatStateUsing(fn ($state) => $state === null ? '' : self::bytes((int) $state)),
-                'modified_at' => $column->width('11rem')->label('Modified')->formatStateUsing(fn ($state) => self::when($state)),
-                default => null,
-            };
-        }
-
-        // A row opens what it is, so its own actions are the rest, in one menu of words, Delete at its foot.
-        $actions = $table->getRecordActions();
-        $menu = collect($actions)->first(fn ($action) => $action instanceof ActionGroup);
-        $delete = collect($actions)->first(fn ($action) => $action instanceof DeleteAction);
-
-        if ($menu && $delete) {
-            foreach ($menu->getActions() as $action) {
-                $action->icon(null);
-            }
-
-            $menu->actions([...$menu->getActions(), $delete->icon(null)->label('Delete')]);
-            $table->recordActions(array_values(array_filter($actions, fn ($action) => $action !== $delete)));
-        }
-
-        return $table
-            ->heading(fn () => new HtmlString(view('livery::files-head', [
-                'parts' => array_values(array_filter(explode('/', $this->path), 'strlen')),
-                'count' => $this->isTableLoaded() ? $this->getAllTableRecordsCount() : null,
-                'url' => fn (string $path) => self::getUrl(['path' => $path]),
-            ])->render()))
-            // As the drawing's: a strip under the path that says files can be dropped (anywhere on the page, as
-            // Pelican has it), and opens the file picker when clicked.
-            ->description(new HtmlString(view('livery::files-drop')->render()))
-            ->emptyStateHeading('Nothing here yet')
-            ->emptyStateDescription('Drop files anywhere on this page to upload them here.');
+        return $table->query(fn () => File::none());
     }
 
-    /** Upload, in words, as the rest of the toolbar. */
-    public function fileUploadAction(): Action
+    /** Filament's own events for a list: the script brings the folder up to date after an upload, so this does nothing. */
+    public function refreshAfterUpload(): void {}
+
+    /* What is pressed ---------------------------------------------------------------------------------------------- */
+
+    /**
+     * What is in a folder.
+     *
+     * @return array{entries?: array<int, array<string, mixed>>, trouble?: string, gone?: bool}
+     */
+    #[Async]
+    #[Renderless]
+    public function look(string $path): array
     {
-        return parent::fileUploadAction()->label('Upload')->hiddenLabel(false)->tooltip(null)->icon(null)->color('primary')->button()
-            ->extraAttributes(['class' => 'lv-upload'], merge: true);
+        $this->allow(SubuserPermission::FileRead);
+
+        return $this->listing($path);
     }
 
-    /** The folder's path heads the list, each step of it a link, so the trail above the page would say it twice. */
+    /**
+     * A file's text, or why the editor doesn't open it.
+     *
+     * @return array{text?: string, kind?: string, trouble?: string, gone?: bool}
+     */
+    #[Renderless]
+    public function read(string $path): array
+    {
+        $this->allow(SubuserPermission::FileReadContent);
+
+        try {
+            $text = convert_to_utf8((string) $this->wings()->getContent($path, $this->editLimit()));
+        } catch (FileSizeTooLargeException) {
+            return ['kind' => 'big'];
+        } catch (FileNotFoundException|FileNotEditableException) {
+            return ['gone' => true, 'trouble' => basename($path) . ' is not there any more.'];
+        } catch (ConnectionException|RequestException $exception) {
+            return $this->silent($exception);
+        }
+
+        // Wings tells text by a file's first bytes, so one that only starts as text is found out here.
+        if (str_contains($text, "\0")) {
+            return ['kind' => 'other'];
+        }
+
+        Activity::event('server:file.read')->property('file', ltrim(self::clean($path), '/'))->log();
+
+        return ['text' => $text];
+    }
+
+    /** @return array{size?: string, modified?: string, at?: string, trouble?: string} */
+    #[Renderless]
+    public function save(string $path, string $text): array
+    {
+        $this->allow(SubuserPermission::FileUpdate);
+        $name = basename($path);
+
+        return $this->attempt("$name wasn't saved", function () use ($path, $text) {
+            $this->write($path, $text);
+
+            return ['size' => self::bytes(strlen($text)), 'modified' => self::when(now()), 'at' => $this->now()];
+        });
+    }
+
+    /**
+     * A new file or folder, in the folder that is open.
+     *
+     * @return array{entries?: array<int, array<string, mixed>>, fault?: string, trouble?: string}
+     */
+    #[Renderless]
+    public function add(string $path, string $name, bool $folder): array
+    {
+        $this->allow(SubuserPermission::FileCreate);
+        $name = trim($name);
+
+        return $this->attempt("$name wasn't made", function () use ($path, $name, $folder) {
+            if ($fault = $this->nameWrong($path, $name, $folder)) {
+                return ['fault' => $fault];
+            }
+
+            if ($folder) {
+                $this->send('post', 'create-directory', ['name' => $name, 'path' => self::clean($path)]);
+                Activity::event('server:file.create-directory')->property(['directory' => self::clean($path), 'name' => $name])->log();
+            } else {
+                $this->write("$path/$name", '');
+            }
+
+            return $this->listing($path);
+        });
+    }
+
+    /** @return array{entries?: array<int, array<string, mixed>>, fault?: string, trouble?: string} */
+    #[Renderless]
+    public function rename(string $path, string $from, string $to, bool $folder): array
+    {
+        $this->allow(SubuserPermission::FileUpdate);
+        [$from, $to] = [self::one($from), trim($to)];
+
+        return $this->attempt("$from wasn't renamed", function () use ($path, $from, $to, $folder) {
+            if ($from !== $to) {
+                if ($fault = $this->nameWrong($path, $to, $folder)) {
+                    return ['fault' => $fault];
+                }
+
+                $files = [['to' => $to, 'from' => $from]];
+                $this->wings()->renameFiles(self::clean($path), $files);
+                Activity::event('server:file.rename')->property('directory', self::clean($path))->property('files', $files)
+                    ->property('to', $to)->property('from', $from)->log();
+            }
+
+            return $this->listing($path);
+        });
+    }
+
+    /** @return array{entries?: array<int, array<string, mixed>>, trouble?: string} */
+    #[Renderless]
+    public function remove(string $path, string $name): array
+    {
+        $this->allow(SubuserPermission::FileDelete);
+        $name = self::one($name);
+
+        return $this->attempt("$name wasn't deleted", function () use ($path, $name) {
+            $this->wings()->deleteFiles(self::clean($path), [$name]);
+            Activity::event('server:file.delete')->property('directory', self::clean($path))->property('files', $name)->log();
+
+            return $this->listing($path);
+        });
+    }
+
+    /**
+     * An archive, unzipped into a folder of its name beside it; a file packed by itself, into itself.
+     *
+     * @return array{entries?: array<int, array<string, mixed>>, said?: string, trouble?: string}
+     */
+    #[Renderless]
+    public function unzip(string $path, string $name): array
+    {
+        $this->allow(SubuserPermission::FileCreate);
+        $name = self::one($name);
+        [$into, $alone] = self::unpacked($name);
+        $path = self::clean($path);
+
+        return $this->attempt("$name wasn't unzipped", function () use ($path, $name, $into, $alone) {
+            if ($this->has($path, $into)) {
+                return ['trouble' => "There is already a $into here, where this unzips to. Rename it first, and unzip again."];
+            }
+
+            // Wings unpacks an archive into the folder it is told to look for it from, so it is told of a new one.
+            if (!$alone) {
+                $this->send('post', 'create-directory', ['name' => $into, 'path' => $path]);
+            }
+
+            try {
+                $answered = $this->patiently('decompress', $alone
+                    ? ['root' => $path, 'file' => $name]
+                    : ['root' => join_paths($path, $into), 'file' => "../$name"]);
+            } catch (RequestException $exception) {
+                if (!$alone) {
+                    rescue(fn () => $this->wings()->deleteFiles($path, [$into]));
+                }
+                if (self::full($exception)) {
+                    throw $exception;
+                }
+                report($exception);
+
+                return ['trouble' => "$name couldn't be unzipped: it is damaged, or not an archive QuackPlane can open."];
+            }
+
+            Activity::event('server:file.decompress')->property('directory', $path)->property('file', $name)->log();
+            $shown = $alone ? $into : "$into/";
+
+            return ['said' => $answered ? "Unzipped $name into $shown at {$this->now()}." : "$name is big, so it is still being unzipped into $shown. It goes on without this page."]
+                + $this->listing($path);
+        });
+    }
+
+    /**
+     * A folder to download: packed as a .zip on the server, in a hidden folder of its own that goes half an hour later,
+     * as a download can't be begun by then.
+     *
+     * @return array{url?: string, trouble?: string}
+     */
+    #[Renderless]
+    public function pack(string $path, string $name): array
+    {
+        $this->allow(SubuserPermission::FileReadContent);
+        $this->allow(SubuserPermission::FileArchive);
+        $name = self::one($name);
+        $path = self::clean($path);
+        $mark = self::PACKED . Str::lower(Str::random(8));
+
+        return $this->attempt("$name/ wasn't packed", function () use ($path, $name, $mark) {
+            SweepDownload::later($this->server(), $path, $mark);
+
+            if (!$this->patiently('compress', ['root' => $path, 'files' => [$name], 'name' => $mark, 'extension' => 'zip'])) {
+                return ['trouble' => "$name/ is too big to pack while you wait. A backup has all of it in one file to download, or copy it over SFTP, from Settings."];
+            }
+
+            // Wings names a download after its file, so the file takes the folder's name, in a folder of its own.
+            $this->wings()->renameFiles($path, [['from' => "$mark.zip", 'to' => "$mark/$name.zip"]]);
+
+            return ['url' => DownloadFiles::getUrl(['path' => ltrim(join_paths($path, $mark, "$name.zip"), '/')])];
+        });
+    }
+
+    /* What the page shows ------------------------------------------------------------------------------------------ */
+
+    /** @return array<string, mixed> */
+    protected function getViewData(): array
+    {
+        // Drawn again, as a copy of the page shown later is (fresh.blade.php), it is the script that asks for the folder.
+        if ($this->first === []) {
+            $this->dispatch('livery-files-again');
+        }
+
+        $server = $this->server();
+        $may = fn (SubuserPermission $permission) => (bool) user()?->can($permission, $server);
+        $used = (int) ($server->retrieveResources()['disk_bytes'] ?? 0);
+
+        return [
+            'first' => $this->first + ['path' => [], 'open' => null, 'entries' => []],
+            // Its owner's to do, and worlds and plugins are Minecraft's.
+            'moving' => $server->owner_id === user()?->id && str_starts_with(Game::name($server), 'Minecraft'),
+            'upload' => self::bytes($server->node->upload_size * 1024 * 1024),
+            'edit' => self::bytes($this->editLimit()),
+            'disk' => match (true) {
+                $used === 0 => '',
+                $server->disk > 0 => self::bytes($used) . ' of ' . self::bytes($server->disk * 1024 * 1024) . ' in use.',
+                default => self::bytes($used) . ' in use.',
+            },
+            'about' => [
+                'server' => $server->uuid,
+                'base' => parse_url(ListFiles::getUrl(), PHP_URL_PATH),
+                'download' => parse_url(DownloadFiles::getUrl(['path' => '-']), PHP_URL_PATH),
+                'uploadLimit' => self::bytes($server->node->upload_size * 1024 * 1024),
+                'editLimit' => self::bytes($this->editLimit()),
+            ],
+            'may' => [
+                'create' => $may(SubuserPermission::FileCreate),
+                'update' => $may(SubuserPermission::FileUpdate),
+                'remove' => $may(SubuserPermission::FileDelete),
+                'read' => $may(SubuserPermission::FileReadContent),
+                'pack' => $may(SubuserPermission::FileReadContent) && $may(SubuserPermission::FileArchive),
+            ],
+        ];
+    }
+
+    /** The folder's path heads the list, so the trail above the page would say it twice. */
     public function getBreadcrumbs(): array
     {
         return [];
     }
 
-    /** "158 B", "1.2 KiB", "214 MiB": binary units, three figures at most. */
+    /** "158 B", "1.2 KiB", "214 MiB", "20 GiB": binary units, three figures at most. */
     public static function bytes(int $bytes): string
     {
         $units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
@@ -115,7 +339,7 @@ class ServerFiles extends ListFiles
             $step++;
         }
 
-        return ($step === 0 ? (string) $bytes : number_format($value, $value < 100 ? 1 : 0)) . ' ' . $units[$step];
+        return ($step === 0 ? (string) $bytes : number_format($value, $value < 100 && round($value, 1) !== round($value) ? 1 : 0)) . ' ' . $units[$step];
     }
 
     /** As the drawing writes times: "Today, 01:19", "Yesterday, 04:00", "Saturday, 18:20", "November 12". */
@@ -132,9 +356,220 @@ class ServerFiles extends ListFiles
         return match (true) {
             $at->isSameDay($now) => 'Today, ' . $at->format('H:i'),
             $at->isSameDay($now->copy()->subDay()) => 'Yesterday, ' . $at->format('H:i'),
-            $at->greaterThan($now->copy()->subDays(6)->startOfDay()) => $at->format('l, H:i'),
+            $at->greaterThan($now->copy()->subDays(6)->startOfDay()) && $at->lessThan($now) => $at->format('l, H:i'),
             default => $at->format($at->year === $now->year ? 'F j' : 'F j, Y'),
         };
+    }
+
+    /* What they are made of ---------------------------------------------------------------------------------------- */
+
+    /** @return array{entries?: array<int, array<string, mixed>>, trouble?: string, gone?: bool} */
+    protected function listing(string $path): array
+    {
+        try {
+            $files = $this->wings()->getDirectory(self::clean($path));
+        } catch (RequestException $exception) {
+            if (self::steps($path) !== [] && in_array($exception->response->status(), [400, 404], true)) {
+                return ['gone' => true, 'trouble' => self::clean($path) . '/ is not there any more.'];
+            }
+
+            return $this->silent($exception);
+        } catch (ConnectionException $exception) {
+            return $this->silent($exception);
+        }
+
+        $entries = array_map(fn (array $file) => [
+            'name' => $file['name'],
+            'kind' => $kind = $this->kind($file),
+            'size' => $kind === 'folder' ? '' : self::bytes((int) $file['size']),
+            'modified' => self::when($file['modified']),
+        ] + ($kind === 'archive' ? ['into' => self::unpacked($file['name'])] : []), array_filter($files, fn (array $file) => !str_starts_with($file['name'], self::PACKED)));
+
+        // Folders first, then files, each by name.
+        usort($entries, fn (array $a, array $b) => [$a['kind'] !== 'folder', 0] <=> [$b['kind'] !== 'folder', 0] ?: strnatcasecmp($a['name'], $b['name']));
+
+        return ['entries' => $entries];
+    }
+
+    /** What a press on a name does: "folder", "text", "big" (text the editor doesn't take), "archive" or "other". */
+    private function kind(array $file): string
+    {
+        $type = strtolower(trim(explode(';', $file['mime'])[0]));
+        $jar = Str::endsWith(strtolower($file['name']), '.jar');
+
+        return match (true) {
+            $file['directory'] => 'folder',
+            !$file['file'] || $file['symlink'] || $jar => 'other',
+            in_array($type, File::ARCHIVE_MIMES, true) => 'archive',
+            in_array($type, ['application/octet-stream', 'application/java-archive', 'application/jar', 'application/pdf'], true),
+            (bool) preg_match('#^(image/(?!svg)|audio/|video/|font/)#', $type) => 'other',
+            $file['size'] > $this->editLimit() => 'big',
+            default => 'text',
+        };
+    }
+
+    /** What an archive unzips to, and whether that is one file rather than a folder. @return array{0: string, 1: bool} */
+    private static function unpacked(string $name): array
+    {
+        $folder = preg_replace(self::ARCHIVES, '', $name);
+        if ($folder !== $name && $folder !== '') {
+            return [$folder, false];
+        }
+        $file = preg_replace(self::PACKED_ALONE, '', $name);
+
+        return $file !== $name && $file !== '' ? [$file, true] : ["$name unzipped", false];
+    }
+
+    /** What is wrong with a name for something new in a folder, said as a fault under the field, or ''. */
+    private function nameWrong(string $path, string $name, bool $folder): string
+    {
+        return match (true) {
+            $name === '' => $folder ? 'Write a name for the folder.' : 'Write a name for the file, such as motd.txt.',
+            str_contains($name, '/') => $folder
+                ? "A folder's name has no / in it: make one folder, then the next in it."
+                : "A file's name has no / in it: make the folder first, then the file in it.",
+            $name === '.', $name === '..' => "$name already means a folder here: give it another name.",
+            strlen($name) > 255 => 'A name is 255 characters at most.',
+            (bool) preg_match('/[\x00-\x1f\x7f]/', $name) => 'A name is one line of text.',
+            $this->has($path, $name) => "There is already a $name here: give it another name.",
+            default => '',
+        };
+    }
+
+    /** Asked of Wings itself, as it writes a new file over one of the same name without a word. */
+    private function has(string $path, string $name): bool
+    {
+        return in_array($name, array_column($this->wings()->getDirectory(self::clean($path)), 'name'), true);
+    }
+
+    /**
+     * Does what was pressed, or says why it wasn't done.
+     *
+     * @param Closure(): array<string, mixed> $do
+     * @return array<string, mixed>
+     */
+    private function attempt(string $not, Closure $do): array
+    {
+        try {
+            return $do();
+        } catch (RequestException $exception) {
+            if (self::full($exception)) {
+                return ['trouble' => "$not: the server's storage hasn't the room. Delete something first, then try again."];
+            }
+            if ($exception->response->status() === 403) {
+                return ['trouble' => "$not: QuackPlane keeps this file as the game needs it."];
+            }
+            report($exception);
+
+            return ['trouble' => "$not: the server's machine turned it down. Open the folder again to see how it is now."];
+        } catch (ConnectionException $exception) {
+            report($exception);
+
+            return ['trouble' => "$not: the server's machine didn't answer. Try again in a minute."];
+        }
+    }
+
+    /** Wings says a full server in words, with the same code as other refusals. */
+    private static function full(RequestException $exception): bool
+    {
+        return $exception->response->status() === 409 || str_contains((string) $exception->response->json('error'), 'disk space');
+    }
+
+    /**
+     * Asked of Wings directly where Pelican's own call takes every refusal for a name that is taken.
+     *
+     * @param array<string, mixed> $asked
+     */
+    private function send(string $method, string $what, array $asked, int $seconds = 0): void
+    {
+        $this->wings()->getHttpClient()->timeout($seconds ?: (int) config('panel.guzzle.timeout'))
+            ->{$method}("/api/servers/{$this->server()->uuid}/files/$what", $asked);
+    }
+
+    private function write(string $path, string $text): void
+    {
+        $file = self::clean($path);
+        $this->wings()->getHttpClient()->withQueryParameters(['file' => $file])->withBody($text)
+            ->post("/api/servers/{$this->server()->uuid}/files/write");
+        Activity::event('server:file.write')->property('file', ltrim($file, '/'))->log();
+    }
+
+    /** Asks Wings for something that may take long. False when it is still at it, which it finishes by itself. */
+    private function patiently(string $what, array $asked): bool
+    {
+        $began = microtime(true);
+
+        try {
+            $this->send('post', $what, $asked, self::WAIT);
+        } catch (ConnectionException $exception) {
+            if (microtime(true) - $began < self::WAIT - 1) {
+                throw $exception;
+            }
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /** @return array{trouble: string} */
+    private function silent(?\Throwable $exception = null): array
+    {
+        if ($exception) {
+            report($exception);
+        }
+
+        return ['trouble' => "The server's machine didn't answer, so its files can't be shown. Try again in a minute."];
+    }
+
+    protected function allow(SubuserPermission $permission): void
+    {
+        abort_unless(user()?->can($permission, $this->server()), 403);
+    }
+
+    private function editLimit(): int
+    {
+        return min(self::EDIT, (int) config('panel.files.max_edit_size'));
+    }
+
+    private function now(): string
+    {
+        return Carbon::now(user()?->timezone ?? config('app.timezone', 'UTC'))->format('H:i');
+    }
+
+    /** A path's folders, from the top. @return string[] */
+    protected static function steps(string $path): array
+    {
+        $steps = array_values(array_filter(explode('/', $path), fn (string $step) => $step !== '' && $step !== '.'));
+        abort_if(in_array('..', $steps, true), 404);
+
+        return $steps;
+    }
+
+    protected static function clean(string $path): string
+    {
+        return '/' . implode('/', self::steps($path));
+    }
+
+    /** The name of one thing in a folder, never a way out of it. */
+    private static function one(string $name): string
+    {
+        abort_if($name === '' || $name === '.' || $name === '..' || str_contains($name, '/'), 422);
+
+        return $name;
+    }
+
+    protected function server(): Server
+    {
+        /** @var Server $server */
+        $server = Filament::getTenant();
+
+        return $server;
+    }
+
+    private function wings(): DaemonFileRepository
+    {
+        return (new DaemonFileRepository())->setServer($this->server());
     }
 
     /** Filament knows a resource's pages by class: this one answers to the name of the page it stands in for. */

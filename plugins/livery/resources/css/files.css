@@ -1,0 +1,418 @@
+/*
+ * Files (files.blade.php), in the drawing's own values: the folder on the left and what is open in it on the right, both
+ * as tall as the window has room for under the server's head, so each scrolls by itself. Below 1056px the page scrolls:
+ * an open file takes the folder's place, and the folder's own panel stands under its list.
+ */
+
+.lv-files {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    color: #f4f4f4;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    letter-spacing: 0.16px;
+
+    & .lv-panel-head > h2.lv-mono {
+        letter-spacing: 0;
+    }
+
+    /* A quiet button shows no fill until pointed at, so it is its label that stands 16px from the edge. */
+    & .lv-files-folder > .lv-panel-head:has(> .lv-btn-quiet) {
+        padding-inline-end: 0.25rem;
+    }
+}
+
+.lv-files-folder {
+    min-height: 28rem;
+}
+
+.lv-files-count {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.lv-files-says {
+    flex: none;
+    white-space: nowrap;
+
+    &:empty {
+        display: none;
+    }
+}
+
+.lv-files-narrow {
+    display: none;
+}
+
+/* The folder's whole rows fill what the window leaves: 40px each, under 152px of head, strip and column names. */
+@media (min-width: 66rem) {
+    .lv-files {
+        grid-template-columns: round(45%, 4px) minmax(0, 1fr);
+        height: calc(round(down, max(15rem, 100dvh - 336px), 40px) + 152px);
+    }
+
+    .lv-files > .lv-panel {
+        min-height: 0;
+    }
+}
+
+@media (max-width: 65.99rem) {
+    .lv-files-away,
+    .lv-files-side:not(.lv-files-near) {
+        display: none;
+    }
+
+    .lv-files-narrow {
+        display: inline-flex;
+    }
+}
+
+@media (max-width: 41.99rem) {
+    .lv-files-wide,
+    .lv-files-count {
+        display: none;
+    }
+}
+
+/* ---- The folder ------------------------------------------------------------------------------------------------- */
+
+/* Where files are dropped, and what came of it. Lit while files are over the page. */
+.lv-files-drop {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    min-height: 3rem;
+    margin: 0.75rem 1rem;
+    padding: 0.4375rem 0.9375rem;
+    border: 1px dashed #6f6f6f;
+    color: #c6c6c6;
+    transition: background-color 70ms cubic-bezier(0.2, 0, 0.38, 0.9), border-color 70ms cubic-bezier(0.2, 0, 0.38, 0.9);
+
+    &.lv-files-lit {
+        border-color: #ffffff;
+        background: #333333;
+    }
+
+    & > span[role="status"] {
+        flex: 1 1 15rem;
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    & > label:focus-within {
+        outline: 2px solid #ffffff;
+        outline-offset: -4px;
+    }
+}
+
+.lv-files-list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+/* A row: 40px with its hairline, which belongs to the row below it. Its size is set from the right. */
+.lv-files-row {
+    display: grid;
+    flex: none;
+    grid-template-columns: minmax(0, 1fr) 5rem;
+    align-items: center;
+    column-gap: 0.75rem;
+    width: 100%;
+    height: 2.5rem;
+    padding: 0 1rem 1px;
+    border-top: 1px solid #393939;
+    text-align: start;
+    transition: background-color 70ms cubic-bezier(0.2, 0, 0.38, 0.9);
+
+    & > span {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    & > span:nth-child(2) {
+        color: #a8a8a8;
+        text-align: end;
+    }
+
+    & > span:nth-child(3) {
+        display: none;
+        color: #a8a8a8;
+    }
+
+    &[aria-current="true"] {
+        background: #333333;
+        box-shadow: inset 1px 0 0 #ff9c20;
+    }
+}
+
+@media (min-width: 42rem) {
+    .lv-files-row {
+        grid-template-columns: minmax(0, 1fr) 5rem 11.25rem;
+
+        & > span:nth-child(3) {
+            display: block;
+            padding-inline-start: 1.25rem;
+        }
+    }
+}
+
+button.lv-files-row:hover {
+    background: #333333;
+}
+
+button.lv-files-row:focus-visible {
+    outline-offset: -2px;
+}
+
+/* The names of the columns, on Layer 02. */
+.lv-files-row.lv-files-th {
+    height: 2rem;
+    padding-bottom: 0;
+    border-top: 0;
+    background: #393939;
+    color: #c6c6c6;
+    font-size: 0.75rem;
+    line-height: 1rem;
+    letter-spacing: 0.32px;
+
+    & > span {
+        color: inherit;
+    }
+}
+
+/* No line under the names of the columns: the first row in sight draws none. */
+.lv-files-list > div[data-first-draw] > .lv-files-row:first-child,
+.lv-files-list > .lv-files-row:nth-child(1 of :not([style*="display: none"], [x-cloak], template)) {
+    padding-bottom: 0;
+    border-top: 0;
+}
+
+/* Naming something: its name over the field, and the buttons on the field's line. */
+.lv-files-new,
+.lv-files-rename {
+    padding: 0.5rem 0.25rem 0.5rem 1rem;
+    background: #333333;
+
+    & .lv-field {
+        height: 2rem;
+        background-color: #525252;
+    }
+
+    & .lv-btn-quiet:hover {
+        background: #525252;
+    }
+}
+
+.lv-files-new .lv-label {
+    margin-bottom: 0.5rem;
+}
+
+.lv-files-rename {
+    padding: 0.75rem 1rem 0.6875rem;
+    border-bottom: 1px solid #393939;
+    background: transparent;
+
+    & .lv-field {
+        margin-inline-end: 0.25rem;
+        background-color: #393939;
+    }
+}
+
+.lv-files-line {
+    display: flex;
+    gap: 0.25rem;
+
+    & > .lv-field {
+        flex: 1;
+        margin-inline-end: 0.5rem;
+    }
+}
+
+.lv-files-trouble {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    padding: 0.75rem 1rem;
+
+    & > p {
+        flex: 1 1 15rem;
+        min-width: 0;
+    }
+}
+
+/* ---- What is open ----------------------------------------------------------------------------------------------- */
+
+.lv-files-side > .lv-panel-head:has(> .lv-buttons > .lv-btn-quiet:last-child) {
+    padding-inline-end: 1rem;
+}
+
+.lv-files-side > .lv-panel-head > .lv-buttons {
+    flex-wrap: nowrap;
+}
+
+/* A question, asked in place under the head. */
+.lv-files-ask {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    padding: 0.5rem 1rem 0.4375rem;
+    border-bottom: 1px solid #393939;
+    background: #393939;
+
+    & > p {
+        min-width: 0;
+        margin-inline-end: auto;
+        overflow-wrap: anywhere;
+    }
+
+    & .lv-btn-quiet:hover {
+        background: #525252;
+    }
+}
+
+.lv-files-fault {
+    flex: none;
+    padding: 0.75rem 1rem 0.6875rem;
+    border-bottom: 1px solid #393939;
+}
+
+.lv-files-side > .lv-panel-body > p {
+    overflow-wrap: anywhere;
+}
+
+.lv-files-moving {
+    padding: 1rem;
+    background: #393939;
+
+    & > p:first-child {
+        margin-bottom: 0.25rem;
+        color: #f4f4f4;
+    }
+}
+
+.lv-files-does {
+    gap: 0.5rem;
+}
+
+/*
+ * The editor: a textarea whose own words are clear, and over it the lines in sight, colored, so typing, selecting and
+ * undoing are the browser's own. Both have the same face on the same 20px lines, 12px down and 56px in.
+ */
+.lv-editor {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    background: #000000;
+    font-family: "IBM Plex Mono", monospace;
+
+    & > textarea,
+    & pre {
+        margin: 0;
+        border: 0;
+        background: transparent;
+        font-family: inherit;
+        font-size: 0.875rem;
+        line-height: 1.25rem;
+        letter-spacing: 0;
+        tab-size: 2;
+        white-space: pre;
+    }
+
+    & > textarea {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        padding: 0.75rem 1rem 0.75rem 3.5rem;
+        overflow: auto;
+        color: transparent;
+        caret-color: #ff9c20;
+        resize: none;
+
+        &:focus,
+        &:focus-visible {
+            box-shadow: none;
+            outline: none;
+        }
+
+        &::selection {
+            background: #0043ce;
+            color: transparent;
+        }
+    }
+
+    & > pre {
+        position: absolute;
+        top: 0;
+        left: 3.5rem;
+        color: #c6c6c6;
+        pointer-events: none;
+    }
+}
+
+/* The numbers, on the editor's own black, so a long line goes under them as it is scrolled. */
+.lv-editor-gutter {
+    position: absolute;
+    inset-block: 0;
+    left: 0;
+    width: 3.25rem;
+    overflow: hidden;
+    background: #000000;
+    color: #6f6f6f;
+    text-align: end;
+    pointer-events: none;
+    user-select: none;
+
+    & > pre {
+        padding-inline-end: 1.25rem;
+    }
+}
+
+.lv-k {
+    color: #f4f4f4;
+}
+
+.lv-p {
+    color: #8d8d8d;
+}
+
+.lv-v {
+    color: #82cfff;
+}
+
+.lv-c {
+    color: #8d8d8d;
+    font-style: italic;
+}
+
+/* Below 1056px the panels have no height to share: a whole number of lines, as many as the window has room for. */
+@media (max-width: 65.99rem) {
+    .lv-editor {
+        flex: none;
+        height: calc(round(down, max(16rem, 100dvh - 256px), 20px) + 24px);
+    }
+}
+
+@media (max-width: 41.99rem) {
+    .lv-editor {
+        height: calc(round(down, max(16rem, 100dvh - 332px), 20px) + 24px);
+    }
+}
+
+/* Pelican's uploader says how far it has got in a window of its own, which the strip does here. */
+body:has(.lv-files) [x-data^="fileUploader("] > div {
+    display: none !important;
+}

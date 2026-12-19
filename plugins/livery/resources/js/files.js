@@ -1,0 +1,692 @@
+/*
+ * Files (Pages/ServerFiles, files.blade.php): the folder that is open, the file open beside it, and every press on
+ * either, as the drawing has them. The page is drawn once; each folder and file after the first is asked of the page's
+ * methods, which answer with it or with why not, in words.
+ *
+ * The address follows what was opened last, so it can be kept, sent or loaded again, and Back goes back through it. An
+ * open file stays open while the reader looks in other folders; going anywhere it would be lost with changes in it asks
+ * first. Uploads go through Pelican's own uploader, which outlives the page, with its window left out: the drop strip
+ * says how far it has got.
+ */
+
+/** Rows drawn at first, as ServerFiles::ROWS. */
+const ROWS = 500;
+/** The editor's lines, in pixels, and the room over them. */
+const LINE = 20;
+const ROOM = 12;
+/** How long a folder asked for as its row was pointed at is good for, in milliseconds. */
+const FRESH = 5000;
+
+const quiet = () => ({ text: '', wrong: false });
+const done = (text) => ({ text, wrong: false });
+const refused = (text) => ({ text, wrong: true });
+const same = (one, other) => one.length === other.length && one.every((step, at) => step === other[at]);
+const counted = (count, one, many = `${one}s`) => `${count.toLocaleString('en-US')} ${count === 1 ? one : many}`;
+const escape = (text) => text.replace(/[&<>]/g, (mark) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[mark]);
+const clock = () => new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+
+/** "Today, 01:19" as a sentence has it: "today at 01:19"; "Saturday, 18:20", "on Saturday at 18:20". */
+const inSentence = (when) => {
+    const [day, time] = when.split(/, (?=\d\d:\d\d$)/);
+    const said = /^(Today|Yesterday)$/.test(day) ? day.toLowerCase() : `on ${day}`;
+    return time ? `${said} at ${time}` : said;
+};
+
+/** A size in words, as ServerFiles::bytes. */
+const bytes = (size) => {
+    const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
+    let step = 0;
+    while (size >= 1024 && step < units.length - 1) {
+        size /= 1024;
+        step += 1;
+    }
+    return `${step && size < 100 && size.toFixed(1) !== `${Math.round(size)}.0` ? size.toFixed(1) : Math.round(size)} ${units[step]}`;
+};
+
+/** A line of a config, colored: a comment, or a key, its = or :, and its value. */
+const colored = (line) => {
+    if (line.length > 2000) return escape(line);
+    if (/^\s*(#|\/\/)/.test(line)) return `<span class="lv-c">${escape(line)}</span>`;
+    const match = line.match(/^(\s*-?\s*)("[^"]*"|[^=:\s][^=:]*?)(\s*[=:])(\s?)(.*)$/);
+    if (!match) return escape(line);
+    const [, lead, key, mark, space, value] = match;
+    return `${escape(lead)}<span class="lv-k">${escape(key)}</span><span class="lv-p">${escape(mark)}</span>${space}<span class="lv-v">${escape(value)}</span>`;
+};
+
+/** What is in a dropped folder, however deep: its files, each with the folders it was in, and the folders with nothing in them. */
+const walk = async (entry, path, files, directories) => {
+    if (entry.isFile) {
+        files.push({ file: await new Promise((resolve, reject) => entry.file(resolve, reject)), path });
+        return;
+    }
+    const here = path ? `${path}/${entry.name}` : entry.name;
+    const reader = entry.createReader();
+    const inside = [];
+    // The browser hands them over a hundred at a time.
+    for (;;) {
+        const some = await new Promise((resolve, reject) => reader.readEntries(resolve, reject));
+        if (!some.length) break;
+        inside.push(...some);
+    }
+    if (!inside.length) directories.push(here);
+    await Promise.all(inside.map((one) => walk(one, here, files, directories)));
+};
+
+const files = () => {
+    // What Alpine need not watch, as none of it is drawn by it.
+    const quietly = { peeked: new Map(), hovering: 0, pending: null, leaving: false, off: new AbortController(), depth: 0, of: null, lines: [] };
+
+    return {
+        about: {},
+        base: '',
+        may: {},
+        path: [],
+        entries: [],
+        shown: ROWS,
+        /** Why the folder couldn't be read. */
+        trouble: '',
+        /** When the open folder was last changed, where the folder it is in has said so. */
+        changed: [],
+        open: null,
+        draft: '',
+        savedAt: '',
+        asking: null,
+        creating: null,
+        newName: '',
+        nameFault: '',
+        renaming: false,
+        renamed: '',
+        renameFault: '',
+        dragging: false,
+        /** Whether Pelican's uploader is there to be asked: on a page just loaded, it starts after this does. */
+        linked: false,
+        /** The drop strip's answer to an upload, in place of what it says until then. */
+        upload: quiet(),
+        /** The answer to a press in the panel on the right. */
+        here: quiet(),
+        /** What each side is waiting for: whether its buttons are out of use, and what it says once that takes a while. */
+        left: { turn: 0, busy: false, says: '' },
+        right: { turn: 0, busy: false, says: '' },
+
+        init() {
+            const about = JSON.parse(this.$root.querySelector('[data-files]').textContent);
+            Object.assign(this, { about, base: about.base, may: about.may });
+            this.path = about.first.path;
+            this.entries = about.first.entries ?? [];
+            this.trouble = about.first.trouble ?? '';
+            if (about.first.missing) this.here = refused(about.first.missing);
+            if (about.first.open) this.put(about.first.open);
+            this.$root.querySelector('[data-first-draw]')?.remove();
+
+            const signal = quietly.off.signal;
+            const on = (target, name, act, options = {}) => target.addEventListener(name, act, { signal, ...options });
+
+            // Ahead of Livewire's own, which would put back the page as it was first drawn.
+            on(window, 'popstate', (event) => {
+                if (location.pathname !== this.base && !location.pathname.startsWith(`${this.base}/`)) return;
+                event.stopImmediatePropagation();
+                this.arrive();
+            }, { capture: true });
+            on(window, 'beforeunload', (event) => {
+                if (this.dirty() && !quietly.leaving) event.preventDefault();
+            });
+            on(document, 'livewire:navigate', (event) => {
+                if (!this.dirty() || quietly.leaving) return;
+                event.preventDefault();
+                const { url } = event.detail;
+                this.leave(() => {
+                    quietly.leaving = true;
+                    window.Livewire.navigate(url.href ?? url);
+                });
+            });
+            on(window, 'livery-files-again', () => this.again());
+
+            // Files are taken wherever on the page they are dropped: let go of a little beside the strip, the browser would
+            // open them in the page's place.
+            const carries = (event) => [...(event.dataTransfer?.types ?? [])].includes('Files');
+            on(window, 'dragenter', (event) => carries(event) && (this.dragging = ++quietly.depth > 0));
+            on(window, 'dragleave', (event) => carries(event) && (this.dragging = --quietly.depth > 0));
+            on(window, 'dragover', (event) => carries(event) && event.preventDefault());
+            on(window, 'drop', (event) => carries(event) && this.dropped(event));
+
+            this.$watch('draft', () => this.$nextTick(() => this.paint()));
+            const sized = new ResizeObserver(() => this.paint());
+            sized.observe(this.$refs.editor);
+            signal.addEventListener('abort', () => sized.disconnect());
+
+            setTimeout(() => (this.linked = true));
+
+            // A page brought back with Back is drawn as it first was, at the address it was left at.
+            const { path, file } = this.address();
+            const opened = about.first.open?.name ?? null;
+            if (!about.first.missing && (!same(path, this.path) || file !== opened)) this.arrive();
+        },
+
+        destroy() {
+            quietly.off.abort();
+        },
+
+        /**
+         * Asks the page for something, for one side of the screen. Its buttons are out of use until the answer; after a
+         * second the side says what it is doing, and after ten that there is no answer yet, and may be pressed again.
+         */
+        async ask(side, doing, call, { long = false } = {}) {
+            const lane = this[side];
+            const turn = ++lane.turn;
+            const mine = () => lane.turn === turn;
+            Object.assign(lane, { busy: true, says: '' });
+            const timers = [setTimeout(() => mine() && (lane.says = doing), 1000)];
+            if (!long) timers.push(setTimeout(() => mine() && Object.assign(lane, { busy: false, says: 'No answer yet. Try again.' }), 10000));
+            try {
+                return { ...(await call()), late: !mine() };
+            } catch (error) {
+                return { trouble: error?.status === 403 ? 'You may not do that here any more. Load the page again.' : 'QuackPlane didn’t answer. Try again.', late: !mine() };
+            } finally {
+                timers.forEach(clearTimeout);
+                if (mine()) Object.assign(lane, { busy: false, says: '' });
+            }
+        },
+
+        /* The folder --------------------------------------------------------------------------------------------------- */
+
+        where(path = this.path) {
+            return `/${path.map((step) => `${step}/`).join('')}`;
+        },
+
+        count() {
+            if (this.left.says) return this.left.says;
+            return this.trouble && !this.entries.length ? '' : counted(this.entries.length, 'item');
+        },
+
+        isOpen(entry) {
+            return !!this.open && this.open.name === entry.name && same(this.open.dir, this.path);
+        },
+
+        title() {
+            return this.open ? this.open.name : this.path.length ? `${this.path.at(-1)}/` : 'Server files';
+        },
+
+        /** Asks for a folder a moment after its row is pointed at, so it is often there when pressed. */
+        near(entry) {
+            clearTimeout(quietly.hovering);
+            if (entry.kind === 'folder') quietly.hovering = setTimeout(() => this.peek(this.where([...this.path, entry.name])), 80);
+        },
+
+        far() {
+            clearTimeout(quietly.hovering);
+        },
+
+        peek(where) {
+            const kept = quietly.peeked.get(where);
+            if (kept && Date.now() - kept.at < FRESH) return kept.found;
+            const found = this.$wire.look(where);
+            found.catch(() => quietly.peeked.delete(where));
+            quietly.peeked.set(where, { at: Date.now(), found });
+            return found;
+        },
+
+        async goTo(path, { push = true, changed = [], focus = false } = {}) {
+            this.creating = null;
+            const found = await this.ask('left', `Opening ${this.where(path)}`, () => this.peek(this.where(path)));
+            quietly.peeked.clear();
+            if (found.late) return false;
+            if (!found.entries) {
+                this.trouble = found.trouble;
+                return false;
+            }
+            Object.assign(this, { path, changed, entries: found.entries, shown: ROWS, trouble: '', here: quiet() });
+            if (!this.open) Object.assign(this, { renaming: false, asking: null });
+            this.$refs.list.scrollTop = 0;
+            if (push) this.remember(false);
+            // Opened with a key, the folder gives the keyboard its first row, as the row pressed is gone.
+            if (focus) this.$nextTick(() => [...this.$refs.list.querySelectorAll('button.lv-files-row')].find((row) => row.offsetParent)?.focus());
+            return true;
+        },
+
+        choose(entry, event) {
+            if (entry.kind === 'folder') {
+                return this.goTo([...this.path, entry.name], { changed: [...this.changed, entry.modified], focus: event?.detail === 0 });
+            }
+            if (!this.isOpen(entry)) this.leave(() => this.show(entry));
+        },
+
+        up(event) {
+            return this.goTo(this.path.slice(0, -1), { changed: this.changed.slice(0, -1), focus: event?.detail === 0 });
+        },
+
+        /** The folder as it is now, and the open file, unless it has changes: after Try again, and for a copy of the page. */
+        async again() {
+            // A folder on its way is as it is now already.
+            if (this.left.busy) return;
+            quietly.peeked.clear();
+            const path = this.path;
+            const found = await this.ask('left', `Opening ${this.where()}`, () => this.$wire.look(this.where()));
+            if (found.late || !same(path, this.path)) return;
+            if (found.entries) this.entries = found.entries;
+            this.trouble = found.trouble ?? '';
+            if (found.gone && path.length) await this.goTo([], { push: true });
+            if (this.isText() && !this.dirty()) await this.reread();
+        },
+
+        /** What came back from a change in a folder, if that folder is still the one open. */
+        take(entries, path) {
+            quietly.peeked.clear();
+            if (entries && same(path, this.path)) Object.assign(this, { entries, trouble: '' });
+        },
+
+        create(kind) {
+            Object.assign(this, { creating: kind, newName: '', nameFault: '' });
+            this.$refs.list.scrollTop = 0;
+            this.$nextTick(() => this.$refs.newName.focus());
+        },
+
+        stopCreating() {
+            Object.assign(this, { creating: null, nameFault: '' });
+        },
+
+        async make() {
+            const folder = this.creating === 'folder';
+            const name = this.newName.trim().replace(/\/$/, '');
+            const path = [...this.path];
+            const made = await this.ask('left', `Making ${name}`, () => this.$wire.add(this.where(path), name, folder));
+            if (!made.entries) {
+                this.nameFault = made.fault ?? made.trouble;
+                return;
+            }
+            this.take(made.entries, path);
+            this.creating = null;
+            const entry = made.entries.find((one) => one.name === name);
+            if (!folder && entry && this.may.read && same(path, this.path)) this.leave(() => this.show(entry));
+        },
+
+        /* The file ----------------------------------------------------------------------------------------------------- */
+
+        isText() {
+            return this.open?.text !== undefined;
+        },
+
+        full(name = this.open?.name, dir = this.open?.dir) {
+            return `${this.where(dir)}${name}`;
+        },
+
+        async show(entry, { push = true, dir = [...this.path] } = {}) {
+            this.here = quiet();
+            let file = { ...entry, dir };
+            if (entry.kind === 'text') {
+                const read = await this.ask('right', `Opening ${entry.name}`, () => this.$wire.read(this.full(entry.name, dir)));
+                if (read.late) return;
+                if (read.trouble) {
+                    this.here = refused(read.trouble);
+                    if (read.gone) this.again();
+                    return;
+                }
+                file = { ...file, ...(read.kind ? { kind: read.kind } : { text: read.text }) };
+            }
+            this.put(file);
+            if (push) this.remember(true);
+        },
+
+        /** Puts a file in the panel. Its lines end as the server has them when it is saved, as a textarea ends them its own way. */
+        put(file) {
+            const text = file.text;
+            const windows = (text?.match(/\r\n/g) ?? []).length;
+            this.open = { name: file.name, kind: file.kind, size: file.size, into: file.into, dir: file.dir ?? this.path };
+            if (text !== undefined) {
+                this.open.end = windows * 2 > (text.match(/\n/g) ?? []).length ? '\r\n' : '\n';
+                this.open.text = text.replace(/\r\n?/g, '\n');
+            }
+            Object.assign(this, { draft: this.open.text ?? '', savedAt: '', renaming: false, renameFault: '', asking: null, here: quiet() });
+            this.$nextTick(() => {
+                Object.assign(this.$refs.text, { scrollTop: 0, scrollLeft: 0 });
+                this.paint();
+            });
+        },
+
+        async reread() {
+            const { name, dir } = this.open;
+            const read = await this.ask('right', `Opening ${name}`, () => this.$wire.read(this.full()));
+            if (read.late || read.text === undefined || this.dirty() || this.open?.name !== name || !same(this.open.dir, dir)) return;
+            const text = read.text.replace(/\r\n?/g, '\n');
+            if (text !== this.open.text) Object.assign(this, { draft: text, open: { ...this.open, text } });
+        },
+
+        dirty() {
+            return this.isText() && this.draft !== this.open.text;
+        },
+
+        async save() {
+            if (!this.dirty() || !this.may.update || this.right.busy) return false;
+            const file = this.open;
+            const text = this.draft;
+            const saved = await this.ask('right', `Saving ${file.name}`, () => this.$wire.save(this.full(), text.replaceAll('\n', file.end)));
+            if (!saved.at) {
+                this.here = refused(saved.trouble);
+                return false;
+            }
+            file.text = text;
+            this.savedAt = `Saved at ${saved.at}`;
+            this.here = quiet();
+            const entry = same(file.dir, this.path) && this.entries.find((one) => one.name === file.name);
+            if (entry) Object.assign(entry, { size: saved.size, modified: saved.modified });
+            return true;
+        },
+
+        /** Goes somewhere the open file would be lost, asking first if it has changes. */
+        leave(then) {
+            if (!this.dirty()) return then();
+            Object.assign(this, { asking: 'leave', renaming: false });
+            quietly.pending = then;
+        },
+
+        go() {
+            const then = quietly.pending;
+            this.stay();
+            then?.();
+        },
+
+        stay() {
+            this.asking = null;
+            quietly.pending = null;
+        },
+
+        async saveAndGo() {
+            if (await this.save()) this.go();
+        },
+
+        discardAndGo() {
+            this.draft = this.open?.text ?? '';
+            this.go();
+        },
+
+        close() {
+            this.leave(() => {
+                this.open = null;
+                this.here = quiet();
+                this.remember(false, true);
+            });
+        },
+
+        startRename() {
+            Object.assign(this, { renaming: true, renameFault: '', renamed: this.open ? this.open.name : this.path.at(-1) });
+            this.$nextTick(() => {
+                this.$refs.rename.focus();
+                // A file keeps its ending unless the reader means to change it.
+                const dot = this.open ? this.renamed.lastIndexOf('.') : -1;
+                this.$refs.rename.setSelectionRange(0, dot > 0 ? dot : this.renamed.length);
+            });
+        },
+
+        stopRenaming() {
+            Object.assign(this, { renaming: false, renameFault: '' });
+        },
+
+        async rename() {
+            const file = this.open;
+            const dir = file ? file.dir : this.path.slice(0, -1);
+            const from = file ? file.name : this.path.at(-1);
+            const to = this.renamed.trim().replace(/\/$/, '');
+            const told = await this.ask('right', `Renaming ${from}`, () => this.$wire.rename(this.where(dir), from, to, !file));
+            if (!told.entries) {
+                this.renameFault = told.fault ?? told.trouble;
+                return;
+            }
+            this.renaming = false;
+            if (file) {
+                file.name = to;
+                // Another ending may make it something else to open: an archive, or not one.
+                const entry = told.entries.find((one) => one.name === to);
+                if (entry && file.text === undefined) Object.assign(file, { kind: entry.kind, into: entry.into });
+                this.take(told.entries, dir);
+            } else {
+                this.path = [...dir, to];
+                quietly.peeked.clear();
+            }
+            this.remember(!!file, true);
+        },
+
+        async remove() {
+            const file = this.open;
+            const dir = file ? file.dir : this.path.slice(0, -1);
+            const name = file ? file.name : this.path.at(-1);
+            const told = await this.ask('right', `Deleting ${name}`, () => this.$wire.remove(this.where(dir), name));
+            this.asking = null;
+            if (!told.entries) {
+                this.here = refused(told.trouble);
+                return;
+            }
+            this.open = null;
+            if (!file) Object.assign(this, { path: dir, changed: this.changed.slice(0, -1), shown: ROWS });
+            this.take(told.entries, dir);
+            this.here = done(`Deleted ${name}${file ? '' : '/'} at ${clock()}.`);
+            this.remember(false, true);
+        },
+
+        /** An address that downloads doesn't leave the page, though the browser asks as if it did. */
+        fetchDown(url) {
+            quietly.leaving = true;
+            window.location.assign(url);
+            setTimeout(() => (quietly.leaving = false), 2000);
+        },
+
+        async download() {
+            if (!this.open) {
+                const where = this.where();
+                const packed = await this.ask('right', `Packing ${this.title()} into a .zip file`, () => this.$wire.pack(this.where(this.path.slice(0, -1)), this.path.at(-1)), { long: true });
+                this.here = packed.url ? done(`Downloading ${where} as a .zip file.`) : refused(packed.trouble);
+                if (packed.url) this.fetchDown(packed.url);
+                return;
+            }
+            // With changes, what is downloaded is what is on the screen.
+            if (this.dirty()) {
+                const link = document.createElement('a');
+                link.href = URL.createObjectURL(new Blob([this.draft.replaceAll('\n', this.open.end)], { type: 'text/plain' }));
+                link.download = this.open.name;
+                link.click();
+                URL.revokeObjectURL(link.href);
+                return;
+            }
+            if (!this.isText()) this.here = done(`Downloading ${this.open.name}, ${this.open.size}.`);
+            this.fetchDown(`${this.about.download.replace(/-\/?$/, '')}${[...this.open.dir, this.open.name].map(encodeURIComponent).join('/')}`);
+        },
+
+        async unzip() {
+            const { name, dir, into } = this.open;
+            const told = await this.ask('right', `Unzipping ${name}`, () => this.$wire.unzip(this.where(dir), name), { long: true });
+            if (!told.said) {
+                this.here = refused(told.trouble);
+                return;
+            }
+            this.take(told.entries, dir);
+            if (this.open?.name === name && same(this.open.dir, dir)) {
+                this.open = null;
+                this.remember(false, true);
+            }
+            this.here = done(told.said);
+        },
+
+        /* What the panel on the right says ------------------------------------------------------------------------------ */
+
+        facts() {
+            if (this.trouble && !this.entries.length) return '';
+            if (!this.path.length) return `${counted(this.entries.length, 'item')} at the top.${this.about.disk ? ` ${this.about.disk}` : ''}`;
+            const folders = this.entries.filter((entry) => entry.kind === 'folder').length;
+            const inside = [folders && counted(folders, 'folder'), this.entries.length - folders && counted(this.entries.length - folders, 'file')].filter(Boolean);
+            const changed = this.changed.length === this.path.length ? this.changed.at(-1) : '';
+            return `${inside.length ? inside.join(' and ') : 'Nothing'} in it.${changed ? ` Changed ${inSentence(changed)}.` : ''}`;
+        },
+
+        tells() {
+            if (!this.open) return '';
+            const { name, size, kind, into } = this.open;
+            if (kind === 'big') return `${name} is ${size}. The editor opens text up to ${this.about.editLimit}, so download it to read it.`;
+            if (kind !== 'archive') return `${name} is not text, so it can't be opened here. It is ${size}.`;
+            return into[1]
+                ? `${name} is a packed file of ${size}. Unzipped, it stands as ${into[0]}, beside it.`
+                : `${name} is an archive of ${size}. Unzipped, what is in it stands in ${into[0]}/, beside it.`;
+        },
+
+        question() {
+            if (this.asking === 'leave') return `${this.open?.name} has changes that aren't saved.`;
+            if (this.open) return `Delete ${this.open.name}? It is gone for good, unless a backup has it.`;
+            const count = this.entries.length;
+            return count
+                ? `Delete ${this.where()} and the ${counted(count, 'thing')} in it? They are gone for good, unless a backup has them.`
+                : `Delete ${this.where()}? It is empty.`;
+        },
+
+        /* The address -------------------------------------------------------------------------------------------------- */
+
+        /** What the address leads to: a folder, or a file and the folder it is in. */
+        address() {
+            const steps = location.pathname.slice(this.base.length).split('/').filter(Boolean).map(decodeURIComponent);
+            if (steps[0] !== 'edit' || steps.length === 1) return { path: steps, file: null };
+            return { path: steps.slice(1, -1), file: steps.at(-1) };
+        },
+
+        /** Writes it, for a file or for the folder; in place of the last one for a file opened from another. */
+        remember(file, instead = false) {
+            const steps = (file ? [...this.open.dir, this.open.name] : this.path).map(encodeURIComponent).join('/');
+            const url = file ? `${this.base}/edit/${steps}/` : steps ? `${this.base}/${steps}` : this.base;
+            if (instead || (file && this.address().file)) history.replaceState(history.state, '', url);
+            else if (url !== location.pathname) history.pushState({ liveryFiles: true }, '', url);
+        },
+
+        /** Shows what the address leads to now, after Back or Forward. */
+        arrive() {
+            const { path, file } = this.address();
+            if (this.open && file === this.open.name && same(path, this.open.dir)) return same(path, this.path) || this.goTo(path, { push: false });
+            this.leave(async () => {
+                this.open = null;
+                if (!same(path, this.path) && !(await this.goTo(path, { push: false }))) return;
+                const entry = file && this.entries.find((one) => one.name === file);
+                if (entry) await this.show(entry, { push: false });
+            });
+        },
+
+        /* Uploads ------------------------------------------------------------------------------------------------------ */
+
+        /** Pelican's uploader, which is on every screen of a server and goes on while the reader is on another. */
+        manager() {
+            const element = this.linked && document.querySelector('[x-data^="fileUploader("]');
+            return element ? window.Alpine.$data(element) : null;
+        },
+
+        sending() {
+            return !!this.manager()?.busy;
+        },
+
+        /** Whether it asks if so many files were meant. */
+        many() {
+            return !!this.manager()?.confirming;
+        },
+
+        uploadSays() {
+            const manager = this.manager();
+            if (manager?.confirming) return `That is ${counted(manager.confirming.files.length, 'file')}. Upload them all to ${this.where()}?`;
+            if (manager?.busy) {
+                const sent = manager.queue.filter((entry) => !entry.reported && entry.status !== 'error');
+                const size = sent.reduce((sum, entry) => sum + entry.size, 0);
+                const share = size ? sent.reduce((sum, entry) => sum + (entry.size * entry.progress) / 100, 0) / size : 0;
+                return `Uploading ${sent.length === 1 ? sent[0].name : counted(sent.length, 'file')}: ${Math.floor(share * 100)}%`;
+            }
+            return this.upload.text || this.about.hint;
+        },
+
+        chosen(event) {
+            this.send([...event.target.files].map((file) => ({ file, path: '' })));
+            event.target.value = '';
+        },
+
+        async dropped(event) {
+            event.preventDefault();
+            quietly.depth = 0;
+            this.dragging = false;
+            if (!this.may.create) return;
+            const files = [];
+            const directories = [];
+            const entries = [...event.dataTransfer.items].map((item) => item.webkitGetAsEntry?.()).filter(Boolean);
+            if (entries.length) await Promise.all(entries.map((entry) => walk(entry, '', files, directories)));
+            else files.push(...[...event.dataTransfer.files].map((file) => ({ file, path: '' })));
+            this.send(files, directories);
+        },
+
+        send(files, directories = []) {
+            const manager = this.manager();
+            if (!manager || (!files.length && !directories.length)) return;
+            // Told here while Files is open, in the strip; on another screen, by the uploader itself.
+            if (!manager.liveryTells) {
+                const tell = manager.notify;
+                manager.liveryTells = true;
+                manager.notify = (batch) => {
+                    const screen = document.querySelector('.lv-files');
+                    return screen ? window.Alpine.$data(screen).sent(batch) : tell.call(manager, batch);
+                };
+            }
+            this.upload = quiet();
+            const basePath = this.where().replace(/(.)\/$/, '$1');
+            const to = { basePath, serverUuid: this.about.server };
+            manager.minimized = true;
+            this.$root.dispatchEvent(new CustomEvent('server-file-upload', {
+                bubbles: true,
+                detail: { files: files.map((one) => ({ ...one, ...to })), directories: directories.map((path) => ({ path, ...to })) },
+            }));
+            // Asking about many files, it opens its window, which would hold the keyboard unseen.
+            manager.minimized = true;
+            if (!files.length) this.again();
+        },
+
+        takeMany() {
+            const manager = this.manager();
+            manager.confirmLargeBatch();
+            manager.minimized = true;
+        },
+
+        /** The uploader is through with what it was given: what came in, and what did not and why. */
+        sent(batch) {
+            const came = batch.filter((entry) => entry.status === 'complete');
+            const big = batch.filter((entry) => entry.tooLarge);
+            const lost = batch.filter((entry) => entry.status === 'error' && !entry.tooLarge);
+            const stopped = this.manager().stopped;
+            const where = batch[0].basePath.replace(/\/?$/, '/');
+            const limit = this.about.uploadLimit;
+            const said = [
+                came.length && `Uploaded ${counted(came.length, 'file')} to ${where} at ${clock()}.`,
+                big.length === 1 && `${big[0].name} is ${bytes(big[0].size)}, more than the ${limit} the browser takes here: send it over SFTP, from Settings.`,
+                big.length > 1 && `${counted(big.length, 'file')} are more than the ${limit} the browser takes here: send them over SFTP, from Settings.`,
+                lost.length && (stopped ? `Stopped: ${counted(lost.length, 'file')} ${lost.length === 1 ? 'was' : 'were'} left out.` : `${lost.length === 1 ? lost[0].name : counted(lost.length, 'file')} didn't arrive. Upload ${lost.length === 1 ? 'it' : 'them'} again.`),
+            ].filter(Boolean).join(' ');
+            this.upload = big.length || (lost.length && !stopped) ? refused(said) : done(said);
+            this.manager().close();
+            if (came.length && where === this.where()) this.again();
+        },
+
+        /* The editor --------------------------------------------------------------------------------------------------- */
+
+        /**
+         * Draws the lines in sight, colored, and their numbers, where the textarea under them has them. Only those, with a
+         * few to either side, as a log of half a mebibyte has thousands, and each letter typed draws them again.
+         */
+        paint() {
+            const text = this.$refs.text;
+            if (!this.isText() || !text?.clientHeight) return;
+            if (quietly.of !== this.draft) Object.assign(quietly, { of: this.draft, lines: this.draft.split('\n') });
+            const lines = quietly.lines;
+            const from = Math.max(0, Math.floor((text.scrollTop - ROOM) / LINE) - 5);
+            const to = Math.min(lines.length, from + Math.ceil(text.clientHeight / LINE) + 11);
+            const top = ROOM + from * LINE - text.scrollTop;
+            this.$refs.paint.innerHTML = lines.slice(from, to).map(colored).join('\n');
+            this.$refs.paint.style.transform = `translate(${-text.scrollLeft}px, ${top}px)`;
+            this.$refs.gutter.textContent = Array.from({ length: to - from }, (_, at) => from + at + 1).join('\n');
+            this.$refs.gutter.style.transform = `translateY(${top}px)`;
+        },
+    };
+};
+
+const register = () => window.Alpine.data('liveryFiles', files);
+if (window.Alpine) register();
+else document.addEventListener('alpine:init', register);
+
+// Back to an address Files wrote, from a screen Livewire has put in its place: it knows nothing of that address.
+window.addEventListener('popstate', (event) => {
+    if (event.state?.liveryFiles && !event.state.alpine && !document.querySelector('.lv-files')) window.location.reload();
+});

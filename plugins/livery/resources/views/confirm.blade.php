@@ -31,7 +31,7 @@
             const box = from?.closest?.('.fi-ta-ctn, .fi-section');
             const heading = (shown(box) ? box : document.querySelector('.fi-page .fi-ta-ctn, .fi-page .fi-section'))
                 ?.querySelector('.fi-ta-header-heading, .fi-section-header-heading');
-            const head = heading?.querySelector('.lv-files-head') ?? heading;
+            const head = heading?.querySelector('.lv-list-head') ?? heading;
             return shown(head) ? { in: head, inside: false } : null;
         };
 

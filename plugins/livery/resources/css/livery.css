@@ -13,6 +13,7 @@
 @import "@fontsource/ibm-plex-sans/600.css";
 @import "@fontsource/ibm-plex-mono/400.css";
 @import "./screens.css";
+@import "./files.css";
 
 :root {
     /* Square corners. A tag, a switch and a dot stay round: rounded-full is not one of these. */
@@ -864,17 +865,10 @@ svg.fi-icon,
     & .fi-ta-header-description {
         grid-area: 2 / 1 / 3 / -1;
         padding: 0 1rem 1rem;
-
-        /* Under the head's line. */
-        &:has(.lv-drop) {
-            padding-top: 0.9375rem;
-            border-top: 1px solid #393939;
-        }
     }
 
-    /* Where a list needs it, what its things are: a sentence or two under the row, the width of a line of reading.
-       (Files' drop strip stands in the same place, the box's width.) */
-    & .fi-ta-header-description:not(:has(.lv-drop)) {
+    /* Where a list needs it, what its things are: a sentence or two under the row, the width of a line of reading. */
+    & .fi-ta-header-description {
         max-width: 48rem;
         padding-top: 0.5rem;
         padding-bottom: 0.75rem;
@@ -1103,116 +1097,17 @@ svg.fi-icon,
     letter-spacing: 0;
 }
 
-/* Files: the folder's path at the head, each step a link that lights when pointed at, then how many items it holds,
-   in small gray print. A row's sizes and times are gray, as the drawing's. */
-.lv-files-head {
+/* A list's head (table-head.blade.php): what it is, then how many it holds, in small gray print. */
+.lv-list-head {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
     gap: 0.25rem 1rem;
 }
 
-.lv-path {
-    overflow-wrap: anywhere;
-
-    & > a {
-        color: #c6c6c6;
-        transition: color 70ms cubic-bezier(0.2, 0, 0.38, 0.9);
-
-        &:hover {
-            color: #ffffff;
-            text-decoration: underline;
-        }
-    }
-
-    & > :last-child {
-        color: #f4f4f4;
-    }
-}
-
-/* An open file's head reads as the list's: the path in regular weight, the syntax a narrow choice under it. */
-.fi-section-header-heading:has(.lv-files-head) {
+/* A section headed as a list is reads as one: in regular weight. */
+.fi-section-header-heading:has(.lv-list-head) {
     font-weight: 400;
-}
-
-.fi-section:has(.lv-files-head) .fi-fo-select {
-    max-width: 16rem;
-}
-
-/* Files' names in 13px Plex Mono, as the drawing's rows, and its size and time in narrow columns at the far end. */
-.fi-resource-files .fi-ta-cell-name .fi-ta-text-item {
-    font-size: 0.8125rem;
-}
-
-/* Files' drop strip, as the drawing's: a dashed frame the width of the box, its words centered, lit when pointed at. */
-.lv-drop {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 100%;
-    height: 3rem;
-    margin-top: 0;
-    border: 1px dashed #a8a8a8;
-    background: rgb(255 255 255 / 0.04);
-    color: #c6c6c6;
-    font-family: var(--font-family, "IBM Plex Sans"), sans-serif;
-    font-size: 0.8125rem;
-    letter-spacing: 0.16px;
-    cursor: pointer;
-    transition: border-color 70ms cubic-bezier(0.2, 0, 0.38, 0.9), color 70ms cubic-bezier(0.2, 0, 0.38, 0.9);
-
-    &:hover {
-        border-color: #f4f4f4;
-        color: #f4f4f4;
-    }
-}
-
-/* Files dragged over the page: the window is the drop strip, its dashed frame lit, 16px in from the window's edge over
-   the page dimmed, and in its middle what dropping does and where the files go. It comes and goes in 70ms. */
-.lv-drop-window {
-    position: fixed;
-    inset: 0;
-    z-index: 50;
-    display: flex;
-    padding: 1rem;
-    background: rgb(22 22 22 / 0.88);
-}
-
-.lv-drop-frame {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 0.5rem;
-    border: 1px dashed #f4f4f4;
-    background: rgb(255 255 255 / 0.04);
-    text-align: center;
-}
-
-.lv-drop-words {
-    color: #f4f4f4;
-    font-size: 1.5rem;
-    font-weight: 300;
-    line-height: 2rem;
-    letter-spacing: 0;
-}
-
-.lv-drop-folder {
-    color: #c6c6c6;
-    font-size: 0.875rem;
-    line-height: 1.25rem;
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .lv-drop-window {
-        transition: none !important;
-    }
-}
-
-/* A folder's count has its room before its list has loaded, enough for "1,234 items", so the search beside it stays. */
-.lv-items {
-    min-width: 4.5rem;
 }
 
 /* Kept on one line: on a phone, "20 items" broke after the number, and the head grew two lines as the list came in. */
@@ -1221,10 +1116,6 @@ svg.fi-icon,
     color: #a8a8a8;
     font-size: 0.75rem;
     letter-spacing: 0.32px;
-}
-
-.fi-resource-files .fi-ta-cell:is(.fi-ta-cell-size, .fi-ta-cell-modified-at) .fi-ta-text-item {
-    color: #a8a8a8;
 }
 
 /* Tabs: words only, in a row along the top of their box, 40px tall; the one shown takes the page's fill, opening onto

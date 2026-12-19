@@ -763,6 +763,10 @@
     }
 }
 
+.lv-btn-second.lv-btn-sm {
+    padding-inline: 0.6875rem;
+}
+
 .lv-btn-quiet {
     background: transparent;
     color: #f4f4f4;

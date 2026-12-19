@@ -1,0 +1,218 @@
+{{-- Files (Pages/ServerFiles), as the drawing's: the folder on the left, the file open in it on the right, or the
+     folder's own facts and buttons while none is. The first folder is drawn into the page; from there resources/js/files.js
+     keeps it, asking the page's methods for each folder and file as it is opened. Below 1056px there is room for one
+     panel: an open file takes the folder's place, and the folder's own panel stands under the list.
+
+     The buttons that change files are drawn only for whoever may use them; the methods check it again. --}}
+@php
+    use QuackHost\Livery\Pages\ServerFiles;
+
+    $path = $first['path'];
+    $open = $first['open'];
+    $entries = $first['entries'] ?? [];
+    $count = count($entries) === 1 ? '1 item' : count($entries) . ' items';
+    $hint = "Drop files here, up to $upload each: bigger ones over SFTP.";
+    $data = ['first' => $first, 'may' => $may, 'hint' => $hint, 'disk' => $disk] + $about;
+    $says = match (true) {
+        isset($first['trouble']), (bool) $path => '',
+        default => "$count at the top." . ($disk === '' ? '' : " $disk"),
+    };
+@endphp
+<x-filament-panels::page>
+    @assets
+        @vite('plugins/livery/resources/js/files.js')
+    @endassets
+
+    <div class="lv-files" x-data="liveryFiles" wire:ignore x-on:keydown.window.ctrl.s.prevent="save()" x-on:keydown.window.meta.s.prevent="save()">
+        <script type="application/json" data-files>@json($data)</script>
+
+        {{-- The folder --}}
+        <section @class(['lv-panel', 'lv-files-folder', 'lv-files-away' => $open]) x-bind:class="{ 'lv-files-away': open }" aria-labelledby="folder-name">
+            <div class="lv-panel-head">
+                <h2 id="folder-name" class="lv-mono" x-text="where()">/{{ implode('', array_map(fn (string $step) => "$step/", $path)) }}</h2>
+                <span class="lv-helper lv-files-count" role="status" x-text="count()">{{ isset($first['trouble']) ? '' : $count }}</span>
+                @if ($may['create'])
+                    <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet" x-on:click="create('folder')">New folder</button>
+                    <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet" x-on:click="create('file')">New file</button>
+                @endif
+            </div>
+
+            @if ($may['create'])
+                {{-- What it takes, until an upload is answered here, in its place. --}}
+                <div class="lv-files-drop" x-bind:class="{ 'lv-files-lit': dragging }">
+                    <span role="status" x-bind:class="{ 'lv-wrong': upload.wrong && ! sending() && ! many() }" x-text="uploadSays()">{{ $hint }}</span>
+                    <label class="lv-btn lv-btn-sm lv-btn-second" x-show="! sending() && ! many()">
+                        Upload
+                        <input type="file" multiple class="fi-sr-only" x-on:change="chosen($event)" />
+                    </label>
+                    <button type="button" class="lv-btn lv-btn-sm lv-btn-second" x-show="sending() && ! many()" x-cloak x-on:click="manager().cancelAll()">Stop</button>
+                    <span class="lv-buttons" x-show="many()" x-cloak>
+                        <button type="button" class="lv-btn lv-btn-sm lv-btn-main" x-on:click="takeMany()">Upload them</button>
+                        <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet" x-on:click="manager().close()">Cancel</button>
+                    </span>
+                </div>
+            @endif
+
+            <div class="lv-files-row lv-files-th" aria-hidden="true">
+                <span>Name</span>
+                <span>Size</span>
+                <span>Modified</span>
+            </div>
+
+            <div class="lv-files-list" x-ref="list">
+                @if ($may['create'])
+                    {{-- A new file or folder, named where it will stand. --}}
+                    <form class="lv-files-new" novalidate x-show="creating" x-cloak x-on:submit.prevent="make()">
+                        <label for="new-name" class="lv-label" x-text="creating === 'folder' ? 'Folder name' : 'File name, such as motd.txt'">File name</label>
+                        <div class="lv-files-line">
+                            <input id="new-name" class="lv-field lv-mono" x-ref="newName" x-model="newName" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="new-name-fault" x-bind:aria-invalid="nameFault ? 'true' : 'false'" x-on:input="nameFault = ''" x-on:keydown.escape="stopCreating()" />
+                            <button type="submit" class="lv-btn lv-btn-sm lv-btn-main" x-bind:disabled="left.busy">Create</button>
+                            <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet" x-on:click="stopCreating()">Cancel</button>
+                        </div>
+                        <p id="new-name-fault" class="lv-hint lv-wrong" x-show="nameFault" x-text="nameFault"></p>
+                    </form>
+                @endif
+
+                <div class="lv-files-trouble" role="alert" x-show="trouble" @if (! isset($first['trouble'])) x-cloak @endif>
+                    <p class="lv-wrong" x-text="trouble">{{ $first['trouble'] ?? '' }}</p>
+                    <button type="button" class="lv-btn lv-btn-sm lv-btn-second" x-on:click="again()" x-bind:disabled="left.busy">Try again</button>
+                </div>
+
+                <button type="button" class="lv-files-row" x-show="path.length" @if (! $path) x-cloak @endif x-on:click="up($event)">
+                    <span class="lv-mono">../</span>
+                </button>
+
+                {{-- The first folder is drawn here, before the script runs, and kept by it from then on. --}}
+                <template x-for="entry in entries.slice(0, shown)" :key="entry.name">
+                    <button
+                        type="button"
+                        class="lv-files-row"
+                        x-bind:aria-current="isOpen(entry) ? 'true' : null"
+                        x-bind:disabled="entry.kind !== 'folder' && ! may.read"
+                        x-on:click="choose(entry, $event)"
+                        x-on:pointerenter="near(entry)"
+                        x-on:pointerleave="far()"
+                    >
+                        <span class="lv-mono" x-text="entry.kind === 'folder' ? `${entry.name}/` : entry.name"></span>
+                        <span x-text="entry.size"></span>
+                        <span x-text="entry.modified"></span>
+                    </button>
+                </template>
+                <div data-first-draw>
+                    @foreach (array_slice($entries, 0, ServerFiles::ROWS) as $entry)
+                        <div class="lv-files-row" @if ($open && $open['name'] === $entry['name']) aria-current="true" @endif>
+                            <span class="lv-mono">{{ $entry['name'] }}{{ $entry['kind'] === 'folder' ? '/' : '' }}</span>
+                            <span>{{ $entry['size'] }}</span>
+                            <span>{{ $entry['modified'] }}</span>
+                        </div>
+                    @endforeach
+                </div>
+                <button type="button" class="lv-files-row" x-show="entries.length > shown" x-cloak x-on:click="shown += {{ ServerFiles::ROWS }}">
+                    <span x-text="`Show more: ${(entries.length - shown).toLocaleString('en-US')} left`"></span>
+                </button>
+                <p class="lv-panel-line" x-show="! entries.length && ! creating && ! trouble" @if ($entries || isset($first['trouble'])) x-cloak @endif>This folder is empty.</p>
+            </div>
+        </section>
+
+        {{-- The open file, or else the folder the reader is in --}}
+        <section @class(['lv-panel', 'lv-files-side', 'lv-files-near' => $open || $path]) x-bind:class="{ 'lv-files-near': open || path.length }" aria-labelledby="side-name">
+            <div class="lv-panel-head">
+                <h2 id="side-name" @class(['lv-mono' => $open || $path]) x-bind:class="{ 'lv-mono': open || path.length }" x-text="title()">{{ $open['name'] ?? ($path ? end($path) . '/' : 'Server files') }}</h2>
+                <span class="lv-helper" x-show="dirty() && ! right.says" x-cloak>Edited</span>
+                {{-- The answer to Save: there, empty, from the first frame, so nothing moves when it speaks. --}}
+                <span role="status" class="lv-helper lv-files-says" x-text="right.says || (dirty() ? '' : savedAt)"></span>
+                <span class="lv-buttons" x-show="(open || path.length) && ! renaming && ! asking" @if (! $open && ! $path) x-cloak @endif>
+                    @if ($may['update'])
+                        <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet" x-bind:class="{ 'lv-files-wide': open }" x-bind:disabled="right.busy" x-on:click="startRename()">Rename</button>
+                    @endif
+                    @if ($may['read'])
+                        <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet lv-files-wide" x-show="open || may.pack" x-bind:disabled="right.busy" x-on:click="download()">Download</button>
+                    @endif
+                    @if ($may['remove'])
+                        <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet" x-bind:disabled="right.busy" x-on:click="asking = 'delete'">Delete</button>
+                    @endif
+                    @if ($may['update'])
+                        <button type="button" class="lv-btn lv-btn-sm lv-btn-main" x-show="isText()" x-cloak x-bind:disabled="! dirty() || right.busy" x-on:click="save()">Save</button>
+                    @endif
+                    <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet lv-files-narrow" x-show="open" @if (! $open) x-cloak @endif x-on:click="close()">Close</button>
+                </span>
+            </div>
+
+            @if ($may['update'])
+                {{-- A new name, asked under the head that names what is renamed. --}}
+                <form class="lv-files-rename" novalidate x-show="renaming" x-cloak x-on:submit.prevent="rename()">
+                    <label for="rename" class="lv-label">New name</label>
+                    <div class="lv-files-line">
+                        <input id="rename" class="lv-field lv-mono" x-ref="rename" x-model="renamed" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="rename-fault" x-bind:aria-invalid="renameFault ? 'true' : 'false'" x-on:input="renameFault = ''" x-on:keydown.escape="stopRenaming()" />
+                        <button type="submit" class="lv-btn lv-btn-sm lv-btn-main" x-bind:disabled="right.busy">Rename</button>
+                        <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet" x-on:click="stopRenaming()">Cancel</button>
+                    </div>
+                    <p id="rename-fault" class="lv-hint lv-wrong" x-show="renameFault" x-text="renameFault"></p>
+                </form>
+            @endif
+
+            {{-- Asked in place, where the reader's eyes already are. --}}
+            <div class="lv-files-ask" role="alert" x-show="asking" x-cloak>
+                <p x-text="question()"></p>
+                <span class="lv-buttons">
+                    @if ($may['remove'])
+                        <button type="button" class="lv-btn lv-btn-sm lv-btn-main" x-show="asking === 'delete'" x-bind:disabled="right.busy" x-on:click="remove()" x-text="`Delete ${title()}`"></button>
+                    @endif
+                    @if ($may['update'])
+                        <button type="button" class="lv-btn lv-btn-sm lv-btn-main" x-show="asking === 'leave'" x-bind:disabled="right.busy" x-on:click="saveAndGo()">Save and go on</button>
+                        <button type="button" class="lv-btn lv-btn-sm lv-btn-second" x-show="asking === 'leave'" x-on:click="discardAndGo()">Discard changes</button>
+                    @endif
+                    <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet" x-on:click="stay()">Cancel</button>
+                </span>
+            </div>
+
+            {{-- Why the open file couldn't be saved, renamed or deleted, over its text. --}}
+            <p class="lv-files-fault lv-wrong" role="alert" x-show="isText() && here.wrong" x-cloak x-text="here.text"></p>
+
+            <div class="lv-panel-body lv-secondary" x-show="! open" @if ($open) x-cloak @endif>
+                <p x-text="facts()" x-show="facts()" @if ($says === '') x-cloak @endif>{{ $says }}</p>
+
+                @if ($moving)
+                    <div class="lv-files-moving" x-show="! path.length" @if ($path) x-cloak @endif>
+                        <p>Moving in from another host?</p>
+                        <p>Upload your worlds, plugins and configs here, or have us move them for you, for free: <a href="https://discord.gg/asMbYVQkWA" class="lv-link">ask in our Discord flock</a>.</p>
+                    </div>
+                @endif
+
+                <p>The editor opens text files up to {{ $edit }}: configs, properties, JSON and logs.</p>
+                {{-- The answer to Download or Unzip, at the foot, where its room is not missed. --}}
+                <p class="lv-answer" role="status" x-bind:class="{ 'lv-wrong': here.wrong }" x-text="here.text">{{ $first['missing'] ?? '' }}</p>
+            </div>
+
+            <div class="lv-panel-body lv-secondary" x-show="open && ! isText()" x-cloak>
+                <p x-text="tells()"></p>
+                <div class="lv-buttons lv-files-does">
+                    @if ($may['create'])
+                        <button type="button" class="lv-btn lv-btn-main" x-show="open?.kind === 'archive'" x-bind:disabled="right.busy" x-on:click="unzip()">Unzip here</button>
+                    @endif
+                    @if ($may['read'])
+                        <button type="button" class="lv-btn lv-btn-second" x-on:click="download()">Download</button>
+                    @endif
+                </div>
+                <p class="lv-answer" role="status" x-bind:class="{ 'lv-wrong': here.wrong }" x-text="here.text"></p>
+            </div>
+
+            {{-- The text, colored, drawn over a textarea whose own text is clear, so typing is the browser's own. --}}
+            <div class="lv-editor" x-ref="editor" x-show="isText()" @if (! isset($open['text'])) x-cloak @endif>
+                <textarea
+                    x-ref="text"
+                    x-model="draft"
+                    wrap="off"
+                    spellcheck="false"
+                    autocapitalize="off"
+                    autocomplete="off"
+                    @readonly(! $may['update'])
+                    x-bind:aria-label="open ? `Contents of ${open.name}` : 'Contents'"
+                    x-on:scroll="paint()"
+                ></textarea>
+                <pre x-ref="paint" aria-hidden="true"></pre>
+                <div class="lv-editor-gutter" aria-hidden="true"><pre x-ref="gutter"></pre></div>
+            </div>
+        </section>
+    </div>
+</x-filament-panels::page>
