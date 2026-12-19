@@ -3,7 +3,9 @@
 namespace QuackHost\Livery\Livewire;
 
 use App\Enums\ContainerStatus;
+use App\Enums\ServerState;
 use App\Enums\SubuserPermission;
+use App\Filament\Server\Pages\Console;
 use App\Models\Server;
 use App\Repositories\Daemon\DaemonServerRepository;
 use Illuminate\Contracts\View\View;
@@ -14,6 +16,7 @@ use Livewire\Attributes\On;
 use Livewire\Component;
 use QuackHost\Livery\Game;
 use QuackHost\Livery\Power;
+use QuackHost\Livery\SetUpAgain;
 
 /**
  * The head of a server's screens, as the drawing's (drawings/plane, components/server-head.astro in design): what it
@@ -26,6 +29,9 @@ use QuackHost\Livery\Power;
  *
  * A press goes to Wings from here, on whichever screen it was made, and the state beside the name follows it: asked for
  * every two seconds while the server starts or stops, or told by the console's own connection where that is open.
+ *
+ * It also sees a server taken up by something longer: set up again (SetUpAgain) or restored. Pelican then refuses every
+ * screen but the console, the open one's next request too, so whoever is on another is brought there, where it goes on.
  */
 class ServerHead extends Component
 {
@@ -50,6 +56,26 @@ class ServerHead extends Component
     #[Locked]
     public int $until = 0;
 
+    #[Locked]
+    public bool $onConsole = false;
+
+    /** Set up again was pressed, and waits for the backup taken first. */
+    #[Locked]
+    public bool $awaiting = false;
+
+    public function mount(): void
+    {
+        $this->onConsole = request()->routeIs('filament.server.pages.console');
+        $this->awaiting = SetUpAgain::asked($this->server) !== null;
+    }
+
+    /** Settings began it, so it is watched from now. */
+    #[On('livery-set-up')]
+    public function begun(): void
+    {
+        $this->awaiting = true;
+    }
+
     /** The console's connection says each change as it happens. */
     #[On('console-status')]
     public function told(?string $state = null): void
@@ -70,11 +96,19 @@ class ServerHead extends Component
         $this->server->refresh();
     }
 
-    /** Asked again while it starts or stops: the state as Wings has it now. */
+    /** Asked again while something goes on: the state as Wings has it now. */
     public function look(): void
     {
         $this->server->refresh();
         $this->server->forgetStatus();
+
+        if (!$this->onConsole && $this->server->isInConflictState()) {
+            $this->redirect(Console::getUrl(tenant: $this->server));
+        } elseif ($this->awaiting && SetUpAgain::asked($this->server) === null) {
+            // Its backup failed, so nothing was changed: Settings says why.
+            $this->awaiting = false;
+            $this->dispatch('livery-set-up-over');
+        }
     }
 
     public function start(): void
@@ -168,7 +202,11 @@ class ServerHead extends Component
             'port' => Game::port($this->server),
             'since' => $busy ? null : Power::since($this->server, $status),
             'owner' => $this->server->owner_id === user()?->id ? null : $this->server->user?->username,
-            'busy' => $busy,
+            'look' => match (true) {
+                $busy => '2s',
+                $this->awaiting, in_array($this->server->status, [ServerState::Installing, ServerState::RestoringBackup], true) => '5s',
+                default => null,
+            },
             'buttons' => array_filter([
                 'start' => $may(SubuserPermission::ControlStart) ? ['Start', $free && !$busy && $status->isStartable()] : null,
                 'restart' => $may(SubuserPermission::ControlRestart) ? ['Restart', $free && !$busy && $status === ContainerStatus::Running] : null,

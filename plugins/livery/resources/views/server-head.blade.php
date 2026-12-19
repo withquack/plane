@@ -50,8 +50,8 @@
         <p class="lv-head-band lv-wrong" role="alert" wire:key="fault">{{ $fault }}</p>
     @endif
 
-    {{-- Asked again while it starts or stops. An element of its own, as Livewire only pauses a poll taken off one. --}}
-    @if ($busy)
-        <span wire:key="look" wire:poll.2s="look" hidden></span>
+    {{-- Asked again while something goes on. An element of its own, as Livewire only pauses a poll taken off one. --}}
+    @if ($look)
+        <span wire:key="look-{{ $look }}" wire:poll.{{ $look }}="look" hidden></span>
     @endif
 </header>

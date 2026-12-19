@@ -17,10 +17,6 @@
 @endphp
 <x-filament-panels::page>
     <div class="lv-screen lv-screen-two">
-        @if ($waiting)
-            <span hidden wire:poll.5s="look" wire:key="look"></span>
-        @endif
-
         <div class="lv-column">
             @if ($may(May::SettingsRename))
                 <section class="lv-panel" aria-labelledby="name-title">

@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 use QuackHost\Livery\LiveryTheme;
 use QuackHost\Livery\Network;
 use QuackHost\Livery\SetUpAgain;
@@ -113,13 +114,9 @@ class ServerSettings extends Settings
 
     protected function fillForm(): void {}
 
-    /** Asked for while a backup is taken first: once the server is being set up, its console has the rest. */
-    public function look(): void
-    {
-        if ($this->getRecord()->refresh()->isInConflictState()) {
-            $this->redirect(Console::getUrl());
-        }
-    }
+    /** The backup taken first failed, as the server's head saw (Livewire/ServerHead), so the page says why. */
+    #[On('livery-set-up-over')]
+    public function over(): void {}
 
     public function rename(): void
     {
@@ -242,10 +239,10 @@ class ServerSettings extends Settings
             return;
         }
 
-        // With no backup to wait for, it has begun: the console follows it.
-        if ($server->refresh()->isInConflictState()) {
-            $this->redirect(Console::getUrl());
-        }
+        // With no backup to wait for, it has begun: the console follows it. With one, the server's head waits for it.
+        $server->refresh()->isInConflictState()
+            ? $this->redirect(Console::getUrl())
+            : $this->dispatch('livery-set-up');
     }
 
     public function openPort(): void
