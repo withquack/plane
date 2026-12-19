@@ -15,6 +15,26 @@ final class Game
         return config("livery.games.{$server->egg->uuid}.name", $server->egg->name);
     }
 
+    /**
+     * What a stop that is forced loses, and why to wait first: by the game's own saves where they are known, and of a
+     * container's files where there is no world we know of.
+     *
+     * @return array{0: string, 1: string}
+     */
+    public static function forced(Server $server): array
+    {
+        $game = config("livery.games.{$server->egg->uuid}");
+
+        if (!$game) {
+            return ['What it has not written to its files is lost, and a file it is still writing can be damaged.', 'It may still be finishing what it does, so give it a minute first.'];
+        }
+
+        return [
+            (isset($game['saves']) ? "Up to about {$game['saves']} minutes of play is lost" : 'What players did since the last save is lost') . ', and the world can be damaged if it is still saving.',
+            'A big world can take a minute or more to save, so give it that first.',
+        ];
+    }
+
     /** The address a player types, the port in it only where the game asks for it there. */
     public static function address(Server $server): ?string
     {

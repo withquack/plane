@@ -60,13 +60,28 @@ final class Power
             return null;
         }
 
-        $last = ActivityLog::query()
+        $last = self::last($server);
+
+        return in_array($last?->event, ['server:power.stop', 'server:power.kill'], true) ? 'Stopped ' . self::when($last->timestamp, 'at ') : null;
+    }
+
+    /** Whether the stop under way is a restart's, after which the server starts again: Wings gives one ten minutes. */
+    public static function restarts(Server $server): bool
+    {
+        $last = self::last($server);
+
+        return $last?->event === 'server:power.restart' && Carbon::instance($last->timestamp)->greaterThan(now()->subMinutes(11));
+    }
+
+    /** The last thing anyone, or a schedule, did to its power. */
+    private static function last(Server $server): ?ActivityLog
+    {
+        return ActivityLog::query()
             ->whereHas('subjects', fn ($query) => $query->where('subject_id', $server->id)->where('subject_type', $server->getMorphClass()))
             ->where('event', 'like', 'server:power.%')
             ->latest('timestamp')
+            ->latest('id')
             ->first(['id', 'event', 'timestamp']);
-
-        return in_array($last?->event, ['server:power.stop', 'server:power.kill'], true) ? 'Stopped ' . self::when($last->timestamp, 'at ') : null;
     }
 
     /** A time in a sentence, on the reader's own clock: "01:23" today, "yesterday at 22:14", "on December 6 at 22:14". */

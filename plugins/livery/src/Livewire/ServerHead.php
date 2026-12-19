@@ -14,6 +14,7 @@ use Illuminate\Http\Client\RequestException;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Component;
+use QuackHost\Livery\FollowRestart;
 use QuackHost\Livery\Game;
 use QuackHost\Livery\People;
 use QuackHost\Livery\Power;
@@ -26,7 +27,9 @@ use QuackHost\Livery\SetUpAgain;
  *
  * The button to press is the one in orange: a stopped server's is Start, and a running one has none, as neither Restart
  * nor Stop is the thing to do. While it stops, Stop becomes Force stop, which asks first, in a band under the head, as
- * it stands where Stop stood and ends the server without saving. Staff who may not start and stop it see no buttons.
+ * it stands where Stop stood and ends the server without saving: what goes, by the game's own saves, and what stays, then
+ * why a stop takes time, as waiting costs nothing, and, in a restart, that the server starts again after. Staff who may
+ * not start and stop it see no buttons.
  *
  * A press goes to Wings from here, on whichever screen it was made, and the state beside the name follows it: asked for
  * every two seconds while the server starts or stops, or told by the console's own connection where that is open.
@@ -46,6 +49,10 @@ class ServerHead extends Component
     #[Locked]
     public bool $forcing = false;
 
+    /** The stop that is asked to be forced is a restart's, so the server starts again after it (FollowRestart). */
+    #[Locked]
+    public bool $restarts = false;
+
     /** Why the last press could not be done, in words. */
     #[Locked]
     public string $fault = '';
@@ -56,6 +63,10 @@ class ServerHead extends Component
 
     #[Locked]
     public int $until = 0;
+
+    /** Until when Wings isn't believed at all: after a restart's stop was forced it says starting, then offline. */
+    #[Locked]
+    public int $deaf = 0;
 
     #[Locked]
     public bool $onConsole = false;
@@ -84,6 +95,15 @@ class ServerHead extends Component
         if ($state && ($status = ContainerStatus::tryFrom($state))) {
             cache()->put("servers.{$this->server->uuid}.status", $status, now()->addSeconds(15));
             cache()->forget("servers.{$this->server->uuid}.resources");
+
+            if ($this->expects !== null && time() < $this->deaf) {
+                return;
+            }
+
+            // On its way up it may still be said to be down, until Wings has acted on the press.
+            if ($this->expects === ContainerStatus::Starting->value && $status->isOffline() && time() <= $this->until) {
+                return;
+            }
         }
 
         $this->expects = null;
@@ -130,6 +150,7 @@ class ServerHead extends Component
     public function askForce(): void
     {
         $this->forcing = true;
+        $this->restarts = Power::restarts($this->server);
     }
 
     public function keepWaiting(): void
@@ -140,7 +161,25 @@ class ServerHead extends Component
     public function forceStop(): void
     {
         abort_unless($this->forcing, 409);
-        $this->power('kill', SubuserPermission::ControlStop, ContainerStatus::Offline);
+
+        // The stop may have ended by itself since the page last asked: then there is nothing left to force, and a kill
+        // would hit the server a restart is starting.
+        $this->server->forgetStatus();
+        if (!in_array($this->server->retrieveStatus(), [ContainerStatus::Stopping, ContainerStatus::Missing], true)) {
+            $this->forcing = false;
+
+            return;
+        }
+
+        // Read before the forced stop is itself the last thing done.
+        $restarts = Power::restarts($this->server);
+        $this->power('kill', SubuserPermission::ControlStop, $restarts ? ContainerStatus::Starting : ContainerStatus::Offline);
+
+        if ($restarts && $this->expects !== null) {
+            $this->deaf = time() + FollowRestart::AFTER;
+            $this->until = $this->deaf + self::WAIT;
+            FollowRestart::dispatch($this->server)->delay(FollowRestart::AFTER);
+        }
     }
 
     private function power(string $signal, SubuserPermission $permission, ContainerStatus $leadsTo): void
@@ -182,7 +221,7 @@ class ServerHead extends Component
                 ContainerStatus::Stopping => $status !== ContainerStatus::Running,
                 default => $status->isOffline(),
             };
-            if ($begun || time() > $this->until) {
+            if (($begun && time() >= $this->deaf) || time() > $this->until) {
                 $this->expects = null;
             } else {
                 $status = $expected;
@@ -190,14 +229,17 @@ class ServerHead extends Component
         }
 
         $busy = $this->expects !== null || $status->isStartingOrStopping();
-        $free = !$this->server->isInConflictState() && $status !== ContainerStatus::Missing;
+        $free = !$this->server->isInConflictState() && $status !== ContainerStatus::Missing && time() >= $this->deaf;
         $this->forcing = $this->forcing && $free && $status === ContainerStatus::Stopping;
         [$word, $color] = Power::of($this->server, $status);
+        [$lost, $wait] = $this->forcing ? Game::forced($this->server) : ['', ''];
         $may = fn (SubuserPermission $permission) => (bool) user()?->can($permission, $this->server);
 
         return view('livery::server-head', [
             'word' => $word,
             'color' => $color,
+            'lost' => $lost,
+            'wait' => $wait . ($this->restarts ? ' The restart then goes on, so the server starts again by itself.' : ''),
             'game' => Game::name($this->server),
             'address' => Game::address($this->server),
             'port' => Game::port($this->server),

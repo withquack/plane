@@ -1,7 +1,15 @@
 {{-- The head of a server's screens (Livewire\ServerHead), as the drawing's: its name and its state, under them what it
      runs, where players join and since when, and beside them the buttons that start and stop it. The state's word is
      beside its color, so it is never said by color alone. --}}
-<header class="lv-head">
+<header
+    class="lv-head"
+    x-data="{
+        {{-- Back on Force stop, where the question was asked: a button out of use for the moment of its request lets go of the focus. --}}
+        back() { $nextTick(() => $el.querySelector('[data-force]')?.focus()) },
+        wait() { $wire.keepWaiting().then(() => this.back()) },
+    }"
+    x-on:keydown.escape="$el.querySelector('#lv-force-stop') && wait()"
+>
     <div class="lv-head-main">
         <div class="lv-head-name">
             <h1>{{ $server->name }}</h1>
@@ -28,7 +36,7 @@
         <div class="lv-head-power">
             @foreach ($buttons as $press => [$label, $on])
                 @if ($press === 'stop' && $stopping)
-                    <button type="button" class="lv-btn lv-btn-second" wire:click="askForce" wire:loading.attr="disabled" aria-expanded="{{ $forcing ? 'true' : 'false' }}" aria-controls="lv-force-stop">Force stop</button>
+                    <button type="button" class="lv-btn lv-btn-second" data-force x-on:click="$wire.askForce().then(() => back())" aria-expanded="{{ $forcing ? 'true' : 'false' }}" aria-controls="lv-force-stop">Force stop</button>
                 @else
                     <button type="button" @class(['lv-btn', $press === 'start' ? 'lv-btn-main' : 'lv-btn-second']) wire:click="{{ $press }}" wire:loading.attr="disabled" @disabled(! $on)>{{ $label }}</button>
                 @endif
@@ -37,12 +45,17 @@
     @endif
 
     @if ($forcing)
-        <div id="lv-force-stop" class="lv-head-band" role="alert" wire:key="force">
-            <p>Force stop ends the server at once, without saving the world: what players did since its last save, a few minutes at most, is lost. Files and backups stay as they are.</p>
-            <span class="lv-buttons">
-                <button type="button" class="lv-btn lv-btn-sm lv-btn-main" wire:click="forceStop">Stop without saving</button>
-                <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet" wire:click="keepWaiting">Keep waiting</button>
-            </span>
+        {{-- From 1056px its two lines stand beside its buttons, Keep waiting under Force stop, so a third press changes
+             nothing; below that it is stacked, as every other question is. --}}
+        <div id="lv-force-stop" class="lv-head-ask" role="alert" wire:key="force">
+            <div>
+                <p>Stop without saving? {{ $lost }} Backups stay as they are.</p>
+                <p class="lv-secondary">{{ $wait }}</p>
+            </div>
+            <div class="lv-buttons">
+                <button type="button" class="lv-btn lv-btn-sm lv-btn-main" wire:click="forceStop" wire:loading.attr="disabled">Stop without saving</button>
+                <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet" x-on:click="wait()">Keep waiting</button>
+            </div>
         </div>
     @endif
 

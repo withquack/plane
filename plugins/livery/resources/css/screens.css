@@ -547,6 +547,50 @@
     padding-block: 0.625rem;
 }
 
+/* Force stop, asked in place: 56px from 1056px, and stacked below that. */
+.lv-head-ask {
+    width: 100%;
+    padding: 1rem;
+    background: #393939;
+    text-wrap: pretty;
+
+    & > div:first-child {
+        min-width: 0;
+        margin-inline-end: auto;
+    }
+
+    & .lv-secondary {
+        margin-top: 0.5rem;
+    }
+
+    & > .lv-buttons {
+        gap: 0.5rem;
+        margin-top: 1rem;
+    }
+
+    & .lv-btn-quiet:hover {
+        background: #525252;
+    }
+}
+
+@media (min-width: 66rem) {
+    .lv-head-ask {
+        display: flex;
+        align-items: center;
+        column-gap: 2rem;
+        padding: 0.5rem 0.25rem 0.5rem 1rem;
+
+        & .lv-secondary {
+            margin-top: 0;
+        }
+
+        & > .lv-buttons {
+            gap: 0.25rem;
+            margin-top: 0;
+        }
+    }
+}
+
 @media (min-width: 42rem) {
     /* The buttons keep their place beside the name, however long it is: it is cut short instead. */
     .lv-head-main {
