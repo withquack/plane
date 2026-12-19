@@ -114,9 +114,17 @@ class ServerSettings extends Settings
 
     protected function fillForm(): void {}
 
-    /** The backup taken first failed, as the server's head saw (Livewire/ServerHead), so the page says why. */
+    /**
+     * What was asked is over, as the server's head saw (Livewire/ServerHead): its backup failed, which the page says as it
+     * is drawn, or it was set up between two looks.
+     */
     #[On('livery-set-up-over')]
-    public function over(): void {}
+    public function over(): void
+    {
+        if (SetUpAgain::fault($this->getRecord()) === null) {
+            $this->say('software', "Set up again at {$this->now()}. A backup from just before is on Backups.");
+        }
+    }
 
     public function rename(): void
     {

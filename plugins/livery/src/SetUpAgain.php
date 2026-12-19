@@ -100,8 +100,6 @@ final class SetUpAgain
     /** @param array{user: int, start: bool, backup: ?string} $asked */
     private static function reinstall(Server $server, array $asked): bool
     {
-        cache()->forget(self::key($server));
-
         // Something else took hold of the server while its backup was taken: a restore, a suspension, a modpack.
         if ($server->refresh()->isInConflictState()) {
             return self::stopped($server, 'The server was busy with something else once its backup was taken, so nothing was changed.');
@@ -115,6 +113,8 @@ final class SetUpAgain
             return self::stopped($server, "The machine {$server->name} runs on didn't answer, so nothing was changed. Try again in a minute.");
         }
 
+        // Only now that the server is marked as being set up, so a page that looks meanwhile finds one or the other.
+        cache()->forget(self::key($server));
         if ($asked['start']) {
             cache()->put(self::key($server, 'start'), true, self::PATIENCE);
         }

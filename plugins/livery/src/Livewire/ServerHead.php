@@ -105,7 +105,7 @@ class ServerHead extends Component
         if (!$this->onConsole && $this->server->isInConflictState()) {
             $this->redirect(Console::getUrl(tenant: $this->server));
         } elseif ($this->awaiting && SetUpAgain::asked($this->server) === null) {
-            // Its backup failed, so nothing was changed: Settings says why.
+            // Its backup failed, so nothing was changed, or it is done already: Settings says which.
             $this->awaiting = false;
             $this->dispatch('livery-set-up-over');
         }
