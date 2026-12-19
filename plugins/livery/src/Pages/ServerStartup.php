@@ -12,15 +12,13 @@ use App\Services\Servers\ReinstallServerService;
 use Exception;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
-use Filament\Forms\Components\Select;
-use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Schema;
 
 /**
  * Pelican's startup page, saying what each setting does when:
- * - a variable the startup command does not use (a game's version, its build) is read only by the game's installer,
- *   so it says a change to it takes effect when the server is reinstalled, and Reinstall stands at the page's head;
+ * - a variable only the game's installer reads (a game's version, its build) says that a change to it takes effect when
+ *   the server is reinstalled, and Reinstall stands at the page's head;
  * - a variable's rules, behind an orange picture on each, are left to the field to enforce.
  * LiveryProvider puts this in Pelican's page's place.
  */
@@ -38,13 +36,24 @@ class ServerStartup extends Startup
         return parent::form($schema);
     }
 
-    /** Whether a variable is the installer's alone: the server's startup command never names it. */
+    /**
+     * Whether a variable is the installer's alone: its script names it, and nothing that runs as the server starts does,
+     * neither the startup command nor the files Wings writes the egg's settings into (Bedrock's server.properties). One
+     * that none of them names is read by the game or its image as it starts (Hytale's), so a restart is enough. An egg
+     * with AUTO_UPDATE runs on an image that installs the game again at every start, from the installer's own variables.
+     */
     public static function installOnly(?string $env): bool
     {
         /** @var Server $server */
         $server = Filament::getTenant();
+        $egg = $server->egg;
+        $named = fn (?string $text) => (bool) preg_match('/\b' . preg_quote($env, '/') . '\b/', (string) $text);
 
-        return filled($env) && !str_contains($server->startup, '{{' . $env . '}}');
+        return filled($env)
+            && $named($egg->copy_script_install)
+            && !$named($server->startup)
+            && !$named($egg->inherit_config_files)
+            && !$egg->variables->contains('env_variable', 'AUTO_UPDATE');
     }
 
     /** @return Action[] */
