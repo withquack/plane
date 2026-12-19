@@ -77,6 +77,8 @@ fi
 if [ ! -d "$panel" ]; then
   echo "local.sh: Pelican $tag"
   git clone --quiet --depth 1 --branch "$tag" https://github.com/pelican/panel.git "$panel"
+elif [ "$(git -C "$panel" describe --tags 2>/dev/null)" != "$tag" ]; then
+  echo "local.sh: the Pelican here is not $tag, which QuackPlane runs: delete .local/ to start over"
 fi
 
 cd "$panel"
