@@ -114,22 +114,29 @@ final class SingleLogout
         return response('', 200, $headers);
     }
 
-    /**
-     * The session at the provider that the ID token Pelican's callback has just read names. Socialite keeps the user
-     * it read on the provider, which is read here as it is: asking for it again would trade the code a second time.
-     */
+    /** The session at the provider that the ID token Pelican's callback has just read names. */
     private static function sidFrom(string $provider): ?string
+    {
+        $sid = self::read($provider)['sid'] ?? null;
+
+        return is_string($sid) && $sid !== '' ? $sid : null;
+    }
+
+    /**
+     * The claims of the ID token Pelican's callback has just read, or none. Socialite keeps the user it read on the
+     * provider, which is read here as it is: asking for it again would trade the code a second time.
+     */
+    public static function read(string $provider): array
     {
         try {
             $user = (function () {
                 return $this->user ?? null;
             })->call(Socialite::driver($provider));
-            $sid = $user?->getRaw()['sid'] ?? null;
-        } catch (Throwable) {
-            return null;
-        }
 
-        return is_string($sid) && $sid !== '' ? $sid : null;
+            return $user?->getRaw() ?? [];
+        } catch (Throwable) {
+            return [];
+        }
     }
 
     private static function key(string $provider, string $sid): string
@@ -144,19 +151,7 @@ final class SingleLogout
      */
     private static function claims(string $jwt, string $issuer, string $clientId): array
     {
-        $parts = explode('.', $jwt);
-        if (count($parts) !== 3) {
-            throw new RuntimeException('not a JWT');
-        }
-        [$head, $body, $signature] = $parts;
-        $header = json_decode(self::unbase64url($head), true);
-        $claims = json_decode(self::unbase64url($body), true);
-        if (!is_array($header) || !is_array($claims) || ($header['alg'] ?? null) !== 'EdDSA') {
-            throw new RuntimeException('not EdDSA');
-        }
-        if (!sodium_crypto_sign_verify_detached(self::unbase64url($signature), "$head.$body", self::key25519($issuer, $header['kid'] ?? null))) {
-            throw new RuntimeException('the signature does not match');
-        }
+        [$header, $claims] = self::signed($jwt, $issuer);
 
         $leeway = 60;
         $checks = [
@@ -175,6 +170,26 @@ final class SingleLogout
         }
 
         return $claims;
+    }
+
+    /** The header and claims of a token from the provider, once its signature matches the provider's key. What they say is the caller's to check. */
+    public static function signed(string $jwt, string $issuer): array
+    {
+        $parts = explode('.', $jwt);
+        if (count($parts) !== 3) {
+            throw new RuntimeException('not a JWT');
+        }
+        [$head, $body, $signature] = $parts;
+        $header = json_decode(self::unbase64url($head), true);
+        $claims = json_decode(self::unbase64url($body), true);
+        if (!is_array($header) || !is_array($claims) || ($header['alg'] ?? null) !== 'EdDSA') {
+            throw new RuntimeException('not EdDSA');
+        }
+        if (!sodium_crypto_sign_verify_detached(self::unbase64url($signature), "$head.$body", self::key25519($issuer, $header['kid'] ?? null))) {
+            throw new RuntimeException('the signature does not match');
+        }
+
+        return [$header, $claims];
     }
 
     /** The provider's Ed25519 key by its kid, from the key set its discovery document names, fetched again for a new kid. */

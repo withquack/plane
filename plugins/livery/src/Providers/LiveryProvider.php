@@ -59,6 +59,7 @@ use App\Filament\Admin\Resources\Eggs\Pages\ListEggs as AdminListEggs;
 use App\Filament\Admin\Resources\Nodes\Pages\ListNodes as AdminListNodes;
 use App\Filament\Admin\Resources\Plugins\Pages\ListPlugins as AdminListPlugins;
 use App\Filament\Admin\Resources\Servers\Pages\ListServers as AdminListServers;
+use QuackHost\Livery\AccountEmail;
 use QuackHost\Livery\Admin;
 use QuackHost\Livery\Features;
 use QuackHost\Livery\Livewire\Corner;
@@ -426,6 +427,8 @@ class LiveryProvider extends ServiceProvider
 
         // Logged out at the account provider, logged out here too (SingleLogout).
         SingleLogout::boot();
+        // An address changed at the account provider, changed here too (AccountEmail).
+        AccountEmail::boot();
 
         // Sent back from the account provider a second time for one log-in: on to the panel, not a 500 (StaleCallback).
         StaleCallback::boot($this->app->make(ExceptionHandler::class));
