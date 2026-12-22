@@ -25,6 +25,7 @@ use App\Filament\Server\Resources\Subusers\SubuserResource;
 use App\Filament\Server\Resources\Webhooks\WebhookResource;
 use App\Models\Backup;
 use App\Models\Server;
+use App\Models\User;
 use App\Services\Schedules\ProcessScheduleService;
 use DateTimeZone;
 use Filament\Actions\Action;
@@ -53,6 +54,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\ServiceProvider;
+use IntlTimeZone;
 use Livewire\Livewire;
 use QuackHost\Livery\Admin;
 use QuackHost\Livery\Features;
@@ -161,14 +163,17 @@ class LiveryProvider extends ServiceProvider
         $avatars->register(new LiveryAvatar());
 
         // Times as the reader's own clock has them: Pelican keeps them in UTC and writes them in each account's
-        // timezone, which here is the one the browser says it is in (the lv_tz cookie, set by keys.blade.php), for as
-        // long as the request lasts. The cookie is the browser's own word, so it is read as it is, not decrypted; and an old
-        // name is one too, as Chrome says Asia/Calcutta for India.
+        // timezone, which here is the one the browser says it is in (the lv_tz cookie, set by keys.blade.php). The account
+        // keeps it, for what is written while nobody is there to ask: an email, and the hour of the night's backup. The
+        // cookie is the browser's own word, so it is read as it is, not decrypted.
         EncryptCookies::except(['lv_tz', Whose::COOKIE]);
         Event::listen(Authenticated::class, function (Authenticated $event) {
-            $timezone = request()->cookie('lv_tz');
-            if (is_string($timezone) && in_array($timezone, timezone_identifiers_list(DateTimeZone::ALL_WITH_BC), true) && isset($event->user->timezone)) {
+            $says = request()->cookie('lv_tz');
+            $timezone = $event->user instanceof User && $says !== $event->user->timezone ? self::timezone($says) : null;
+            if ($timezone !== null && $timezone !== $event->user->timezone) {
+                User::query()->whereKey($event->user->getKey())->toBase()->update(['timezone' => $timezone]);
                 $event->user->timezone = $timezone;
+                $event->user->syncOriginalAttribute('timezone');
             }
         });
 
@@ -353,5 +358,22 @@ class LiveryProvider extends ServiceProvider
 
         // The server panel's own profile, which nothing links to: the app's, not a 500 (ServerProfile).
         ServerProfile::boot();
+    }
+
+    /** A timezone by the name it has today, as Chrome still says Asia/Calcutta for India; null for what is none. */
+    private static function timezone(mixed $name): ?string
+    {
+        if (!is_string($name) || !in_array($name, timezone_identifiers_list(DateTimeZone::ALL_WITH_BC), true)) {
+            return null;
+        }
+        $known = timezone_identifiers_list();
+        $today = IntlTimeZone::getIanaID($name);
+
+        return match (true) {
+            in_array($name, $known, true) => $name,
+            in_array($today, $known, true) => $today,
+            in_array($today, ['Etc/UTC', 'Etc/GMT'], true) => 'UTC',
+            default => null,
+        };
     }
 }
