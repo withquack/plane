@@ -15,10 +15,22 @@ final class Players
     /** @var ?Closure(Server): ?array{playing: ?int, places: ?int, names: string[], asking: int} */
     private static ?Closure $tell = null;
 
-    /** @param Closure(Server): ?array{playing: ?int, places: ?int, names: string[], asking: int} $tell */
-    public static function from(Closure $tell): void
+    /** @var ?Closure(Server): bool */
+    private static ?Closure $counts = null;
+
+    /**
+     * @param Closure(Server): ?array{playing: ?int, places: ?int, names: string[], asking: int} $tell
+     * @param ?Closure(Server): bool $counts whether a server's game is one it can ask, said at once
+     */
+    public static function from(Closure $tell, ?Closure $counts = null): void
     {
-        self::$tell = $tell;
+        [self::$tell, self::$counts] = [$tell, $counts];
+    }
+
+    /** Whether who is on can be told for this server's game: said without asking the game, so a page can keep the count's place. */
+    public static function counts(Server $server): bool
+    {
+        return self::$counts !== null && (self::$counts)($server);
     }
 
     /** @return array{playing: ?int, places: ?int, names: string[], asking: int, counted: bool} counted: whether its game is one that can be asked at all */

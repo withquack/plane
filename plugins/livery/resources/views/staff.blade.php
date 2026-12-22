@@ -48,7 +48,7 @@
                         @if ($self)
                             <span class="lv-tag lv-tag-gray">You</span>
                         @endif
-                        <svg class="lv-staff-more" viewBox="0 0 32 32" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M16 22 6 12 7.4 10.6 16 19.2 24.6 10.6 26 12z"/></svg>
+                        {{ \QuackHost\Livery\Icon::of('chevron-down', class: 'lv-staff-more') }}
                         {{-- The whole of it is pressed. --}}
                         <button type="button" class="lv-staff-press" aria-label="What {{ $name }} may do" x-bind:aria-expanded="opened === {{ $member->id }}" x-on:click="opened = opened === {{ $member->id }} ? null : {{ $member->id }}; $wire.removing !== null && $wire.askRemove(null)"></button>
                     </span>

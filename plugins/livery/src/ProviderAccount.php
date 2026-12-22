@@ -2,10 +2,12 @@
 
 namespace QuackHost\Livery;
 
+use App\Models\ApiKey;
 use App\Models\Server;
 use App\Models\Subuser;
 use App\Models\User;
 use App\Services\Subusers\SubuserDeletionService;
+use App\Services\Users\UserUpdateService;
 use Filament\Notifications\Notification;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -26,7 +28,8 @@ use Throwable;
  * The provider posts a signed account token to /livery/account/{provider}, signed and checked as its logout tokens are
  * (SingleLogout). The token names its event:
  *  - account-changed: the account has a new email or name, which the user takes. Each log-in through the provider brings
- *    both up to date as well, for a token that never arrived;
+ *    both up to date as well, for a token that never arrived. When its owner took it back from somebody else, the token
+ *    says so (taken_back), and every other way in here goes (letGoOfKeys);
  *  - account-asked: what the account has here, before it is deleted, answered with the names of the servers it owns and
  *    of those it is staff on;
  *  - account-deleted: it is gone, so its user goes too, and its places as staff. One that owns a server stays, answered
@@ -105,6 +108,9 @@ final class ProviderAccount
         if ($event === 'account-changed') {
             if ($user) {
                 self::take($user, $claims);
+                if (isset($claims['taken_back'])) {
+                    self::letGoOfKeys($user);
+                }
             }
 
             return response('', 200, $headers);
@@ -120,6 +126,20 @@ final class ProviderAccount
         }
 
         return response('', !$user || self::letGo($user) ? 200 : 409, $headers);
+    }
+
+    /**
+     * Somebody else had the account, and may have made themselves a way in here that doesn't go by it: so its SFTP
+     * password, every API key and every SSH key go, whenever each was made, as they may have been in long before it
+     * showed. The password becomes one nobody knows, as a new user's is, and with it Pelican ends what is open: SFTP,
+     * consoles and browsers. The provider tells its owner. Whoever is staff stays, for the owner to look through.
+     */
+    private static function letGoOfKeys(User $user): void
+    {
+        $keys = ApiKey::query()->where('user_id', $user->id)->get()->concat($user->sshKeys()->get());
+        $keys->each->delete();
+        app(UserUpdateService::class)->handle($user, ['password' => Str::random(30)]);
+        Log::notice("livery: user {$user->id} took their account back, so its SFTP password and {$keys->count()} keys are gone");
     }
 
     /** The user gone, with their places as staff, each ended as removing them in Staff ends it. Not one that owns a server. */

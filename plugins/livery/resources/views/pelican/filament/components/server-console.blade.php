@@ -85,7 +85,7 @@
                         <input id="send-command" class="lv-prompt-input" type="text" @readonly(! $running) placeholder="Command, without the /" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="send" />
                         {{-- A phone's keyboard has no up arrow to bring the last one back with. --}}
                         <button type="button" id="command-before" class="lv-btn lv-btn-quiet lv-prompt-before" aria-label="The command before" hidden wire:ignore>
-                            <svg viewBox="0 0 32 32" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M16 10 6 20l1.4 1.4 8.6-8.6 8.6 8.6L26 20z" /></svg>
+                            {{ \QuackHost\Livery\Icon::of('chevron-up') }}
                         </button>
                         <button type="button" id="send-command-button" class="lv-btn lv-btn-quiet">Send</button>
                     </span>
@@ -123,10 +123,10 @@
                             <span class="lv-figure-title">{{ $name }} <span class="lv-figure-peak" hidden>peak</span></span>
                             <span class="lv-figure-when"></span>
                             <span class="lv-figure-during"></span>
-                            {{-- Its words where they fit beside the name and a time, and Carbon's icon where they don't. --}}
+                            {{-- Its words where they fit beside the name and a time, and an icon where they don't. --}}
                             <button type="button" class="lv-figure-zoomed" hidden>
                                 <span>Zoom out</span>
-                                <svg viewBox="0 0 32 32" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 12H18V14H8z" /><path d="M21.4479,20A10.856,10.856,0,0,0,24,13,11,11,0,1,0,13,24a10.856,10.856,0,0,0,7-2.5521L27.5859,29,29,27.5859ZM13,22a9,9,0,1,1,9-9A9.01,9.01,0,0,1,13,22Z" /></svg>
+                                {{ \QuackHost\Livery\Icon::of('zoom-out', 16) }}
                             </button>
                         </span>
                         <span class="lv-figure-now">

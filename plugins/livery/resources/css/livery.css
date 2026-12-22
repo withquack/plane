@@ -85,10 +85,63 @@
     color: #161616;
 }
 
-/* Interface icons are drawn with thin lines, as Carbon's are. */
+/* The icons of Pelican's own that are left on the admin side are drawn with thin lines. */
 svg.fi-icon,
 .fi-icon > svg {
     stroke-width: 1.25;
+}
+
+/* Ours (Icon.php, and the chevrons and arrows in these sheets) are drawn in squares of 2px. On a display scaled to 125%,
+   175% or 225% that isn't a whole number of the screen's own pixels, so there each is brought down to the size at which it
+   is, about its own middle. */
+:root {
+    --lv-squares: 1;
+}
+
+@media (resolution: 1.25dppx) {
+    :root {
+        --lv-squares: 0.8;
+    }
+}
+
+@media (resolution: 1.75dppx) {
+    :root {
+        --lv-squares: calc(6 / 7);
+    }
+}
+
+@media (resolution: 2.25dppx) {
+    :root {
+        --lv-squares: calc(8 / 9);
+    }
+}
+
+.lv-pixels {
+    flex: none;
+}
+
+.lv-pixels > path,
+.lv-btn-leaves > svg > path {
+    /* The tenth of a pixel settles which way an edge on half a pixel goes, or two edges of one square go apart. */
+    transform: translate(0.1px, 0.1px) scale(var(--lv-squares));
+    transform-box: fill-box;
+    transform-origin: center;
+}
+
+/* In a button of Filament's one keeps its own size, in the middle of the box it is given. */
+.fi-icon:has(> .lv-pixels) {
+    display: grid;
+    place-content: center;
+}
+
+.fi-icon > .lv-pixels {
+    width: 1.25rem;
+    height: 1.25rem;
+
+    &[width="16"] {
+        width: 1rem;
+        height: 1rem;
+    }
 }
 
 /* Focus is a 2px white outline, drawn inside the edge of bars, rows, buttons and fields. */
@@ -742,7 +795,7 @@ html {
         width: 1.25rem;
         height: 1.25rem;
         background: currentColor;
-        mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' shape-rendering='crispEdges'%3E%3Cpath d='M1 9h18v2H1zM15 7h2v2h-2zM13 5h2v2h-2zM11 3h2v2h-2zM15 11h2v2h-2zM13 13h2v2h-2zM11 15h2v2h-2z'/%3E%3C/svg%3E") center / contain no-repeat;
+        mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-.1 -.1 20 20' shape-rendering='crispEdges'%3E%3Cpath d='M1 9h18v2H1zM15 7h2v2h-2zM13 5h2v2h-2zM11 3h2v2h-2zM15 11h2v2h-2zM13 13h2v2h-2zM11 15h2v2h-2z'/%3E%3C/svg%3E") center / calc(100% * var(--lv-squares)) no-repeat;
         transition: transform 110ms cubic-bezier(0.2, 0, 0.38, 0.9);
     }
 
@@ -1380,6 +1433,12 @@ select.fi-select-input,
 
 div.fi-select-input {
     padding: 0;
+}
+
+select.fi-select-input,
+.fi-select-input .fi-select-input-btn {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-.1 -.1 16 16' fill='%23f4f4f4' shape-rendering='crispEdges'%3E%3Cpath d='M3 5h2v2h-2zM11 5h2v2h-2zM5 7h2v2h-2zM9 7h2v2h-2zM7 9h2v2h-2z'/%3E%3C/svg%3E");
+    background-size: calc(1rem * var(--lv-squares));
 }
 
 .fi-input {
@@ -2300,7 +2359,7 @@ div.fi-select-input {
         width: 1.25rem;
         height: 1.25rem;
         background: currentColor;
-        mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' shape-rendering='crispEdges'%3E%3Cpath d='M1 9h18v2H1zM15 7h2v2h-2zM13 5h2v2h-2zM11 3h2v2h-2zM15 11h2v2h-2zM13 13h2v2h-2zM11 15h2v2h-2z'/%3E%3C/svg%3E") center / contain no-repeat;
+        mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-.1 -.1 20 20' shape-rendering='crispEdges'%3E%3Cpath d='M1 9h18v2H1zM15 7h2v2h-2zM13 5h2v2h-2zM11 3h2v2h-2zM15 11h2v2h-2zM13 13h2v2h-2zM11 15h2v2h-2z'/%3E%3C/svg%3E") center / calc(100% * var(--lv-squares)) no-repeat;
         transition: transform 110ms cubic-bezier(0.2, 0, 0.38, 0.9);
     }
 

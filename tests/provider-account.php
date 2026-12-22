@@ -1,9 +1,10 @@
 <?php
 // Runs ProviderAccount against a faked account provider (its own Ed25519 key, discovery and key set) in the local panel,
 // and checks what it does with the provider's account tokens: a changed account gives its user the new address and name, as
-// a log-in through the provider does; a first log-in never takes a user from another account there; one asked about is
-// answered with its servers; a deleted one goes, with its places as staff, unless it owns a server or is an admin's; and
-// every other token is refused or changes nothing. From .local/panel, after ./local.sh:
+// a log-in through the provider does; one its owner took back from somebody else loses its SFTP password and its keys; a
+// first log-in never takes a user from another account there; one asked about is answered with its servers; a deleted one
+// goes, with its places as staff, unless it owns a server or is an admin's; and every other token is refused or changes
+// nothing. From .local/panel, after ./local.sh:
 //   ../php/php.exe ../../tests/provider-account.php
 // It leaves no user, node, egg or server behind.
 require 'vendor/autoload.php';
@@ -12,17 +13,22 @@ $kernel = $app->make(Illuminate\Contracts\Http\Kernel::class);
 $app->instance('request', Illuminate\Http\Request::create('/'));
 $kernel->bootstrap();
 
+use App\Jobs\RevokeSftpAccessJob;
 use App\Models\Allocation;
+use App\Models\ApiKey;
 use App\Models\Egg;
 use App\Models\Node;
 use App\Models\Role;
 use App\Models\Server;
 use App\Models\Subuser;
 use App\Models\User;
+use App\Models\UserSSHKey;
 use App\Services\Users\UserCreationService;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Laravel\Socialite\Facades\Socialite;
@@ -167,6 +173,30 @@ try {
     Subuser::factory()->create(['user_id' => $user->id, 'server_id' => $pond->id, 'permissions' => ['websocket.connect']]);
     $results['one with both is answered with their names'] = $ask() === ['owns' => ['Creative Flock'], 'staffOn' => ['The Pond']];
     $results['one that owns a server is not deleted, and keeps its place as staff'] = $post($jwt($event('deleted')))->getStatusCode() === 409 && $user->fresh() && Subuser::where('user_id', $user->id)->count() === 1;
+
+    // Taken back from somebody else: every way in that doesn't go by the account goes, and nothing of anyone else's.
+    Bus::fake([RevokeSftpAccessJob::class]);
+    $keysOf = fn (User $whose) => [ApiKey::where('user_id', $whose->id)->count(), $whose->sshKeys()->count()];
+    foreach ([$user, $other] as $whose) {
+        $whose->forceFill(['password' => Hash::make('honk honk honk')])->save();
+        foreach ([ApiKey::TYPE_ACCOUNT, ApiKey::TYPE_APPLICATION] as $type) {
+            ApiKey::factory()->create(['user_id' => $whose->id, 'key_type' => $type]);
+        }
+        UserSSHKey::factory()->create(['user_id' => $whose->id]);
+    }
+    $opens = fn (User $whose) => Hash::check('honk honk honk', $whose->fresh()->password);
+    $post($jwt($token(['email' => "later-$mark@example.com"])));
+    $results['a change that is only a change leaves the SFTP password and the keys'] = $opens($user) && $keysOf($user) === [2, 1];
+    $back = $token(['email' => "back-$mark@example.com", 'taken_back' => time() - 3600]);
+    $status = $post($jwt($back))->getStatusCode();
+    $results['one taken back from somebody else has the new address, and no SFTP password, API key or SSH key any more'] = $status === 200 && $now() === "back-$mark@example.com"
+        && !$opens($user) && $keysOf($user) === [0, 0];
+    Bus::assertDispatched(RevokeSftpAccessJob::class, fn ($job) => $job->user === $user->uuid);
+    $results['what they own and are staff on stays, and nobody else loses a key'] = $own->fresh() && Subuser::where('user_id', $user->id)->count() === 1 && $opens($other) && $keysOf($other) === [2, 1];
+    $results['told again, it is answered 200 again'] = $post($jwt($back))->getStatusCode() === 200 && $keysOf($user) === [0, 0];
+    foreach ([ApiKey::where('user_id', $other->id), UserSSHKey::where('user_id', $other->id)] as $made) {
+        $made->get()->each->delete();
+    }
     $own->delete();
 
     $user->syncRoles(Role::getRootAdmin());

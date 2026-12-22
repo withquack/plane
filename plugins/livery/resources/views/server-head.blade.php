@@ -23,6 +23,9 @@
             @endif
             @if ($playing !== '')
                 <span>{{ $playing }}</span>
+            @elseif ($room)
+                {{-- Its place from the first frame: on a phone it has a line to itself, and all under it would move. --}}
+                <span class="lv-head-room" aria-hidden="true">0 of 20 on</span>
             @endif
         </p>
     </div>

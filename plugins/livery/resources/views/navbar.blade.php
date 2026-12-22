@@ -20,7 +20,7 @@
             @if ($screens->isNotEmpty())
                 <button type="button" x-ref="menuButton" class="lv-item lv-nav-menu-btn" aria-label="{{ $at ? "{$at['label']}, and this server's other screens" : "This server's screens" }}" aria-controls="lv-screen-menu" aria-expanded="false" x-bind:aria-expanded="menu" x-on:click="menu = ! menu">
                     {{ $at['label'] ?? 'Screens' }}
-                    <svg viewBox="0 0 32 32" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M16 22 6 12l1.4-1.4 8.6 8.6 8.6-8.6L26 12z"/></svg>
+                    {{ \QuackHost\Livery\Icon::of('chevron-down') }}
                 </button>
             @endif
 

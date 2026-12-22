@@ -34,11 +34,9 @@ use Filament\Actions\ActionGroup;
 use Filament\Actions\CreateAction;
 use Filament\Auth\Http\Responses\Contracts\LogoutResponse;
 use Filament\Facades\Filament;
-use Filament\Forms\View\FormsIconAlias;
 use Filament\Notifications\Livewire\Notifications;
 use Filament\Support\Enums\Alignment;
 use Filament\Support\Enums\VerticalAlignment;
-use Filament\Support\Facades\FilamentIcon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use GuzzleHttp\TransportSharing;
@@ -61,6 +59,7 @@ use Livewire\Livewire;
 use QuackHost\Livery\Admin;
 use QuackHost\Livery\Features;
 use QuackHost\Livery\HostCookies;
+use QuackHost\Livery\Icon;
 use QuackHost\Livery\Language;
 use QuackHost\Livery\LiveryAvatar;
 use QuackHost\Livery\Livewire\Corner;
@@ -215,11 +214,8 @@ class LiveryProvider extends ServiceProvider
         Notifications::alignment(Alignment::End);
         Notifications::verticalAlignment(VerticalAlignment::End);
 
-        // The picture on a field's copy button: the design site's, which its code blocks use (Expressive Code's two
-        // sheets, one over the other), drawn in the line weight of the rest.
-        FilamentIcon::register([
-            FormsIconAlias::COMPONENTS_TEXT_INPUT_ACTIONS_COPY => new HtmlString('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 19a2 2 0 0 1-1-2V2a2 2 0 0 1 1-1h13a2 2 0 0 1 2 1"/><rect x="6" y="5" width="16" height="18" rx="1.5" ry="1.5"/></svg>'),
-        ]);
+        // Our own icons in the place of the sets Filament and Pelican draw with, once Pelican has said which those are.
+        $this->app->booted(Icon::boot(...));
 
         // The admin side's lists, headed the same way, each with what its things are (Admin.php).
         Admin::boot();

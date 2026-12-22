@@ -301,6 +301,7 @@ class ServerHead extends Component
 
         return view('livery::server-head', [
             'counts' => $counts,
+            'room' => $counts && Players::counts($this->server),
             'word' => $word,
             'color' => $color,
             'lost' => $lost,
