@@ -68,12 +68,16 @@ final class Power
     /**
      * "Up since 01:23", from how long Wings says it has run; "Crashed at 00:52"; "Stopped yesterday at 22:14", when the
      * last thing anyone did to its power was to stop it. A suspended server's or an ended one's own line (Standing), which
-     * its machine isn't asked for. Nothing where none is known.
+     * its machine isn't asked for, and a new one's (NewServer). Nothing where none is known.
      */
     public static function since(Server $server, ContainerStatus $status): ?string
     {
         if ($standing = Standing::of($server)) {
             return $standing->line;
+        }
+
+        if (NewServer::comes($server)) {
+            return NewServer::since($server);
         }
 
         if ($server->isInConflictState() || $status === ContainerStatus::Missing) {
@@ -94,6 +98,10 @@ final class Power
             return 'Crashed ' . self::when($crashed, 'at ');
         }
 
+        if (NewServer::waits($server)) {
+            return NewServer::since($server);
+        }
+
         $last = self::last($server);
 
         return in_array($last?->event, ['server:power.stop', 'server:power.kill'], true) ? 'Stopped ' . self::when($last->timestamp, 'at ') : null;
@@ -105,6 +113,12 @@ final class Power
         $last = self::last($server);
 
         return $last?->event === 'server:power.restart' && Carbon::instance($last->timestamp)->greaterThan(now()->subMinutes(11));
+    }
+
+    /** Whether nobody, and no schedule, ever did anything to its power, as far as the panel's activity goes back. */
+    public static function untouched(Server $server): bool
+    {
+        return $server->created_at?->isAfter(now()->subDays((int) config('activity.prune_days', 90))) && self::last($server) === null;
     }
 
     /** The last thing anyone, or a schedule, did to its power. */

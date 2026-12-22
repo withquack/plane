@@ -1371,6 +1371,25 @@ select.lv-field {
     }
 }
 
+/* A new server's picture, in the log's empty corner until lines come that far (console.js, fills). */
+.lv-log-picture {
+    display: none;
+}
+
+@media (min-width: 66rem) and (min-height: 44rem) {
+    .lv-log-picture {
+        position: absolute;
+        right: 1.5rem;
+        bottom: 4rem;
+        display: block;
+        pointer-events: none;
+    }
+
+    .lv-log-long ~ .lv-log-picture {
+        display: none;
+    }
+}
+
 /* Over the log's foot, which makes room for it. */
 .lv-offer {
     position: absolute;

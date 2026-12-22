@@ -18,6 +18,9 @@
             @if ($since)
                 <span>{{ $since }}</span>
             @endif
+            @if ($accepts && ! $onConsole)
+                <span>Starting it accepts the <a href="{{ \QuackHost\Livery\Eula::URL }}" class="lv-link">Minecraft EULA</a></span>
+            @endif
             @if ($owner)
                 <span>{{ $owner }}'s server</span>
             @endif

@@ -53,6 +53,9 @@ return [
                 'power' => [
                     'kill' => 'Killed the server',
                 ],
+                'eula' => [
+                    'accept' => 'Accepted the Minecraft EULA by starting the server',
+                ],
                 'backup' => [
                     'restore' => 'Started restoring the <b>:name</b> backup (deleting the other files first: <b>:truncate</b>)',
                     'restore-complete' => 'Finished restoring the <b>:name</b> backup',

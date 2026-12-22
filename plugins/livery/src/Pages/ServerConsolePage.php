@@ -19,10 +19,13 @@ use QuackHost\Livery\Standing;
  */
 class ServerConsolePage extends Console
 {
-    /** That a server is suspended is said by its head and at the foot of its log, so it needs no banner over them. */
+    /**
+     * What holds a server, as being set up, restored, moved or suspended does, is said by its head and at the foot of its
+     * log, so it needs no banner over them, and a new one least of all: Pelican's asks its owner to try again later.
+     */
     public function mount(): void
     {
-        if (!Standing::of(Filament::getTenant())) {
+        if (!Filament::getTenant()->isInConflictState()) {
             parent::mount();
         }
     }

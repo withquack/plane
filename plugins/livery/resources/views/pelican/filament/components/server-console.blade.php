@@ -5,6 +5,10 @@
     connection, its key and who may send commands. What the page does is resources/js/console.js; when Pelican moves to a
     new version, see whether its view has learned a new event from Wings, and have ours hear it too.
 
+    A new server's log is empty until it is first started, so QuackPlane says in it how it was set up (NewServer), and the
+    picture of its state stands in the empty corner: the crane as it is set up, then the goose asleep by the dark rack.
+    Under it stands what its first Start accepts (Eula).
+
     A suspended server's machine keeps no connection open, so its last log is drawn into the page, and QuackPlane's lines
     on why it is suspended after it. One that has ended says so there, and where commands went it says where to download
     what is left, and until when; nothing runs on it, so it has no figures (Standing).
@@ -12,9 +16,12 @@
 @php
     use App\Enums\ContainerStatus;
     use App\Enums\ServerState;
+    use App\Enums\SubuserPermission;
     use App\Filament\Server\Pages\Settings;
     use App\Filament\Server\Resources\Backups\Pages\ListBackups;
     use App\Filament\Server\Resources\Files\Pages\ListFiles;
+    use QuackHost\Livery\Eula;
+    use QuackHost\Livery\NewServer;
     use QuackHost\Livery\Pages\ServerSettings;
     use QuackHost\Livery\Power;
     use QuackHost\Livery\SetUpAgain;
@@ -28,11 +35,20 @@
     $status = $server->retrieveStatus();
     $now = $server->retrieveResources();
 
+    $down = ! $standing && $status->isStartable();
+    $new = $down && NewServer::waits($server);
+    $accepts = $down && user()?->can(SubuserPermission::ControlStart, $server) && Eula::asks($server);
+    $picture = match (true) {
+        $server->status === ServerState::Installing => 'setup',
+        $new => 'stopped',
+        default => null,
+    };
+
     // Where Backups stays open meanwhile, it says how far a restore has got.
     $backups = $server->status === ServerState::RestoringBackup ? Standing::way(ListBackups::class) : null;
 
-    // Settings says how far a set-up has got, and is where one that failed is tried once more.
-    $settings = in_array($server->status, SetUpAgain::STATES, true) && ServerSettings::canAccess() ? Settings::getUrl() . '#software' : null;
+    // Settings says how far one that is set up again has got, and is where one that failed is tried once more.
+    $settings = in_array($server->status, SetUpAgain::STATES, true) && ! NewServer::comes($server) && ServerSettings::canAccess() ? Settings::getUrl() . '#software' : null;
 
     // What is left of an ended one, for its owner to download: each screen that has something of it.
     $worlds = $ended ? collect(filament()->getCurrentPanel()->getPages())->first(fn (string $page) => $page::getSlug() === 'worlds' && $page::canAccess()) : null;
@@ -45,10 +61,13 @@
     $why = match (true) {
         $ended => 'The server has ended.',
         ! $maySend => "{$server->user->username} hasn't let you send commands to {$server->name}.",
-        $server->status === ServerState::Installing => 'The server is being set up. Commands go in once it has started.',
+        NewServer::comes($server) => 'The server is being set up. Commands go in once it has started.',
+        $server->status === ServerState::Installing => 'The server is being set up.' . ($settings ? '' : ' Commands go in once it has started.'),
         in_array($server->status, SetUpAgain::STATES, true) => "The server's software couldn't be put on.",
         $server->status === ServerState::RestoringBackup => 'The server is being restored.',
         $server->isSuspended() => 'The server is suspended, so it takes no commands.',
+        $server->node->isUnderMaintenance() => 'The machine the server runs on is under maintenance.',
+        $server->transfer !== null => 'The server is being moved to another machine.',
         $server->isInConflictState() => 'The server takes no commands right now.',
         $status === ContainerStatus::Stopping => 'The server is stopping.',
         $status === ContainerStatus::Missing => "The machine the server runs on doesn't answer right now.",
@@ -56,9 +75,9 @@
         default => 'The server is stopped, so it takes no commands.',
     };
 @endphp
-{{-- The processor the figures are a share of, on the part itself, where each new drawing of it (fresh.blade.php) brings it
-     as it is now. --}}
-<x-filament::widget data-cpu-limit="{{ $server->cpu > 0 ? (int) $server->cpu : 100 * max(1, (int) ($server->node->systemInformation()['cpu_count'] ?? 1)) }}">
+{{-- The processor the figures are a share of, and that a new server is set up, on the part itself, where each new drawing
+     of it (fresh.blade.php) brings them as they are now. --}}
+<x-filament::widget data-ready="{{ $new ? NewServer::ready($server) : '' }}" data-cpu-limit="{{ $server->cpu > 0 ? (int) $server->cpu : 100 * max(1, (int) ($server->node->systemInformation()['cpu_count'] ?? 1)) }}">
     @assets
         @vite('plugins/livery/resources/js/console.js')
     @endassets
@@ -66,6 +85,10 @@
     <div @class(['lv-console', 'lv-console-last' => $ended])>
         <section class="lv-console-box" aria-label="Console">
             <div class="lv-log" role="log" tabindex="0" aria-label="Server log" wire:ignore></div>
+
+            @if ($picture)
+                @include('livery::picture', ['name' => $picture, 'class' => 'lv-scene lv-log-picture', 'width' => 192])
+            @endif
 
             @if ($maySend && ! $standing)
                 {{-- A player turned away by the whitelist, offered in, over the log's foot. --}}
@@ -101,6 +124,8 @@
                     <p>Download your {!! collect($left)->map(fn (string $url, string $what) => '<a href="' . e($url) . '" class="lv-link">' . $what . '</a>')->join(', ', ' or ') !!} before {{ $standing->until }}.</p>
                 @elseif ($standing?->pay)
                     <p>Pay the invoice in the <a href="{{ $standing->pay }}" class="lv-link">Client Portal</a>, and the server is back as it was.</p>
+                @elseif ($accepts)
+                    <p>{{ $new ? 'It has never run. Starting it the first time accepts the' : 'The server stopped, as nobody has accepted the' }} <a href="{{ Eula::URL }}" class="lv-link">Minecraft EULA</a>{{ $new ? '.' : ' yet. Start accepts it.' }}</p>
                 @elseif (! $running)
                     <p>{{ $why }}@if ($maySend && $backups) <a href="{{ $backups }}" class="lv-link">Backups</a> says how far it has got.@endif @if ($maySend && $settings)<a href="{{ $settings }}" class="lv-link">Settings</a> {{ $server->status === ServerState::Installing ? 'says how far it has got' : 'sets it up again' }}.@endif</p>
                 @endif
@@ -188,6 +213,7 @@
                 offline: @js($standing !== null || ($server->status === null && $status->isOffline())),
                 started: @js(! $standing && ($now['uptime'] ?? 0) > 0 ? (int) now()->subMillis((int) $now['uptime'])->valueOf() : null),
                 standing: @js($standing ? ['log' => Standing::lastLog($server), 'says' => $standing->log] : null),
+                began: @js($new || NewServer::comes($server) ? NewServer::began($server) : null),
             });
         </script>
     @endscript

@@ -15,6 +15,7 @@ use Illuminate\Support\Arr;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Component;
+use QuackHost\Livery\Eula;
 use QuackHost\Livery\FollowRestart;
 use QuackHost\Livery\Game;
 use QuackHost\Livery\People;
@@ -34,7 +35,8 @@ use QuackHost\Livery\Standing;
  * why a stop takes time, as waiting costs nothing, and, in a restart, that the server starts again after. Staff who may
  * not start and stop it see no buttons.
  *
- * While it runs it says how many are on, last on its line, so nothing moves as it comes.
+ * While it runs it says how many are on, last on its line, so nothing moves as it comes. A new server's line says that it
+ * was never started, and on every screen but the console, whose foot has it, what its first Start accepts (Eula).
  *
  * A press goes to Wings from here, on whichever screen it was made, and the state beside the name follows it: asked for
  * every two seconds while the server starts or stops, or told by the console's own connection where that is open.
@@ -91,6 +93,10 @@ class ServerHead extends Component
     /** How it stood as the page was drawn (Standing::word). */
     #[Locked]
     public string $standing = '';
+
+    /** Start accepts Minecraft's EULA, as the page says where it is pressed (Eula). */
+    #[Locked]
+    public bool $accepts = false;
 
     /** "3 of 20 on", while it runs, as that is who a press on Stop or Restart sends off; where the game says. */
     #[Locked]
@@ -244,6 +250,7 @@ class ServerHead extends Component
         }
 
         try {
+            $accepted = $signal === 'start' && $this->accepts && Eula::accept($this->server);
             app(DaemonServerRepository::class)->setServer($this->server)->power($signal);
         } catch (ConnectionException|RequestException $exception) {
             report($exception);
@@ -256,6 +263,9 @@ class ServerHead extends Component
         $this->expects = $leadsTo->value;
         $this->until = time() + self::WAIT;
         $this->dispatch('livery-power');
+        if ($accepted) {
+            $this->dispatch('livery-says', words: People::name(user()) . ' accepted the Minecraft EULA by starting the server: eula.txt says eula=true');
+        }
     }
 
     public function render(): View
@@ -289,6 +299,8 @@ class ServerHead extends Component
         [$word, $color] = Power::of($this->server, $status);
         [$lost, $wait] = $this->forcing ? Game::forced($this->server) : ['', ''];
         $may = fn (SubuserPermission $permission) => (bool) user()?->can($permission, $this->server);
+
+        $this->accepts = $free && !$busy && $status->isStartable() && $may(SubuserPermission::ControlStart) && Eula::asks($this->server);
 
         // Players, whose first panel counts them, leaves them out here.
         $counts = $status === ContainerStatus::Running && $free && !str_ends_with($this->route, '.players');

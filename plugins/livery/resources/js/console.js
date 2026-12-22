@@ -12,7 +12,8 @@
  * wrote then is lit in the log; pressed, the log goes there. A stretch dragged over fills all three figures, and the log
  * goes to what was written in it.
  *
- * A suspended server has no connection, and neither has one that has ended: its last log comes with the page.
+ * A suspended server has no connection, and neither has one that has ended: its last log comes with the page. A new
+ * server has no log until it is first started: QuackPlane says in it how it was set up.
  */
 
 /** How many lines are kept: more than anyone scrolls through, and few enough to stay quick. */
@@ -25,6 +26,8 @@ const COUNTED = 11000;
 const LEAST = 10 * 1000;
 /** How near its foot the log counts as at it, in pixels. */
 const FOOT = 8;
+/** How much of the log's foot a new server's picture has for itself, in pixels: once lines reach it, it is gone. */
+const CORNER = 240;
 /** What Wings closes the connection to a suspended server with. */
 const SUSPENDED = 4409;
 
@@ -285,6 +288,11 @@ const makeLog = (root, clock) => {
     let touched = false;
 
     const atFoot = () => log.scrollHeight - log.scrollTop - log.clientHeight < FOOT;
+    const fills = () => {
+        const last = log.lastElementChild;
+        log.classList.toggle('lv-log-long', !!last && last.offsetTop + last.offsetHeight > log.offsetHeight - CORNER);
+    };
+    new ResizeObserver(fills).observe(log);
     const say = () => {
         button.hidden = !unseen && !away;
         if (button.hidden) return;
@@ -299,6 +307,7 @@ const makeLog = (root, clock) => {
         // Read further up, the lines over what is read stay a while longer, or it would move under the reader.
         for (let over = log.childElementCount - (follow ? LINES : 2 * LINES); over > 0; over--) log.firstElementChild.remove();
         if (follow) log.scrollTop = log.scrollHeight;
+        fills();
         say();
         self.onlines();
     };
@@ -867,10 +876,7 @@ window.LiveryConsole = ($wire, about) => {
     const heard = {
         'console output': came,
         'install output': came,
-        'install completed': () => {
-            for (const name of ['refresh-sidebar', 'refresh-topbar', 'console-status']) $wire.dispatch(name);
-            $wire.dispatch('removeAlertBanner', { id: 'server_conflict' });
-        },
+        'install completed': () => ['refresh-sidebar', 'refresh-topbar', 'console-status'].forEach((name) => $wire.dispatch(name)),
         'feature match': (data) => {
             const match = JSON.parse(data);
             if (match.key === 'whitelist') offer(match.line ?? '');
@@ -941,6 +947,22 @@ window.LiveryConsole = ($wire, about) => {
             retry = setTimeout(connect, 2000);
         };
     };
+    let ready;
+    if (about.began) {
+        log.own(about.began, false, true);
+        // That it is set up is on the part itself once the panel has heard so, and drawn it anew.
+        let said = false;
+        const isReady = (_, watching) => {
+            const words = $wire.$el.dataset.ready;
+            if (said || !words) return;
+            said = true;
+            log.own(words, false, !watching);
+        };
+        isReady();
+        ready = new MutationObserver(isReady);
+        ready.observe($wire.$el, { attributes: true, attributeFilter: ['data-ready'] });
+    }
+
     if (about.standing) {
         const { log: lines, says } = about.standing;
         if (lines) lines.forEach((line) => log.line(line, 0));
@@ -951,13 +973,17 @@ window.LiveryConsole = ($wire, about) => {
     $wire.on('sendAuthRequest', ({ token }) => tell('auth', [token]));
     $wire.on('sendServerCommand', ({ command }) => ask('send command', [command]));
     const deaf = window.Livewire.on('setServerState', ({ state, uuid }) => uuid === about.uuid && ask('set state', [state]));
+    // What a press in the server's head did beside what was pressed, such as accepting Minecraft's EULA.
+    const mute = window.Livewire.on('livery-says', ({ words }) => log.own(words));
 
     // Another page is put in this one's place without unloading it, so the connection ends with the console.
     document.addEventListener('livewire:navigating', () => {
         gone = true;
         clearTimeout(retry);
         clearTimeout(counting);
+        ready?.disconnect();
         deaf();
+        mute();
         figures.leave();
         socket?.close();
     }, { once: true });
