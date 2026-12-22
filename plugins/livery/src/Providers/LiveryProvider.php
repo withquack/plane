@@ -17,6 +17,7 @@ use App\Filament\Server\Pages\Settings;
 use App\Filament\Server\Resources\Allocations\AllocationResource;
 use App\Filament\Server\Resources\Backups\BackupResource;
 use App\Filament\Server\Resources\Backups\Pages\ListBackups;
+use App\Filament\Server\Resources\Files\Pages\DownloadFiles;
 use App\Filament\Server\Resources\Files\Pages\EditFiles;
 use App\Filament\Server\Resources\Files\Pages\ListFiles;
 use App\Filament\Server\Resources\Schedules\Pages\ListSchedules;
@@ -45,6 +46,7 @@ use GuzzleHttp\Utils;
 use Illuminate\Auth\Events\Authenticated;
 use Illuminate\Console\Scheduling\Schedule as Scheduling;
 use Illuminate\Contracts\Debug\ExceptionHandler;
+use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\RedirectResponse;
@@ -58,6 +60,7 @@ use IntlTimeZone;
 use Livewire\Livewire;
 use QuackHost\Livery\Admin;
 use QuackHost\Livery\Features;
+use QuackHost\Livery\HostCookies;
 use QuackHost\Livery\Language;
 use QuackHost\Livery\LiveryAvatar;
 use QuackHost\Livery\Livewire\Corner;
@@ -72,6 +75,7 @@ use QuackHost\Livery\Pages\AdminServers;
 use QuackHost\Livery\Pages\ServerBackups;
 use QuackHost\Livery\Pages\ServerConsolePage;
 use QuackHost\Livery\Pages\ServerCreate;
+use QuackHost\Livery\Pages\ServerFileDownload;
 use QuackHost\Livery\Pages\ServerFileEditor;
 use QuackHost\Livery\Pages\ServerFiles;
 use QuackHost\Livery\Pages\ServerList;
@@ -85,6 +89,7 @@ use QuackHost\Livery\SetUpAgain;
 use QuackHost\Livery\ProviderAccount;
 use QuackHost\Livery\SingleLogout;
 use QuackHost\Livery\StaleCallback;
+use QuackHost\Livery\Standing;
 use QuackHost\Livery\UnknownProvider;
 use QuackHost\Livery\Whose;
 use QuackHost\Livery\Words;
@@ -125,6 +130,7 @@ class LiveryProvider extends ServiceProvider
         $this->app->bind(ListBackups::class, ServerBackups::class);
         $this->app->bind(CreateServer::class, ServerCreate::class);
         $this->app->bind(EditFiles::class, ServerFileEditor::class);
+        $this->app->bind(DownloadFiles::class, ServerFileDownload::class);
         $this->app->bind(ListSubusers::class, ServerStaff::class);
         $this->app->bind(Console::class, ServerConsolePage::class);
         $this->app->bind(AdminListNodes::class, AdminNodes::class);
@@ -162,6 +168,11 @@ class LiveryProvider extends ServiceProvider
     {
         $avatars->register(new LiveryAvatar());
 
+        // A cookie of the panel's is taken from the panel's own address alone, not from a page on a customer's server.
+        if (str_starts_with((string) config('app.url'), 'https://')) {
+            $this->callAfterResolving(Kernel::class, fn (Kernel $kernel) => $kernel->prependMiddleware(HostCookies::class));
+        }
+
         // Times as the reader's own clock has them: Pelican keeps them in UTC and writes them in each account's
         // timezone, which here is the one the browser says it is in (the lv_tz cookie, set by keys.blade.php). The account
         // keeps it, for what is written while nobody is there to ask: an email, and the hour of the night's backup. The
@@ -184,6 +195,7 @@ class LiveryProvider extends ServiceProvider
         Livewire::component(ServerBackups::class, ServerBackups::class);
         Livewire::component(ServerCreate::class, ServerCreate::class);
         Livewire::component(ServerFileEditor::class, ServerFileEditor::class);
+        Livewire::component(ServerFileDownload::class, ServerFileDownload::class);
         Livewire::component(ServerStaff::class, ServerStaff::class);
         Livewire::component(ServerConsolePage::class, ServerConsolePage::class);
         Livewire::component(AdminNodes::class, AdminNodes::class);
@@ -264,11 +276,14 @@ class LiveryProvider extends ServiceProvider
 
         // An address from before, in a bookmark, a guide or a notice, leads to where the page has gone.
         Event::listen(RouteMatched::class, function (RouteMatched $event) {
-            if ($to = self::MOVED[$event->route->getName()] ?? null) {
+            if ($to = self::MOVED[$event->route->getName() ?? ''] ?? null) {
                 throw new HttpResponseException(redirect("/server/{$event->route->parameter('tenant')}/$to"));
             }
         });
         Route::get('server/{server}/users', fn (string $server) => redirect("/server/$server/staff"))->middleware('web');
+
+        // A suspended server keeps four screens, and one that has ended does for its owner (Standing).
+        Standing::boot();
 
         // A schedule whose run lost its next step, as when the machine fell over between two, runs again at its next time.
         $this->callAfterResolving(Scheduling::class, fn (Scheduling $scheduling) => $scheduling->call(Schedules::letGo(...))->everyTenMinutes());

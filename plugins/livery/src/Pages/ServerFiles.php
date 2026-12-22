@@ -6,6 +6,7 @@ use App\Enums\SubuserPermission;
 use App\Exceptions\Http\Server\FileSizeTooLargeException;
 use App\Exceptions\Repository\FileNotEditableException;
 use App\Facades\Activity;
+use App\Filament\Server\Resources\Files\FileResource;
 use App\Filament\Server\Resources\Files\Pages\DownloadFiles;
 use App\Filament\Server\Resources\Files\Pages\ListFiles;
 use App\Models\File;
@@ -13,6 +14,7 @@ use App\Models\Server;
 use App\Repositories\Daemon\DaemonFileRepository;
 use Closure;
 use Filament\Facades\Filament;
+use Filament\Support\Components\Attributes\Unexposed;
 use Filament\Tables\Table;
 use Illuminate\Contracts\Filesystem\FileNotFoundException;
 use Illuminate\Http\Client\ConnectionException;
@@ -22,6 +24,7 @@ use Illuminate\Support\Str;
 use Livewire\Attributes\Async;
 use Livewire\Attributes\Renderless;
 use QuackHost\Livery\Game;
+use QuackHost\Livery\Standing;
 use QuackHost\Livery\SweepDownload;
 
 /**
@@ -34,6 +37,9 @@ use QuackHost\Livery\SweepDownload;
  * to download. Every method checks what the reader may do, whatever the page showed them, and Wings keeps every path
  * inside the server's own folder. LiveryProvider puts this in Pelican's page's place, and ServerFileEditor, the same
  * screen with a file open, in its editor's.
+ *
+ * While the server is suspended its files are read and downloaded, and what changes them is out of use. One that has
+ * ended has nothing left to change, so those buttons are gone (Standing).
  */
 class ServerFiles extends ListFiles
 {
@@ -45,6 +51,9 @@ class ServerFiles extends ListFiles
 
     /** How long a press waits for Wings to pack or unpack, in seconds: less than the minute Fly keeps a request open. */
     private const WAIT = 45;
+
+    /** What nobody may do to the files of a suspended server or an ended one, whatever they may otherwise. */
+    private const CHANGES = [SubuserPermission::FileCreate, SubuserPermission::FileUpdate, SubuserPermission::FileDelete];
 
     /** The folders a download is packed in on the server, which the list leaves out and SweepDownload deletes. */
     public const PACKED = '.quackplane-download-';
@@ -67,6 +76,21 @@ class ServerFiles extends ListFiles
         // While the machine is known not to answer, as Pelican keeps for 15 seconds, the page doesn't wait for it.
         $this->first = ['path' => self::steps($this->path), 'open' => null]
             + ($this->server()->node->isUnreachable() ? $this->silent() : $this->listing($this->path));
+    }
+
+    /** Whoever may read the server's files, also while it is suspended, where Pelican closes its page. */
+    #[Unexposed]
+    public static function canAccess(array $parameters = []): bool
+    {
+        $server = Filament::getTenant();
+
+        return Standing::of($server) ? (bool) user()?->can(SubuserPermission::FileRead, $server) : FileResource::canAccess();
+    }
+
+    #[Unexposed]
+    public static function authorizeResourceAccess(): void
+    {
+        abort_unless(static::canAccess(), 403);
     }
 
     /** Pelican's list is not drawn, so its table is left without columns, and asks Wings for nothing. */
@@ -269,7 +293,10 @@ class ServerFiles extends ListFiles
             SweepDownload::later($this->server(), $path, $mark);
 
             if (!$this->patiently('compress', ['root' => $path, 'files' => [$name], 'name' => $mark, 'extension' => 'zip'])) {
-                return ['trouble' => "$name/ is too big to pack while you wait. A backup has all of it in one file to download, or copy it over SFTP, from Settings."];
+                // A suspended server lets nobody in over SFTP.
+                $other = Standing::of($this->server()) ? '' : ', or copy it over SFTP, from Settings';
+
+                return ['trouble' => "$name/ is too big to pack while you wait. A backup has all of it in one file to download$other."];
             }
 
             // Wings names a download after its file, so the file takes the folder's name, in a folder of its own.
@@ -290,13 +317,23 @@ class ServerFiles extends ListFiles
         }
 
         $server = $this->server();
-        $may = fn (SubuserPermission $permission) => (bool) user()?->can($permission, $server);
+        $standing = Standing::of($server);
+        $may = [
+            'create' => $this->may(SubuserPermission::FileCreate),
+            'update' => $this->may(SubuserPermission::FileUpdate),
+            'remove' => $this->may(SubuserPermission::FileDelete),
+            'read' => $this->may(SubuserPermission::FileReadContent),
+            'pack' => $this->may(SubuserPermission::FileReadContent) && $this->may(SubuserPermission::FileArchive),
+        ];
         $used = (int) ($server->retrieveResources()['disk_bytes'] ?? 0);
 
         return [
             'first' => $this->first + ['path' => [], 'open' => null, 'entries' => []],
+            // The day the files of one that has ended are deleted, and where one file with all of them is, if a backup was taken.
+            'ends' => $standing?->ended ? $standing->until : null,
+            'backups' => $standing?->ended ? Standing::backups($server) : null,
             // Its owner's to do, and worlds and plugins are Minecraft's.
-            'moving' => $server->owner_id === user()?->id && str_starts_with(Game::name($server), 'Minecraft'),
+            'moving' => !$standing && $server->owner_id === user()?->id && str_starts_with(Game::name($server), 'Minecraft'),
             'upload' => self::bytes($server->node->upload_size * 1024 * 1024),
             // Where a world goes in at any size, on a panel with a screen for it that the reader may open.
             'worlds' => collect(Filament::getCurrentPanel()?->getPages() ?? [])->contains(fn (string $page) => $page::getSlug() === 'worlds' && $page::canAccess()),
@@ -313,13 +350,13 @@ class ServerFiles extends ListFiles
                 'uploadLimit' => self::bytes($server->node->upload_size * 1024 * 1024),
                 'editLimit' => self::bytes($this->editLimit()),
             ],
-            'may' => [
-                'create' => $may(SubuserPermission::FileCreate),
-                'update' => $may(SubuserPermission::FileUpdate),
-                'remove' => $may(SubuserPermission::FileDelete),
-                'read' => $may(SubuserPermission::FileReadContent),
-                'pack' => $may(SubuserPermission::FileReadContent) && $may(SubuserPermission::FileArchive),
-            ],
+            'may' => $may,
+            // What is drawn: a suspended server's buttons for changes stay where they were, out of use until it is back.
+            'has' => $standing && !$standing->ended ? [
+                'create' => $this->given(SubuserPermission::FileCreate),
+                'update' => $this->given(SubuserPermission::FileUpdate),
+                'remove' => $this->given(SubuserPermission::FileDelete),
+            ] + $may : $may,
         ];
     }
 
@@ -526,7 +563,18 @@ class ServerFiles extends ListFiles
 
     protected function allow(SubuserPermission $permission): void
     {
-        abort_unless(user()?->can($permission, $this->server()), 403);
+        abort_unless($this->may($permission), 403);
+    }
+
+    private function may(SubuserPermission $permission): bool
+    {
+        return $this->given($permission) && !(in_array($permission, self::CHANGES, true) && Standing::of($this->server()));
+    }
+
+    /** Whether the reader is its owner, or was given this by them. */
+    private function given(SubuserPermission $permission): bool
+    {
+        return (bool) user()?->can($permission, $this->server());
     }
 
     private function editLimit(): int

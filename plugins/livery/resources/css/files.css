@@ -121,10 +121,10 @@
         padding-inline-end: 1rem;
     }
 
-    /* Three buttons side by side, and under them what they take, or what came of it. */
+    /* Three buttons side by side, none narrower than its words, and under them what they take, or what came of it. */
     .lv-files .lv-files-drop {
         display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-columns: repeat(3, minmax(max-content, 1fr));
         gap: 0.5rem;
         padding: 0;
         border: 0;
@@ -136,17 +136,26 @@
             display: inline-flex;
         }
 
+        /* Its own width is no measure for the columns over it. */
         & > span[role="status"],
         & > .lv-buttons {
             grid-column: 1 / -1;
             order: 1;
+            contain: inline-size;
+        }
+    }
+
+    /* At 320px the three just fit. */
+    @media (max-width: 20.49rem) {
+        .lv-files .lv-files-drop {
+            column-gap: 0.25rem;
         }
     }
 
     .lv-files-foot {
         display: grid;
         flex: none;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-columns: repeat(3, minmax(max-content, 1fr));
         gap: 0.5rem;
         padding: 0.6875rem 1rem 0.75rem;
         border-top: 1px solid #393939;
@@ -512,6 +521,11 @@ button.lv-files-row:focus-visible {
         & > span {
             display: none;
         }
+    }
+
+    /* Without the strip, the head's own line is enough. */
+    .lv-files .lv-panel-head + .lv-files-row.lv-files-th {
+        display: none;
     }
 }
 

@@ -15,6 +15,7 @@ use QuackHost\Livery\Game;
 use QuackHost\Livery\People;
 use QuackHost\Livery\Players;
 use QuackHost\Livery\Power;
+use QuackHost\Livery\Standing;
 use QuackHost\Livery\Version;
 use QuackHost\Livery\Whose;
 
@@ -24,7 +25,8 @@ use QuackHost\Livery\Whose;
  * QuackPlane wants to know before anything else, server by server: is it up, since when, and is anyone on? Its island
  * says it before the words do: lit while it runs, with a goose for each player on, dark and the goose asleep while it
  * is stopped, red once it crashed. The row opens its console. Someone whose role reaches other servers too has a switch
- * beside the title, to a list of them all (Whose).
+ * beside the title, to a list of them all (Whose). A server that has ended stays in its owner's list while its files are
+ * kept, with no address, and leaves its staff's the day it ends (Standing).
  *
  * The whole list asks for itself again every 15 seconds while it is in sight, in one request, where Pelican asks for
  * each server's card apart. LiveryProvider puts this in Pelican's page's place.
@@ -76,6 +78,7 @@ class ServerList extends ListServers
         $servers = user()?->directAccessibleServers()
             ->with(['egg', 'node', 'allocation', 'transfer', 'user', 'subusers' => fn ($query) => $query->where('user_id', $me)])
             ->get()
+            ->reject(fn (Server $server) => $server->owner_id !== $me && Standing::of($server)?->ended)
             ->sortBy([fn (Server $a, Server $b) => ($a->owner_id !== $me) <=> ($b->owner_id !== $me), fn (Server $a, Server $b) => strnatcasecmp($a->name, $b->name)])
             ->values() ?? collect();
         Server::preloadDaemonDetails($servers);
@@ -88,6 +91,7 @@ class ServerList extends ListServers
             $memory = $runs ? ServerResourceType::Memory->getResourceAmount($server) : 0;
             $limit = (int) $server->memory * 1024 * 1024;
             [$word, $color] = Power::of($server, $status);
+            $ended = (bool) Standing::of($server)?->ended;
 
             return [
                 'id' => $server->id,
@@ -98,8 +102,8 @@ class ServerList extends ListServers
                 'since' => Power::since($server, $status),
                 'owner' => $names[$server->owner_id] ?? null,
                 'asking' => $players['asking'],
-                'address' => Game::address($server),
-                'port' => Game::port($server),
+                'address' => $ended ? null : Game::address($server),
+                'port' => $ended ? null : Game::port($server),
                 'game' => Game::name($server),
                 // "Paper 1.21.1", or either alone where the other isn't known or is the game's own name.
                 'runs' => implode(' ', array_filter([$server->egg->name === Game::name($server) ? null : $server->egg->name, Version::of($server)])),
@@ -119,7 +123,7 @@ class ServerList extends ListServers
             $server->transfer !== null => 'migrate',
             $server->status === ServerState::Installing => 'setup',
             $server->status === ServerState::RestoringBackup => 'restoring',
-            $server->isSuspended() => 'suspended',
+            $server->isSuspended() => Standing::of($server)?->ended ? 'ended' : 'suspended',
             $server->status !== null => 'crashed',
             $status === ContainerStatus::Missing => 'unseen',
             in_array($status, [ContainerStatus::Starting, ContainerStatus::Restarting], true) => 'arrive',

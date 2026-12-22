@@ -4,22 +4,40 @@
     view of its widget (resources/views/filament/components/server-console.blade.php), whose class still gives the
     connection, its key and who may send commands. What the page does is resources/js/console.js; when Pelican moves to a
     new version, see whether its view has learned a new event from Wings, and have ours hear it too.
+
+    A suspended server's machine keeps no connection open, so its last log is drawn into the page, and QuackPlane's lines
+    on why it is suspended after it. One that has ended says so there, and where commands went it says where to download
+    what is left, and until when; nothing runs on it, so it has no figures (Standing).
 --}}
 @php
     use App\Enums\ContainerStatus;
     use App\Enums\ServerState;
     use App\Filament\Server\Resources\Backups\Pages\ListBackups;
+    use App\Filament\Server\Resources\Files\Pages\ListFiles;
     use QuackHost\Livery\Power;
+    use QuackHost\Livery\Standing;
 
     $server = $this->server;
+    $standing = Standing::of($server);
+    $ended = (bool) $standing?->ended;
     $maySend = $this->authorizeSendCommand();
     $running = $this->canSendCommand();
     $status = $server->retrieveStatus();
     $now = $server->retrieveResources();
 
     // Where Backups stays open meanwhile, it says how far a restore has got.
-    $backups = $server->status === ServerState::RestoringBackup && get_class(app(ListBackups::class))::canAccess() ? ListBackups::getUrl() : null;
+    $backups = $server->status === ServerState::RestoringBackup ? Standing::way(ListBackups::class) : null;
+
+    // What is left of an ended one, for its owner to download: each screen that has something of it.
+    $worlds = $ended ? collect(filament()->getCurrentPanel()->getPages())->first(fn (string $page) => $page::getSlug() === 'worlds' && $page::canAccess()) : null;
+    $left = $ended && $server->owner_id === user()?->id ? array_filter([
+        'worlds' => $worlds ? $worlds::getUrl() : null,
+        'files' => Standing::way(ListFiles::class),
+        'backups' => Standing::backups($server),
+    ]) : [];
+
     $why = match (true) {
+        $ended => 'The server has ended.',
         ! $maySend => "{$server->user->username} hasn't let you send commands to {$server->name}.",
         $server->status === ServerState::Installing => 'The server is being set up. Commands go in once it has started.',
         $server->status === ServerState::RestoringBackup => 'The server is being restored.',
@@ -38,11 +56,11 @@
         @vite('plugins/livery/resources/js/console.js')
     @endassets
 
-    <div class="lv-console">
+    <div @class(['lv-console', 'lv-console-last' => $ended])>
         <section class="lv-console-box" aria-label="Console">
             <div class="lv-log" role="log" tabindex="0" aria-label="Server log" wire:ignore></div>
 
-            @if ($maySend)
+            @if ($maySend && ! $standing)
                 {{-- A player turned away by the whitelist, offered in, over the log's foot. --}}
                 <div class="lv-offer" role="alert" hidden wire:ignore>
                     <p></p>
@@ -60,7 +78,7 @@
             {{-- Where commands go in while the server runs, or why none do. The line for them stays in the page while it is
                  not shown, as the script listens to it. --}}
             <div class="lv-prompt">
-                @if ($maySend)
+                @if ($maySend && ! $standing)
                     <span @class(['lv-prompt-line', 'lv-prompt-off' => ! $running])>
                         <span class="lv-prompt-mark" aria-hidden="true">»</span>
                         <label for="send-command" class="fi-sr-only">Command</label>
@@ -72,9 +90,13 @@
                         <button type="button" id="send-command-button" class="lv-btn lv-btn-quiet">Send</button>
                     </span>
                 @endif
-                @unless ($running)
+                @if ($left)
+                    <p>Download your {!! collect($left)->map(fn (string $url, string $what) => '<a href="' . e($url) . '" class="lv-link">' . $what . '</a>')->join(', ', ' or ') !!} before {{ $standing->until }}.</p>
+                @elseif ($standing?->pay)
+                    <p>Pay the invoice in the <a href="{{ $standing->pay }}" class="lv-link">Client Portal</a>, and the server is back as it was.</p>
+                @elseif (! $running)
                     <p>{{ $why }}@if ($maySend && $backups) <a href="{{ $backups }}" class="lv-link">Backups</a> says how far it has got.@endif</p>
-                @endunless
+                @endif
                 <span class="lv-prompt-log" wire:ignore>
                     <button type="button" id="console-copy" class="lv-btn lv-btn-quiet"><span aria-live="polite">Copy log</span></button>
                     <button type="button" id="console-download" class="lv-btn lv-btn-quiet">Download log</button>
@@ -86,6 +108,7 @@
              the value now under its name, and disk, which hardly moves, as a bar. A moment pointed at is marked in all
              three, its value in the place of the value now, so nothing moves; a stretch dragged over fills all three, its
              peak there. --}}
+        @unless ($ended)
         <div
             class="lv-figures"
             data-memory="{{ (int) $server->memory * 1024 * 1024 }}"
@@ -146,6 +169,7 @@
             </figure>
             <p id="figures-keys" class="fi-sr-only">Shift and the arrow keys select a stretch. Enter zooms in on it, and Escape zooms out.</p>
         </div>
+        @endunless
     </div>
 
     @script
@@ -154,8 +178,9 @@
                 uuid: @js($server->uuid),
                 socket: @js($this->getSocket()),
                 file: @js(str($server->name)->slug()->toString() ?: 'server'),
-                offline: @js($server->status === null && $status->isOffline()),
-                started: @js(($now['uptime'] ?? 0) > 0 ? (int) now()->subMillis((int) $now['uptime'])->valueOf() : null),
+                offline: @js($standing !== null || ($server->status === null && $status->isOffline())),
+                started: @js(! $standing && ($now['uptime'] ?? 0) > 0 ? (int) now()->subMillis((int) $now['uptime'])->valueOf() : null),
+                standing: @js($standing ? ['log' => Standing::lastLog($server), 'says' => $standing->log] : null),
             });
         </script>
     @endscript

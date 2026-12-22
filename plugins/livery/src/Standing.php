@@ -1,0 +1,167 @@
+<?php
+
+namespace QuackHost\Livery;
+
+use App\Filament\Server\Pages\Console;
+use App\Filament\Server\Resources\Backups\Pages\ListBackups;
+use App\Models\Server;
+use App\Models\User;
+use App\Repositories\Daemon\DaemonServerRepository;
+use Closure;
+use Filament\Events\TenantSet;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\RequestException;
+use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Gate;
+use Livewire\Livewire;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+
+/**
+ * A server that is suspended, or has ended, as the drawing has the two (drawings/plane, data/quackplane.ts in design).
+ * It is stopped and can't be started. What is on it is there to read and to download, and nothing changes it: until its
+ * invoice is paid, or, once it has ended, for the few days its files are kept, for its owner alone.
+ *
+ * Pelican knows only the first, keeps the second as the same, and closes every screen of either but its console. Here
+ * four stay (SCREENS), and the address of any other leads to the console.
+ *
+ * Why it is suspended and that it has ended, whoever bills for it knows: a plugin tells it (Standing::from). Without
+ * one, a suspended server is that and no more.
+ */
+final class Standing
+{
+    /** The screens that stay, by the word in their address: its last log, its files, its worlds and its backups. */
+    public const SCREENS = ['console', 'files', 'worlds', 'backups'];
+
+    /** @var ?Closure(Server): ?self */
+    private static ?Closure $tell = null;
+
+    /**
+     * What there is to say to the reader, each in the words the screens have for it.
+     *
+     * @param  string  $line  under the server's name, where a running one's says since when it is up
+     * @param  string[]  $log  QuackPlane's lines at the end of its last log
+     * @param  string  $until  the day an ended one's files are deleted: "January 9"
+     * @param  ?string  $pay  where its owner pays for it, while it is suspended for that
+     * @param  ?string  $back  where its owner brings it back, once it has ended
+     */
+    public function __construct(
+        public readonly bool $ended = false,
+        public readonly string $line = 'Suspended by QuackHost',
+        public readonly array $log = [],
+        public readonly string $until = '',
+        public readonly ?string $pay = null,
+        public readonly ?string $back = null,
+    ) {}
+
+    /** @param Closure(Server): ?self $tell what is known of a suspended server, for whoever is logged in */
+    public static function from(Closure $tell): void
+    {
+        self::$tell = $tell;
+    }
+
+    /** Nothing for a server that is neither, or whose machine is under maintenance or hands it to another. */
+    public static function of(mixed $server): ?self
+    {
+        if (!$server instanceof Server || !$server->isSuspended() || $server->node->isUnderMaintenance() || $server->transfer) {
+            return null;
+        }
+
+        return (self::$tell ? (self::$tell)($server) : null) ?? new self();
+    }
+
+    /** "suspended", "ended" or '', as a page keeps it, to see when it is no longer so. */
+    public static function word(Server $server): string
+    {
+        $standing = self::of($server);
+
+        return match (true) {
+            $standing === null => '',
+            $standing->ended => 'ended',
+            default => 'suspended',
+        };
+    }
+
+    /** Whether the screen at an address of a server's stays: "server/fa18324b/files/edit/eula.txt" is Files'. */
+    public static function keeps(string $path): bool
+    {
+        $screen = explode('/', trim($path, '/'))[2] ?? '';
+
+        return $screen === '' || in_array($screen, self::SCREENS, true);
+    }
+
+    /** Whether someone had it as staff, who lose it the day it ends: what is left on it is its owner's to take. */
+    public static function lost(Server $server, User $user): bool
+    {
+        return $server->owner_id !== $user->id && self::of($server)?->ended && !Gate::forUser($user)->allows('view', $server);
+    }
+
+    /**
+     * The address of a page of Pelican's, if the reader may open it as the server is now, or the one a plugin has put in its
+     * place: those say themselves which states they stay open in.
+     *
+     * @param  class-string<\Filament\Resources\Pages\Page>  $page
+     */
+    public static function way(string $page): ?string
+    {
+        $ours = get_class(app($page));
+
+        try {
+            $ours::authorizeResourceAccess();
+        } catch (HttpException) {
+            return null;
+        }
+
+        return $ours::canAccess() ? $page::getUrl() : null;
+    }
+
+    /** Where the reader has all of it in one file: Backups, if one was taken. */
+    public static function backups(Server $server): ?string
+    {
+        return $server->backups()->where('is_successful', true)->exists() ? self::way(ListBackups::class) : null;
+    }
+
+    /**
+     * Its last log, as its machine still has it: a hundred lines at most, none for one that has not run. Null when the
+     * machine doesn't answer.
+     *
+     * @return ?string[]
+     */
+    public static function lastLog(Server $server): ?array
+    {
+        if ($server->node->isUnreachable()) {
+            return null;
+        }
+
+        try {
+            $lines = app(DaemonServerRepository::class)->setServer($server)->getHttpClient()
+                ->connectTimeout(2)->timeout(5)->get("/api/servers/$server->uuid/logs", ['size' => 100])->json('data');
+        } catch (ConnectionException|RequestException) {
+            return null;
+        }
+
+        return array_values(array_filter(is_array($lines) ? $lines : [], is_string(...)));
+    }
+
+    /** As a server's page is asked for, and at each press on one, its closed screens and its lost staff are led away. */
+    public static function boot(): void
+    {
+        Event::listen(TenantSet::class, function (TenantSet $event): void {
+            $server = $event->getTenant();
+            $user = $event->getUser();
+            // Only of an address: a job or a test may look at a server through Filament too.
+            if (!request()->route() || !$user instanceof User || !self::of($server)) {
+                return;
+            }
+
+            if (self::lost($server, $user)) {
+                throw new HttpResponseException(redirect(Whose::home()));
+            }
+
+            // A press is sent to an address of Livewire's own, with the page's in it.
+            if (!self::keeps(Livewire::isLivewireRequest() ? (string) Livewire::originalPath() : request()->path())) {
+                throw new HttpResponseException(redirect(Console::getUrl(panel: 'server', tenant: $server)));
+            }
+        });
+    }
+}

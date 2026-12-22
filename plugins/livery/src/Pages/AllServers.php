@@ -12,6 +12,7 @@ use Livewire\Attributes\Locked;
 use QuackHost\Livery\Game;
 use QuackHost\Livery\People;
 use QuackHost\Livery\Power;
+use QuackHost\Livery\Standing;
 use QuackHost\Livery\Version;
 use QuackHost\Livery\Whose;
 
@@ -89,6 +90,7 @@ class AllServers extends Page
                 [$word, $color] = $known ? Power::of($server, $status ?? ContainerStatus::Missing) : ['', ''];
                 $game = Game::name($server);
                 $runs = implode(' ', array_filter([$server->egg->name === $game ? null : $server->egg->name, Version::kept($server)]));
+                $standing = Standing::of($server);
                 $port = Game::port($server);
                 $address = Game::address($server);
                 $owner = $names[$server->owner_id] ?? '';
@@ -100,9 +102,10 @@ class AllServers extends Page
                     'word' => $word,
                     'color' => $color,
                     'owner' => $owner,
-                    'address' => $address === null ? '' : $address . ($port === null ? '' : ":$port"),
+                    'address' => $address === null || $standing?->ended ? '' : $address . ($port === null ? '' : ":$port"),
                     'runs' => $runs === '' ? $game : "$game, $runs",
-                    'since' => $status === null ? null : Power::since($server, $status),
+                    // Its tag says that one has ended, and the column has room for one thing more.
+                    'since' => $standing?->ended ? "Kept until $standing->until" : ($standing?->line ?? ($status === null ? null : Power::since($server, $status))),
                     'find' => mb_strtolower(implode(' ', array_filter([$server->name, $owner, $server->user?->username, $server->user?->email, $address, $server->allocation?->ip_alias, $server->allocation?->address]))),
                 ];
             }),

@@ -18,6 +18,12 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
+// The pages are drawn as while Vite serves their styles, so it need not run.
+$hot = tempnam(sys_get_temp_dir(), 'timezone-hot-');
+file_put_contents($hot, 'http://127.0.0.1:5173');
+Illuminate\Support\Facades\Vite::useHotFile($hot);
+register_shutdown_function(fn () => @unlink($hot));
+
 $user = app(UserCreationService::class)->handle(['username' => 'timezone' . Str::random(4), 'email' => 'timezone-' . Str::random(6) . '@example.com', 'password' => Str::random(32)]);
 
 // One request from that user's browser, handled as a fresh one would be: what the account says after it, and how many

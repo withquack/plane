@@ -18,6 +18,12 @@ use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 
+// The pages are drawn as while Vite serves their styles, so it need not run.
+$hot = tempnam(sys_get_temp_dir(), 'server-profile-hot-');
+file_put_contents($hot, 'http://127.0.0.1:5173');
+Illuminate\Support\Facades\Vite::useHotFile($hot);
+register_shutdown_function(fn () => @unlink($hot));
+
 $logged = [];
 Event::listen(MessageLogged::class, function (MessageLogged $event) use (&$logged) {
     $logged[] = [$event->level, $event->message];

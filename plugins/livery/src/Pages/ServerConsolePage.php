@@ -2,13 +2,16 @@
 
 namespace QuackHost\Livery\Pages;
 
+use App\Extensions\Features\FeatureService;
 use App\Filament\Server\Pages\Console;
 use App\Filament\Server\Widgets\ServerCpuChart;
 use App\Filament\Server\Widgets\ServerDiskIoChart;
 use App\Filament\Server\Widgets\ServerMemoryChart;
 use App\Filament\Server\Widgets\ServerNetworkChart;
 use App\Filament\Server\Widgets\ServerOverview;
+use Filament\Facades\Filament;
 use Filament\Widgets\Widget;
+use QuackHost\Livery\Standing;
 
 /**
  * Pelican's console, as the drawing's: the log, the line for commands at its foot and what the server uses under it
@@ -16,6 +19,24 @@ use Filament\Widgets\Widget;
  */
 class ServerConsolePage extends Console
 {
+    /** That a server is suspended is said by its head and at the foot of its log, so it needs no banner over them. */
+    public function mount(): void
+    {
+        if (!Standing::of(Filament::getTenant())) {
+            parent::mount();
+        }
+    }
+
+    /** What Pelican offers to put right, such as an EULA to accept, writes to the server's files, which a suspended one keeps. */
+    public function boot(FeatureService $featureService): void
+    {
+        $this->featureService = $featureService;
+
+        if (!Standing::of(Filament::getTenant())) {
+            parent::boot($featureService);
+        }
+    }
+
     /** The buttons that start and stop the server are in its head, on every screen (Livewire\ServerHead). */
     protected function getDefaultHeaderActions(): array
     {

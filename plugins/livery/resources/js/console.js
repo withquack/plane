@@ -11,6 +11,8 @@
  * The log and the figures are one clock: a moment pointed at in a figure is marked in all three, and what the server
  * wrote then is lit in the log; pressed, the log goes there. A stretch dragged over fills all three figures, and the log
  * goes to what was written in it.
+ *
+ * A suspended server has no connection, and neither has one that has ended: its last log comes with the page.
  */
 
 /** How many lines are kept: more than anyone scrolls through, and few enough to stay quick. */
@@ -23,6 +25,8 @@ const COUNTED = 11000;
 const LEAST = 10 * 1000;
 /** How near its foot the log counts as at it, in pixels. */
 const FOOT = 8;
+/** What Wings closes the connection to a suspended server with. */
+const SUSPENDED = 4409;
 
 /* A line -------------------------------------------------------------------------------------------------------------- */
 
@@ -112,6 +116,9 @@ const pieces = (raw) => {
 const MINUTE = 60 * 1000;
 const DAY = 24 * 60 * MINUTE;
 
+/** Whether a stamp says its day, or its time alone. */
+const hasDay = ({ before }) => /\d{2,4}[-/]/.test(before);
+
 /** A stamp as a moment in UTC, were the server's clock so; one without a date, on the day that puts it nearest one. */
 const stamped = ({ before, time }, nearest) => {
     const [hours, minutes, seconds] = time.split(':').map(Number);
@@ -126,9 +133,10 @@ const stamped = ({ before, time }, nearest) => {
  * How far a server's clock is from UTC. Its log has no zone in it, and the same machine's containers differ: Java's write
  * by the machine's own zone, and one whose image knows no zones, as Bedrock's, by UTC. A line that comes as it is
  * written says so to the minute, and is remembered for the server in this browser. Until one does, it is told from the
- * line a start begins with, as the server is known to be up since then, or from a line that would be of the future.
+ * line a start begins with, as the server is known to be up since then, or from a line that would be of the future. A
+ * last log, of a server that has not run for days, tells nothing of it.
  */
-const makeClock = (uuid, started) => {
+const makeClock = (uuid, started, last) => {
     const key = `livery.clock.${uuid}`;
     const STARTS = /Starting (minecraft server version|Server)\b/;
     const step = (off, round = Math.round) => round(off / (15 * MINUTE)) * 15 * MINUTE;
@@ -144,7 +152,7 @@ const makeClock = (uuid, started) => {
         at: (stamp) => {
             const now = Date.now();
             const at = stamped(stamp, now + ahead) - ahead;
-            return !/\d{2,4}[-/]/.test(stamp.before) && at > now + 5 * MINUTE ? at - DAY : at;
+            return !hasDay(stamp) && at > now + 5 * MINUTE ? at - DAY : at;
         },
         /** From a line as it is written. Whether that moved the clock, so what is drawn is to be drawn anew. */
         hear: (stamp) => {
@@ -161,15 +169,20 @@ const makeClock = (uuid, started) => {
         /** From the lines a page opens with, where nothing better is known, or what is remembered can't be so: a clock moves
             with the summer, and a server to another machine. */
         guess: (lines) => {
+            if (last) return false;
             const start = started ? lines.findLast((line) => STARTS.test(line.textContent)) : null;
-            const last = lines.at(-1).stamp;
+            const newest = lines.at(-1).stamp;
             // How long after its container Minecraft says it starts, some minutes where it fetches itself first, and how far
             // the last line is from now, by the clock as it is thought to be.
             const after = start ? stamped(start.stamp, started + ahead) - started - ahead : 0;
-            const later = stamped(last, Date.now() + ahead) - Date.now() - ahead;
-            if (known && after > -2 * MINUTE && after < 20 * MINUTE && later < 2 * MINUTE) return false;
+            const later = stamped(newest, Date.now() + ahead) - Date.now() - ahead;
+            // A stamp with no day in it may be yesterday's, when nobody was on since. So it says nothing against a clock that is
+            // known, and moves one that isn't three hours at most: farther ahead than that, yesterday's is the likelier.
+            const ofFuture = later > 2 * MINUTE && hasDay(newest);
+            if (known && after > -2 * MINUTE && after < 20 * MINUTE && !ofFuture) return false;
             known = false;
-            const next = start ? step(after + ahead - MINUTE) : later > 2 * MINUTE ? ahead + step(later, Math.ceil) : ahead;
+            const moves = ofFuture || (later > 2 * MINUTE && later < 180 * MINUTE);
+            const next = start ? step(after + ahead - MINUTE) : moves ? ahead + step(later, Math.ceil) : ahead;
             const moved = next !== ahead;
             ahead = next;
             return moved;
@@ -308,10 +321,10 @@ const makeLog = (root, clock) => {
             add(line);
             if (moved) withStamps().forEach((one) => setTime(one, clock));
         },
-        /** One of QuackPlane's own: what happened to the server. */
-        own: (words, wrong = false) => {
+        /** One of QuackPlane's own: what happened to the server, just now, or before the page was opened, as its words say. */
+        own: (words, wrong = false, before = false) => {
             const line = element('p', wrong ? 'plane error' : 'plane', words);
-            line.dataset.at = Date.now();
+            if (!before) line.dataset.at = Date.now();
             add(line);
         },
         text: () => `${[...log.children].map((line) => (line.classList.contains('plane') ? 'QuackPlane ' : '') + line.textContent.replace(/\u00a0/g, ' ')).join('\n')}\n`,
@@ -382,6 +395,8 @@ const ofLimit = (value, limit) => `${value ? bytes(value) : '0'}${limit ? ` of $
 
 const makeFigures = (root, log, { uuid, cpuLimit, offline }) => {
     const tiles = root.querySelector('.lv-figures');
+    // Nothing runs on a server that has ended, so it has none.
+    if (!tiles) return { state: () => {}, push: () => {}, leave: () => {} };
     const limits = { memory: Number(tiles.dataset.memory) || 0, disk: Number(tiles.dataset.disk) || 0 };
     // Each sample is kept for five minutes, in this tab, so a line carries on from page to page.
     const key = `livery.figures.${uuid}`;
@@ -800,7 +815,7 @@ const makeOffer = (root, send) => {
 
 window.LiveryConsole = ($wire, about) => {
     const root = $wire.$el.querySelector('.lv-console');
-    const log = makeLog(root, makeClock(about.uuid, about.started));
+    const log = makeLog(root, makeClock(about.uuid, about.started, !!about.standing));
     const figures = makeFigures(root, log, { ...about, cpuLimit: () => Number($wire.$el.dataset.cpuLimit) });
 
     let socket;
@@ -912,10 +927,12 @@ window.LiveryConsole = ($wire, about) => {
             heard[event]?.(args?.[0]);
         };
         // Lost, it is opened again, and only said once that fails.
-        socket.onclose = () => {
+        socket.onclose = ({ code }) => {
             signed = false;
             followed = false;
             if (gone) return;
+            // Its machine says that the server is suspended: the head sees whether the panel does, and has the page drawn anew.
+            if (code === SUSPENDED) window.Livewire.dispatch('livery-look');
             if (tries >= 5) {
                 $wire.dispatchSelf('websocket-error');
                 return;
@@ -924,7 +941,12 @@ window.LiveryConsole = ($wire, about) => {
             retry = setTimeout(connect, 2000);
         };
     };
-    connect();
+    if (about.standing) {
+        const { log: lines, says } = about.standing;
+        if (lines) lines.forEach((line) => log.line(line, 0));
+        else log.own('The machine the server is on doesn\u2019t answer right now, so its last log isn\u2019t here.', false, true);
+        says.forEach((words) => log.own(words, false, true));
+    } else connect();
 
     $wire.on('sendAuthRequest', ({ token }) => tell('auth', [token]));
     $wire.on('sendServerCommand', ({ command }) => ask('send command', [command]));

@@ -53,7 +53,7 @@ final class Power
         return match ($server->status) {
             ServerState::Installing => ['Setting up', 'blue'],
             ServerState::RestoringBackup => ['Restoring', 'blue'],
-            ServerState::Suspended => ['Suspended', 'red'],
+            ServerState::Suspended => Standing::of($server)?->ended ? ['Ended', 'gray'] : ['Suspended', 'red'],
             ServerState::InstallFailed, ServerState::ReinstallFailed => ['Setup stopped', 'red'],
             default => match ($status ??= $server->retrieveStatus()) {
                 ContainerStatus::Running => ['Running', 'green'],
@@ -67,10 +67,15 @@ final class Power
 
     /**
      * "Up since 01:23", from how long Wings says it has run; "Crashed at 00:52"; "Stopped yesterday at 22:14", when the
-     * last thing anyone did to its power was to stop it. Nothing where none is known.
+     * last thing anyone did to its power was to stop it. A suspended server's or an ended one's own line (Standing), which
+     * its machine isn't asked for. Nothing where none is known.
      */
     public static function since(Server $server, ContainerStatus $status): ?string
     {
+        if ($standing = Standing::of($server)) {
+            return $standing->line;
+        }
+
         if ($server->isInConflictState() || $status === ContainerStatus::Missing) {
             return null;
         }

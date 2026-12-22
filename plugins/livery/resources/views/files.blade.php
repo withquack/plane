@@ -5,7 +5,9 @@
      phone's own Back, leads out of the file and up from the folder. On a phone nothing is dropped, so the strip is three
      buttons side by side, and what is done to an open file stands under it, where a thumb is.
 
-     The buttons that change files are drawn only for whoever may use them; the methods check it again. --}}
+     The buttons that change files are drawn only for whoever may use them; the methods check it again. While the server is
+     suspended they stay where they are, out of use, and once it has ended they are gone, with the strip, and the first
+     folder says until when it all is there and where to have it in one file ($has beside $may, $ends). --}}
 @php
     use QuackHost\Livery\Pages\ServerFiles;
 
@@ -14,7 +16,7 @@
     $entries = $first['entries'] ?? [];
     $count = count($entries) === 1 ? '1 item' : count($entries) . ' items';
     $hint = "to $upload each: bigger ones over SFTP" . ($worlds ? ', and worlds on Worlds.' : '.');
-    $data = ['first' => $first, 'may' => $may, 'disk' => $disk] + $about;
+    $data = ['first' => $first, 'may' => $may, 'disk' => $disk, 'unzips' => $has['create']] + $about;
     $says = match (true) {
         isset($first['trouble']), (bool) $path => '',
         default => "$count at the top." . ($disk === '' ? '' : " $disk"),
@@ -34,24 +36,24 @@
                 <span class="lv-files-back" x-show="path.length" @if (! $path) x-cloak @endif>@include('livery::back', ['to' => 'the folder it is in', 'press' => 'back()'])</span>
                 <h2 id="folder-name" class="lv-mono" x-text="where()">/{{ implode('', array_map(fn (string $step) => "$step/", $path)) }}</h2>
                 <span class="lv-helper lv-files-count" role="status" x-text="count()">{{ isset($first['trouble']) ? '' : $count }}</span>
-                @if ($may['create'])
-                    <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet lv-files-wide" x-on:click="create('folder')">New folder</button>
-                    <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet lv-files-wide" x-on:click="create('file')">New file</button>
+                @if ($has['create'])
+                    <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet lv-files-wide" @disabled(! $may['create']) x-on:click="create('folder')">New folder</button>
+                    <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet lv-files-wide" @disabled(! $may['create']) x-on:click="create('file')">New file</button>
                 @endif
             </div>
 
-            @if ($may['create'])
+            @if ($has['create'])
                 {{-- What it takes, until an upload is answered here, in its place. --}}
-                <div class="lv-files-drop" x-bind:class="{ 'lv-files-lit': dragging }">
+                <div class="lv-files-drop" x-bind:class="{ 'lv-files-lit': dragging && may.create }">
                     <span role="status" x-bind:class="{ 'lv-wrong': upload.wrong && ! sending() && ! many() }">
                         <span x-show="! uploadSays()"><span class="lv-files-mouse">Drop files here, up</span><span class="lv-files-finger">Files up</span> {{ $hint }}</span>
                         <span x-text="uploadSays()"></span>
                     </span>
-                    <button type="button" class="lv-btn lv-btn-sm lv-btn-second lv-files-phone" x-show="! sending() && ! many()" x-on:click="create('folder')">New folder</button>
-                    <button type="button" class="lv-btn lv-btn-sm lv-btn-second lv-files-phone" x-show="! sending() && ! many()" x-on:click="create('file')">New file</button>
-                    <label class="lv-btn lv-btn-sm lv-btn-second" x-show="! sending() && ! many()">
+                    <button type="button" class="lv-btn lv-btn-sm lv-btn-second lv-files-phone" @disabled(! $may['create']) x-show="! sending() && ! many()" x-on:click="create('folder')">New folder</button>
+                    <button type="button" class="lv-btn lv-btn-sm lv-btn-second lv-files-phone" @disabled(! $may['create']) x-show="! sending() && ! many()" x-on:click="create('file')">New file</button>
+                    <label @class(['lv-btn lv-btn-sm lv-btn-second', 'lv-btn-off' => ! $may['create']]) x-show="! sending() && ! many()">
                         Upload
-                        <input type="file" multiple class="fi-sr-only" x-on:change="chosen($event)" />
+                        <input type="file" multiple class="fi-sr-only" @disabled(! $may['create']) x-on:change="chosen($event)" />
                     </label>
                     <button type="button" class="lv-btn lv-btn-sm lv-btn-second" x-show="sending() && ! many()" x-cloak x-on:click="manager().cancelAll()">Stop</button>
                     <span class="lv-buttons" x-show="many()" x-cloak>
@@ -131,16 +133,16 @@
                 {{-- The answer to Save: there, empty, from the first frame, so nothing moves when it speaks. --}}
                 <span role="status" class="lv-helper lv-files-says" x-text="right.says || (dirty() ? '' : savedAt)"></span>
                 <span class="lv-buttons" x-show="(open || path.length) && ! renaming && ! asking" @if (! $open && ! $path) x-cloak @endif>
-                    @if ($may['update'])
-                        <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet lv-files-wide" x-bind:disabled="right.busy" x-on:click="startRename()">Rename</button>
+                    @if ($has['update'])
+                        <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet lv-files-wide" @disabled(! $may['update']) x-bind:disabled="right.busy || ! may.update" x-on:click="startRename()">Rename</button>
                     @endif
                     @if ($may['read'])
                         <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet lv-files-wide" x-show="open || may.pack" x-bind:disabled="right.busy" x-on:click="download()">Download</button>
                     @endif
-                    @if ($may['remove'])
-                        <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet lv-files-wide" x-bind:disabled="right.busy" x-on:click="asking = 'delete'">Delete</button>
+                    @if ($has['remove'])
+                        <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet lv-files-wide" @disabled(! $may['remove']) x-bind:disabled="right.busy || ! may.remove" x-on:click="asking = 'delete'">Delete</button>
                     @endif
-                    @if ($may['update'])
+                    @if ($has['update'])
                         <button type="button" class="lv-btn lv-btn-sm lv-btn-main" x-show="isText()" x-cloak x-bind:disabled="! dirty() || right.busy" x-on:click="save()">Save</button>
                     @endif
                 </span>
@@ -180,6 +182,12 @@
             <div class="lv-panel-body lv-secondary" x-show="! open" @if ($open) x-cloak @endif>
                 <p x-text="facts()" x-show="facts()" @if ($says === '') x-cloak @endif>{{ $says }}</p>
 
+                @if ($ends !== null)
+                    <div class="lv-files-moving" x-show="! path.length" @if ($path) x-cloak @endif>
+                        <p>Everything here is deleted on {{ $ends }}. @if ($backups)A backup holds all of it in one file: download one on <a {{ \Filament\Support\generate_href_html($backups) }} class="lv-link">Backups</a>.@else Download what you want to keep.@endif</p>
+                    </div>
+                @endif
+
                 @if ($moving)
                     <div class="lv-files-moving" x-show="! path.length" @if ($path) x-cloak @endif>
                         <p>Moving in from another host?</p>
@@ -195,8 +203,8 @@
             <div class="lv-panel-body lv-secondary" x-show="open && ! isText()" x-cloak>
                 <p x-text="tells()"></p>
                 <div class="lv-buttons lv-files-does">
-                    @if ($may['create'])
-                        <button type="button" class="lv-btn lv-btn-main" x-show="open?.kind === 'archive'" x-bind:disabled="right.busy" x-on:click="unzip()">Unzip here</button>
+                    @if ($has['create'])
+                        <button type="button" class="lv-btn lv-btn-main" x-show="open?.kind === 'archive'" @disabled(! $may['create']) x-bind:disabled="right.busy || ! may.create" x-on:click="unzip()">Unzip here</button>
                     @endif
                     @if ($may['read'])
                         <button type="button" class="lv-btn lv-btn-second" x-on:click="download()">Download</button>
@@ -223,16 +231,16 @@
             </div>
 
             {{-- On a phone, what is done to the open file or folder: under it, so its name has the head to itself. --}}
-            @if ($may['update'] || $may['read'] || $may['remove'])
+            @if ($has['update'] || $may['read'] || $has['remove'])
                 <div class="lv-files-foot" x-show="(open || path.length) && ! renaming && ! asking" @if (! $open && ! $path) x-cloak @endif>
-                    @if ($may['update'])
-                        <button type="button" class="lv-btn lv-btn-sm lv-btn-second" x-bind:disabled="right.busy" x-on:click="startRename()">Rename</button>
+                    @if ($has['update'])
+                        <button type="button" class="lv-btn lv-btn-sm lv-btn-second" @disabled(! $may['update']) x-bind:disabled="right.busy || ! may.update" x-on:click="startRename()">Rename</button>
                     @endif
                     @if ($may['read'])
                         <button type="button" class="lv-btn lv-btn-sm lv-btn-second" x-show="open ? isText() : may.pack" x-bind:disabled="right.busy" x-on:click="download()">Download</button>
                     @endif
-                    @if ($may['remove'])
-                        <button type="button" class="lv-btn lv-btn-sm lv-btn-second" x-bind:disabled="right.busy" x-on:click="asking = 'delete'">Delete</button>
+                    @if ($has['remove'])
+                        <button type="button" class="lv-btn lv-btn-sm lv-btn-second" @disabled(! $may['remove']) x-bind:disabled="right.busy || ! may.remove" x-on:click="asking = 'delete'">Delete</button>
                     @endif
                 </div>
             @endif

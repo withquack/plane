@@ -2,6 +2,10 @@
 
 namespace QuackHost\Livery\Livewire;
 
+use App\Filament\Server\Resources\Backups\BackupResource;
+use App\Filament\Server\Resources\Backups\Pages\ListBackups;
+use App\Filament\Server\Resources\Files\FileResource;
+use App\Filament\Server\Resources\Files\Pages\ListFiles;
 use App\Models\Server;
 use Filament\Actions\Concerns\InteractsWithActions;
 use Filament\Actions\Contracts\HasActions;
@@ -17,6 +21,7 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Component;
 use QuackHost\Livery\Pages\ServerSettings;
+use QuackHost\Livery\Standing;
 
 /**
  * QuackPlane's navbar, in the place of Filament's bar along the top: quack.host's strip, at its sizes and inside its
@@ -27,7 +32,8 @@ use QuackHost\Livery\Pages\ServerSettings;
  * A server has nine screens, as many as there are keys for them, one short word each, so they fit on one line from
  * 1056px; below that they are in a menu under the strip. Each is shown only to whoever may use it, which the pages
  * themselves say. What is set once, the software, the ports, the databases, shares Settings, and who did what is on
- * Staff, so Pelican's pages for those have no place of their own here (LEFT_OUT).
+ * Staff, so Pelican's pages for those have no place of their own here (LEFT_OUT). A suspended server keeps four of them,
+ * and so does one that has ended (Standing).
  */
 class Navbar extends Component implements HasActions, HasSchemas
 {
@@ -97,10 +103,22 @@ class Navbar extends Component implements HasActions, HasSchemas
         }
 
         $current = self::UNDER[$this->here] ?? [$this->here];
+        $server = Filament::getTenant();
+        $standing = Standing::of($server) !== null;
+
+        // Pelican takes these two away from a server it holds, for whatever reason: a page in their place may stay open.
+        if ($server instanceof Server && $server->isInConflictState()) {
+            foreach ([ListFiles::class => FileResource::class, ListBackups::class => BackupResource::class] as $page => $resource) {
+                if (!$resource::canAccess() && Standing::way($page)) {
+                    $items = $items->concat($resource::getNavigationItems());
+                }
+            }
+        }
 
         return $items
-            ->map(fn (NavigationItem $item) => ['screen' => $screen = self::screenOf((string) $item->getUrl()), 'label' => $item->getLabel(), 'url' => $item->getUrl(), 'note' => in_array($screen, self::NOTED, true) ? (string) $item->getBadge() : ''])
-            ->reject(fn (array $item) => $item['screen'] === '' || in_array($item['screen'], self::LEFT_OUT, true))
+            ->map(fn (NavigationItem $item) => ['screen' => self::screenOf((string) $item->getUrl()), 'item' => $item])
+            ->reject(fn (array $item) => $item['screen'] === '' || in_array($item['screen'], self::LEFT_OUT, true) || ($standing && !in_array($item['screen'], Standing::SCREENS, true)))
+            ->map(fn (array $item) => ['screen' => $item['screen'], 'label' => $item['item']->getLabel(), 'url' => $item['item']->getUrl(), 'note' => in_array($item['screen'], self::NOTED, true) ? (string) $item['item']->getBadge() : ''])
             // Filament asks Pelican's own page who may open it, which lets everyone into Settings; ours has the say.
             ->reject(fn (array $item) => $item['screen'] === 'settings' && !ServerSettings::canAccess())
             // A page some other plugin adds stands after ours, rather than nowhere.

@@ -22,6 +22,12 @@ use Illuminate\Support\Facades\Event;
 use Laravel\Socialite\Facades\Socialite;
 use Laravel\Socialite\Two\AbstractProvider;
 
+// The pages are drawn as while Vite serves their styles, so it need not run.
+$hot = tempnam(sys_get_temp_dir(), 'stale-callback-hot-');
+file_put_contents($hot, 'http://127.0.0.1:5173');
+Illuminate\Support\Facades\Vite::useHotFile($hot);
+register_shutdown_function(fn () => @unlink($hot));
+
 $provider = 'livery-test';
 $sub = 'test-sub-' . bin2hex(random_bytes(4));
 

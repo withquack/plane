@@ -47,6 +47,12 @@
         </div>
     @endif
 
+    {{-- An ended server's one way back, while its files are kept: where it is paid for again. Not in orange, as nothing here
+         asks it of its owner: taking the world home is as good. --}}
+    @if ($back)
+        <a href="{{ $back }}" class="lv-btn lv-btn-second lv-head-back">Bring it back</a>
+    @endif
+
     @if ($forcing)
         {{-- From 1056px its two lines stand beside its buttons, Keep waiting under Force stop, so a third press changes
              nothing; below that it is stacked, as every other question is. --}}
@@ -71,8 +77,9 @@
         <span wire:key="count" wire:init="count" hidden></span>
     @endif
 
-    {{-- Asked again while something goes on. An element of its own, as Livewire only pauses a poll taken off one. --}}
+    {{-- Asked again while something goes on. An element of its own, as Livewire only pauses a poll taken off one. A suspended
+         server's owner pays in another window, so it is asked as they come back to this one, too. --}}
     @if ($look)
-        <span wire:key="look-{{ $look }}" wire:poll.{{ $look }}="look" hidden></span>
+        <span wire:key="look-{{ $look }}" wire:poll.{{ $look }}="look" @if ($standing !== '') x-data x-on:visibilitychange.document="document.hidden || $wire.look()" @endif hidden></span>
     @endif
 </header>

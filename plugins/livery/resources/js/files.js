@@ -548,9 +548,9 @@ const files = () => {
             const { name, size, kind, into } = this.open;
             if (kind === 'big') return `${name} is ${size}. The editor opens text up to ${this.about.editLimit}, so download it to read it.`;
             if (kind !== 'archive') return `${name} is not text, so it can't be opened here. It is ${size}.`;
-            return into[1]
-                ? `${name} is a packed file of ${size}. Unzipped, it stands as ${into[0]}, beside it.`
-                : `${name} is an archive of ${size}. Unzipped, what is in it stands in ${into[0]}/, beside it.`;
+            const what = `${name} is ${into[1] ? 'a packed file' : 'an archive'} of ${size}.`;
+            if (!this.about.unzips) return what;
+            return `${what} Unzipped, ${into[1] ? `it stands as ${into[0]}` : `what is in it stands in ${into[0]}/`}, beside it.`;
         },
 
         question() {

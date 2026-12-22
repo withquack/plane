@@ -20,6 +20,7 @@ use QuackHost\Livery\People;
 use QuackHost\Livery\Players;
 use QuackHost\Livery\Power;
 use QuackHost\Livery\SetUpAgain;
+use QuackHost\Livery\Standing;
 
 /**
  * The head of a server's screens, as the drawing's (drawings/plane, components/server-head.astro in design): what it
@@ -40,6 +41,10 @@ use QuackHost\Livery\SetUpAgain;
  * It also sees a server taken up by something longer: set up again (SetUpAgain) or restored. Pelican then refuses every
  * screen but the console, the open one's next request too, so whoever is on another is brought there, where it goes on.
  * A plugin whose own screen stays open meanwhile says so ($open).
+ *
+ * A suspended server's line says why it is, if the reader is told, and its buttons are out of use. One that has ended has
+ * no address and nothing to start: its owner has the one way back in their place (Standing). It looks now and then
+ * whether that is still so, as an invoice is paid in another window, and the page is loaded anew once it isn't.
  */
 class ServerHead extends Component
 {
@@ -82,6 +87,10 @@ class ServerHead extends Component
     #[Locked]
     public bool $onConsole = false;
 
+    /** How it stood as the page was drawn (Standing::word). */
+    #[Locked]
+    public string $standing = '';
+
     /** "3 of 20 on", while it runs, as that is who a press on Stop or Restart sends off; where the game says. */
     #[Locked]
     public string $playing = '';
@@ -99,6 +108,7 @@ class ServerHead extends Component
         $this->onConsole = request()->routeIs('filament.server.pages.console');
         $this->route = (string) request()->route()?->getName();
         $this->awaiting = SetUpAgain::asked($this->server) !== null;
+        $this->standing = Standing::word($this->server);
     }
 
     /** Settings began it, so it is watched from now. */
@@ -146,21 +156,32 @@ class ServerHead extends Component
         $this->server->refresh();
     }
 
-    /** Asked again while something goes on: the state as Wings has it now. */
+    /** Asked again while something goes on, or as the console's connection is refused: the state as Wings has it now. */
+    #[On('livery-look')]
     public function look(): void
     {
         $this->server->refresh();
         $this->server->forgetStatus();
 
-        $open = self::$open[$this->route] ?? null;
-
-        if (!$this->onConsole && $this->server->isInConflictState() && ($open === null || $this->server->status !== $open)) {
+        if (!$this->onConsole && $this->server->isInConflictState() && !$this->stays()) {
             $this->redirect(Console::getUrl(tenant: $this->server));
+        } elseif (Standing::word($this->server) !== $this->standing) {
+            // Every part of the page is another now. The browser has the address: Files writes it as folders are opened.
+            $this->js('window.location.reload()');
         } elseif ($this->awaiting && SetUpAgain::asked($this->server) === null) {
             // Its backup failed, so nothing was changed, or it is done already: Settings says which.
             $this->awaiting = false;
             $this->dispatch('livery-set-up-over');
         }
+    }
+
+    /** Whether this screen is one that stays open in the state that closes the rest. */
+    private function stays(): bool
+    {
+        $open = self::$open[$this->route] ?? null;
+
+        return ($open !== null && $this->server->status === $open)
+            || (Standing::of($this->server) && in_array(explode('.', $this->route)[3] ?? '', Standing::SCREENS, true));
     }
 
     public function start(): void
@@ -259,6 +280,8 @@ class ServerHead extends Component
             }
         }
 
+        $standing = Standing::of($this->server);
+        $ended = (bool) $standing?->ended;
         $busy = $this->expects !== null || $status->isStartingOrStopping();
         // A start that ended with the server down: that it crashed is told to the panel a moment after it is down
         // (Power::crashesFrom), so it is looked at once more.
@@ -283,16 +306,18 @@ class ServerHead extends Component
             'lost' => $lost,
             'wait' => $wait . ($this->restarts ? ' The restart then goes on, so the server starts again by itself.' : ''),
             'game' => Game::name($this->server),
-            'address' => Game::address($this->server),
-            'port' => Game::port($this->server),
-            'since' => $busy ? null : Power::since($this->server, $status),
+            'address' => $ended ? null : Game::address($this->server),
+            'port' => $ended ? null : Game::port($this->server),
+            'since' => $busy && !$standing ? null : Power::since($this->server, $status),
             'owner' => $this->server->owner_id === user()?->id ? null : ($this->server->user ? People::name($this->server->user) : null),
+            'back' => $standing?->back,
             'look' => match (true) {
+                $standing !== null => '30s',
                 $busy, $settles => '2s',
                 $this->awaiting, in_array($this->server->status, [ServerState::Installing, ServerState::RestoringBackup], true) => '5s',
                 default => null,
             },
-            'buttons' => array_filter([
+            'buttons' => $ended ? [] : array_filter([
                 'start' => $may(SubuserPermission::ControlStart) ? ['Start', $free && !$busy && $status->isStartable()] : null,
                 'restart' => $may(SubuserPermission::ControlRestart) ? ['Restart', $free && !$busy && $status === ContainerStatus::Running] : null,
                 'stop' => $may(SubuserPermission::ControlStop) ? ['Stop', $free && in_array($status, [ContainerStatus::Running, ContainerStatus::Starting], true)] : null,

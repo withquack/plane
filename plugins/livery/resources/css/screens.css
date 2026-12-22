@@ -562,6 +562,7 @@
     margin-top: 0.25rem;
     column-gap: 1rem;
     color: #c6c6c6;
+    text-wrap: pretty;
 
     & .lv-mono {
         color: #f4f4f4;
@@ -579,6 +580,11 @@
     grid-auto-flow: column;
     grid-auto-columns: minmax(0, 1fr);
     gap: 0.5rem;
+    width: 100%;
+}
+
+/* An ended server's way back, in their place. */
+.lv-head-back {
     width: 100%;
 }
 
@@ -666,6 +672,10 @@
     .lv-head-power {
         width: auto;
         grid-auto-columns: 7rem;
+    }
+
+    .lv-head-back {
+        width: auto;
     }
 }
 
@@ -770,7 +780,8 @@
         min-width: calc-size(max-content, round(up, size, 4px));
     }
 
-    &:disabled {
+    &:disabled,
+    &.lv-btn-off {
         color: #c6c6c6;
         pointer-events: none;
     }
@@ -821,7 +832,8 @@
         outline-offset: -4px;
     }
 
-    &:disabled {
+    &:disabled,
+    &.lv-btn-off {
         border-color: #6f6f6f;
     }
 }
@@ -1322,6 +1334,13 @@ select.lv-field {
 @media (min-width: 66rem) {
     .lv-log {
         height: calc(round(down, max(16rem, 100dvh - 384px), 20px) + 12px);
+    }
+}
+
+/* An ended server has no figures, so its last log takes their room too. */
+@media (min-width: 42rem) {
+    .lv-console-last .lv-log {
+        height: calc(round(down, max(16rem, 100dvh - 224px), 20px) + 12px);
     }
 }
 
