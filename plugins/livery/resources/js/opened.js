@@ -30,8 +30,8 @@ export const cover = (on) => {
             window.scrollTo({ top: on ? 0 : top, behavior: 'instant' });
         }),
     );
-    // Back in the list, the focus is on what was pressed in it.
-    if (!on && from && from !== document.body) window.Livery.giveNext(() => from);
+    // Back in the list, the focus is on what was pressed in it, unless the screen gives it to something else.
+    if (!on && from && from !== document.body) window.Livery.giveNext(() => from, { yields: true });
 };
 
 const opened = (_el, { expression }, { evaluateLater, effect, cleanup }) => {

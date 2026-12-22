@@ -8,7 +8,7 @@ use Closure;
 /**
  * Who is on a server, for the list of servers: how many, of how many places, the names the game gives, and how many ask
  * to be let in. livery knows no game's protocol, so a plugin that does says how to tell (Players::from), and without
- * one, or for a server it can't tell of, the list leaves it out.
+ * one, or for a game it doesn't know, the list leaves it out.
  */
 final class Players
 {
@@ -21,15 +21,19 @@ final class Players
         self::$tell = $tell;
     }
 
-    /** @return array{playing: ?int, places: ?int, names: string[], asking: int} */
+    /** @return array{playing: ?int, places: ?int, names: string[], asking: int, counted: bool} counted: whether its game is one that can be asked at all */
     public static function of(Server $server): array
     {
-        return (self::$tell ? (self::$tell)($server) : null) ?? ['playing' => null, 'places' => null, 'names' => [], 'asking' => 0];
+        $told = self::$tell ? (self::$tell)($server) : null;
+
+        return ($told ?? ['playing' => null, 'places' => null, 'names' => [], 'asking' => 0]) + ['counted' => $told !== null];
     }
 
-    /** Who is on, by name: three at most, and how many more. @param string[] $names */
+    /** Who is on, by name, as the game gives them in another order each time: three at most, and how many more. @param string[] $names */
     public static function named(array $names): string
     {
+        natcasesort($names);
+
         return count($names) > 4 ? implode(', ', array_slice($names, 0, 3)) . ' and ' . (count($names) - 3) . ' more' : implode(', ', $names);
     }
 }

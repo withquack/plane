@@ -1912,7 +1912,8 @@ select.lv-field {
         outline-offset: 2px;
     }
 
-    &:disabled {
+    &:disabled,
+    &[aria-disabled="true"] {
         border-color: #6f6f6f;
         cursor: default;
 

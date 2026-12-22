@@ -107,7 +107,11 @@ class ServerList extends ListServers
                 'game' => Game::name($server),
                 // "Paper 1.21.1", or either alone where the other isn't known or is the game's own name.
                 'runs' => implode(' ', array_filter([$server->egg->name === Game::name($server) ? null : $server->egg->name, Version::of($server)])),
-                'on' => $runs && $players['playing'] !== null ? "{$players['playing']} of {$players['places']} on" : null,
+                'on' => match (true) {
+                    !$runs || !$players['counted'] => null,
+                    $players['playing'] === null => "Can't tell who is on",
+                    default => "{$players['playing']} of {$players['places']} on",
+                },
                 'names' => $runs ? Players::named($players['names']) : '',
                 'memory' => $runs && $memory > 0 ? ['share' => $limit ? min(100, $memory / $limit * 100) : 0, 'words' => self::ofLimit($memory, $limit) . ' memory'] : null,
                 'island' => self::island($server, $status, $players['playing']),

@@ -87,8 +87,12 @@ const giveBack = (spot) => {
     const panel = panelOf(spot);
     const beside = panel || !spot.within.length ? [] : there(spot.within[0].group);
     const next = own ?? titleIn(panel) ?? beside.find(inUse) ?? beside[0] ?? further.find((one) => one) ?? titleIn(document.querySelector('main'));
+    if (!next) return;
+    const title = titleIn(next);
+    // A panel that is being read has its title once it is, and then that has the focus.
+    if (!title && asked && next.querySelector('h1, h2, h3')) return void setTimeout(look, SENDING / 2);
     // A label over a field of its own, as Upload is: the field is what is pressed.
-    if (next) give(titleIn(next) ?? next.control ?? next);
+    give(title ?? next.control ?? next);
 };
 
 /* ---- Never lost ------------------------------------------------------------------------------------------------- */
@@ -99,8 +103,9 @@ let had = null;
 let pressed = null;
 /** How many requests of Livewire's are under way. */
 let asked = 0;
-/** How many places a screen is about to give it to by itself, a moment from now. */
+/** How many places a screen is about to give it to by itself, a moment from now, and how many it has given it to. */
 let promised = 0;
+let given = 0;
 
 const settle = () => {
     if (!had || !nowhere() || promised) return;
@@ -158,20 +163,25 @@ else document.addEventListener('livewire:init', drawing);
 
 /* ---- Given by a screen ------------------------------------------------------------------------------------------ */
 
-/** What a finder finds has it next, once what a press brings is there. Where that isn't shown, it goes where it would have. */
-const giveNext = (find, { scroll = false } = {}) => {
+/**
+ * What a finder finds has it next, once what a press brings is there. Where that isn't shown, it goes where it would have.
+ * What `yields` waits for any other place given meanwhile, and leaves it that: back in a list, it is on what was pressed
+ * there, unless what was then pressed has it go elsewhere.
+ */
+const giveNext = (find, { scroll = false, yields = false } = {}) => {
+    const before = given;
     promised += 1;
-    window.Alpine.nextTick(() =>
-        requestAnimationFrame(() =>
-            setTimeout(() => {
-                promised -= 1;
-                const one = find();
-                if (!shown(one)) return look();
-                give(one);
-                if (scroll) one.scrollIntoView({ block: 'nearest', behavior: 'instant' });
-            }),
-        ),
-    );
+    const now = () =>
+        setTimeout(() => {
+            promised -= 1;
+            if (yields && given > before) return;
+            const one = find();
+            if (!shown(one)) return look();
+            given += 1;
+            give(one);
+            if (scroll) one.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+        });
+    window.Alpine.nextTick(() => requestAnimationFrame(yields ? () => requestAnimationFrame(now) : now));
 };
 
 /** What has this id: a title, where what was pressed is there still but over something else, or a field to be written in. */
@@ -180,9 +190,9 @@ const goTo = (id, options) => giveNext(() => document.getElementById(id), option
 /** The one at this place among those in a screen that a selector finds, once they are drawn again. */
 const giveNth = (root, selector, at) => giveNext(() => [...root.querySelectorAll(selector)].filter(shown)[at]);
 
-// For the other scripts, our plugins' too, and for a page's own methods: $this->dispatch('livery-go-to', id: 'chosen-title').
+// For the other scripts, our plugins' too, and for a page's own methods: $this->dispatch('livery-go-to', id: 'chosen-title', scroll: true).
 window.Livery = { ...window.Livery, giveNext, goTo, giveNth };
-window.addEventListener('livery-go-to', ({ detail }) => goTo(detail.id));
+window.addEventListener('livery-go-to', ({ detail }) => goTo(detail.id, detail));
 
 /* ---- One press -------------------------------------------------------------------------------------------------- */
 
