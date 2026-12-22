@@ -73,10 +73,10 @@
             </div>
 
             {{-- Asked here, as what asks it is pressed in the list or in this head. --}}
-            <div class="lv-schedules-leave" role="alert" x-show="asking === 'leave'" x-cloak>
+            <div class="lv-schedules-leave" role="alert" x-show="asking === 'leave'" x-cloak x-question>
                 <p x-text="fresh ? 'The new schedule isn’t saved.' : `“${chosen?.name}” has changes that aren’t saved.`"></p>
                 <span class="lv-buttons">
-                    <button type="button" class="lv-btn lv-btn-sm lv-btn-main" x-bind:disabled="busy" x-on:click="saveAndGo()">Save and go on</button>
+                    <button type="button" class="lv-btn lv-btn-sm lv-btn-main" x-bind:aria-disabled="busy" x-on:click="saveAndGo()">Save and go on</button>
                     <button type="button" class="lv-btn lv-btn-sm lv-btn-second" x-on:click="go()" x-text="fresh ? 'Discard it' : 'Discard changes'">Discard changes</button>
                     <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet" x-on:click="stay()">Cancel</button>
                 </span>
@@ -195,7 +195,7 @@
                                         />
                                         <span class="lv-helper" x-show="step.kind !== 'command'" x-text="stepSays(step)"></span>
                                     </span>
-                                    <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet" x-bind:aria-label="`Remove step ${index + 1}`" x-bind:aria-disabled="draft.steps.length === 1" x-on:click="removeStep(step)">Remove</button>
+                                    <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet" data-remove x-bind:aria-label="`Remove step ${index + 1}`" x-bind:aria-disabled="draft.steps.length === 1" x-on:click="removeStep(step)">Remove</button>
                                     <p
                                         class="lv-hint lv-schedules-note"
                                         x-bind:class="{ 'lv-wrong': stepFault(step), 'lv-schedules-note-text': faults[`text-${step.key}`] && ! faults[`time-${step.key}`] }"
@@ -242,16 +242,16 @@
                             <button type="button" class="lv-btn lv-btn-quiet" x-show="! fresh" x-bind:aria-disabled="dirty() || busy || down" @if ($down) aria-disabled="true" @endif x-on:click="runNow()">Run now</button>
                         @endif
                         @if ($may['remove'])
-                            <button type="button" class="lv-btn lv-btn-quiet" x-show="! fresh" x-ref="delete" x-on:click="askDelete()">Delete</button>
+                            <button type="button" class="lv-btn lv-btn-quiet" x-show="! fresh" x-on:click="asking = 'delete'">Delete</button>
                         @endif
                         <button type="button" class="lv-btn lv-btn-quiet" x-show="fresh" x-cloak x-on:click="discard()">Discard</button>
                     </span>
                     <p class="lv-answer" role="status" x-bind:class="{ 'lv-wrong': answer.wrong }" x-text="dirty() && ! answer.wrong && ! busy ? '' : answer.text"></p>
                 </div>
-                <div class="lv-act" x-show="asking === 'delete'" x-cloak role="alert">
+                <div class="lv-act" x-show="asking === 'delete'" x-cloak x-question role="alert">
                     <span class="lv-schedules-do">
-                        <button type="button" class="lv-btn lv-btn-main" x-ref="yes" x-bind:aria-disabled="busy" x-on:click="remove()">Delete it</button>
-                        <button type="button" class="lv-btn lv-btn-quiet" x-on:click="keep()">Keep it</button>
+                        <button type="button" class="lv-btn lv-btn-main" x-bind:aria-disabled="busy" x-on:click="remove()">Delete it</button>
+                        <button type="button" class="lv-btn lv-btn-quiet" x-on:click="asking = null">Keep it</button>
                     </span>
                     <p x-text="`Delete “${chosen?.name}”? It stops running, and its steps are gone.`"></p>
                 </div>

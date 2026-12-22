@@ -61,10 +61,10 @@
                     @endforeach
                     <span class="lv-staff-end">@if ($mayRemove && ! $self && $removing !== $member->id)<button type="button" class="lv-btn lv-btn-sm lv-btn-quiet" aria-label="Remove {{ $name }}" wire:click="askRemove({{ $member->id }})">Remove</button>@endif</span>
                     @if ($removing === $member->id)
-                        <div class="lv-staff-ask" role="alert">
+                        <div class="lv-staff-ask" role="alert" x-question>
                             <p>Remove {{ $name }}? They lose access to {{ $server->name }} at once.</p>
                             <span class="lv-buttons">
-                                <button type="button" class="lv-btn lv-btn-sm lv-btn-main" wire:click="remove" wire:loading.attr="disabled">Remove {{ $name }}</button>
+                                <button type="button" class="lv-btn lv-btn-sm lv-btn-main" wire:click="remove" wire:loading.attr="aria-disabled">Remove {{ $name }}</button>
                                 <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet" wire:click="askRemove(null)">Cancel</button>
                             </span>
                         </div>
@@ -81,7 +81,7 @@
                         <span class="lv-helper">You and your staff</span>
                     </div>
                     @forelse ($acts as $act)
-                        <div class="lv-row lv-act-row" wire:key="act-{{ $act['id'] }}">
+                        <div class="lv-row lv-act-row" id="act-{{ $act['id'] }}" wire:key="act-{{ $act['id'] }}">
                             <span class="lv-initial" style="background: {{ ServerStaff::tint($act['by']) }}" aria-hidden="true">{{ $initial($act['by']) }}</span>
                             {{-- What was done is escaped where it is put into its sentence (ActivityLog::getLabel). --}}
                             <span>{{ $act['by'] }} {!! $act['did'] !!}</span>
@@ -91,7 +91,7 @@
                         <p class="lv-panel-line">Nothing yet.</p>
                     @endforelse
                     @if ($more)
-                        <div class="lv-panel-foot"><button type="button" class="lv-btn lv-btn-sm lv-btn-quiet" wire:click="older" wire:loading.attr="disabled">Show older</button></div>
+                        <div class="lv-panel-foot"><button type="button" class="lv-btn lv-btn-sm lv-btn-quiet" wire:click="older" wire:loading.attr="aria-disabled">Show older</button></div>
                     @endif
                 </section>
             @endif
@@ -115,7 +115,7 @@
                             @endforeach
                         </fieldset>
                         <div class="lv-act">
-                            <button type="submit" class="lv-btn lv-btn-main" wire:loading.attr="disabled" wire:target="invite">Send invite</button>
+                            <button type="submit" class="lv-btn lv-btn-main" wire:loading.attr="aria-disabled" wire:target="invite">Send invite</button>
                             <p role="status" @class(['lv-answer', 'lv-wrong' => $answer[1]])>{{ $answer[0] }}</p>
                         </div>
                     </form>

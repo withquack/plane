@@ -106,6 +106,16 @@ svg.fi-icon,
     outline-offset: -2px;
 }
 
+/* What has it is never under the navbar, pinned at the top. */
+html {
+    scroll-padding-top: 5rem;
+}
+
+/* Words given the focus (focus.js), a title or what came in a button's place, are nothing to press, so they show none. */
+:not(button, a, input, select, textarea)[tabindex="-1"]:focus-visible {
+    outline: none;
+}
+
 /* Pelican's footer, a copyright line and a link to its team, gives the reader nothing to act on. */
 .fi-main-ctn > footer,
 .fi-simple-layout > footer {
@@ -1874,7 +1884,8 @@ div.fi-select-input {
         background: #393939;
     }
 
-    &:disabled {
+    &:disabled,
+    &[aria-disabled="true"] {
         color: #8d8d8d;
     }
 }

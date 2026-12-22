@@ -4,22 +4,6 @@
  */
 
 .lv-schedules {
-    /* Out of use, and still where the keyboard is: one that takes itself out of use as it is pressed keeps the focus. */
-    & .lv-btn[aria-disabled="true"] {
-        color: #a8a8a8;
-        pointer-events: none;
-
-        &.lv-btn-main {
-            background: #393939;
-            color: #c6c6c6;
-        }
-
-        &.lv-btn-second {
-            border-color: #6f6f6f;
-            color: #c6c6c6;
-        }
-    }
-
     & fieldset {
         min-width: 0;
         margin: 0;

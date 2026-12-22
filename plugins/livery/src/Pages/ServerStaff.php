@@ -16,6 +16,7 @@ use App\Services\Subusers\SubuserCreationService;
 use App\Services\Subusers\SubuserDeletionService;
 use App\Services\Subusers\SubuserUpdateService;
 use Filament\Facades\Filament;
+use Illuminate\Database\Eloquent\Builder;
 use Livewire\Attributes\Locked;
 use QuackHost\Livery\People;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
@@ -148,9 +149,15 @@ class ServerStaff extends ListSubusers
         $this->answer = ["Invited $email at {$this->now()}.", false];
     }
 
+    /** Ten more of Activity. Once there are no more to ask for, the first of them has the focus the button had. */
     public function older(): void
     {
+        $this->allow(SubuserPermission::ActivityRead);
+        $next = $this->acts()->skip($this->shown)->limit(self::ROWS + 1)->pluck('id');
         $this->shown += self::ROWS;
+        if ($next->isNotEmpty() && $next->count() <= self::ROWS) {
+            $this->dispatch('livery-go-to', id: "act-{$next->first()}");
+        }
     }
 
     /** @return array<string, mixed> */
@@ -160,7 +167,7 @@ class ServerStaff extends ListSubusers
         $can = fn (SubuserPermission $permission) => (bool) user()?->can($permission, $server);
 
         $acts = $can(SubuserPermission::ActivityRead)
-            ? ActivityResource::getEloquentQuery()->whereNotNull('actor_id')->latest('timestamp')->limit($this->shown + 1)->get()
+            ? $this->acts()->limit($this->shown + 1)->get()
             : null;
 
         $members = $server->subusers()->with('user')->get()->filter(fn (Subuser $one) => $one->user !== null)->values();
@@ -185,6 +192,12 @@ class ServerStaff extends ListSubusers
             ]),
             'more' => ($acts?->count() ?? 0) > $this->shown,
         ];
+    }
+
+    /** @return Builder<ActivityLog> what someone did to the server, newest first */
+    private function acts(): Builder
+    {
+        return ActivityResource::getEloquentQuery()->whereNotNull('actor_id')->latest('timestamp');
     }
 
     /** Whether someone has all of a permission, some of it or none: "on", "some" or "off". */

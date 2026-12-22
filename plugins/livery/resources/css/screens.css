@@ -780,7 +780,9 @@
         min-width: calc-size(max-content, round(up, size, 4px));
     }
 
+    /* Out of use for the moment of a press, it has aria-disabled, as it keeps the focus then (focus.js). */
     &:disabled,
+    &[aria-disabled="true"],
     &.lv-btn-off {
         color: #c6c6c6;
         pointer-events: none;
@@ -809,7 +811,8 @@
         box-shadow: inset 0 0 0 3px #161616;
     }
 
-    &:disabled {
+    &:disabled,
+    &[aria-disabled="true"] {
         background: #393939;
     }
 }
@@ -833,6 +836,7 @@
     }
 
     &:disabled,
+    &[aria-disabled="true"],
     &.lv-btn-off {
         border-color: #6f6f6f;
     }
@@ -858,7 +862,8 @@
         outline-offset: -2px;
     }
 
-    &:disabled {
+    &:disabled,
+    &[aria-disabled="true"] {
         color: #a8a8a8;
     }
 }

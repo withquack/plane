@@ -28,7 +28,7 @@
                         Checked {{ $lastRanAt->diffForHumans() }}{{ $stale ? ': the scheduler, which checks every five minutes, is not running' : '' }}
                     </span>
                 @endif
-                <button type="button" class="lv-health-check" wire:click="refresh" wire:loading.attr="disabled" wire:target="refresh">Check now</button>
+                <button type="button" class="lv-health-check" wire:click="refresh" wire:loading.attr="aria-disabled" wire:target="refresh">Check now</button>
             </header>
             <p class="lv-health-about">
                 What this panel checks on itself every five minutes: that its database, cache and queue work, that it and

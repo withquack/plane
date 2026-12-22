@@ -232,8 +232,9 @@ const files = () => {
             return found;
         },
 
-        async goTo(path, { push = true, changed = [], focus = false, instead = false } = {}) {
+        async goTo(path, { push = true, changed = [], instead = false } = {}) {
             this.creating = null;
+            const from = this.path;
             const found = await this.ask('left', `Opening ${this.where(path)}`, () => this.peek(this.where(path)));
             quietly.peeked.clear();
             if (found.late) return false;
@@ -245,20 +246,22 @@ const files = () => {
             if (!this.open) Object.assign(this, { renaming: false, asking: null });
             this.$refs.list.scrollTop = 0;
             if (push) this.remember(false, instead);
-            // Opened with a key, the folder gives the keyboard its first row, as the row pressed is gone.
-            if (focus) this.$nextTick(() => [...this.$refs.list.querySelectorAll('button.lv-files-row')].find((row) => row.offsetParent)?.focus());
+            if (path.length < from.length && same(path, from.slice(0, path.length))) this.onRow(from[path.length]);
             return true;
         },
 
-        choose(entry, event) {
-            if (entry.kind === 'folder') {
-                return this.goTo([...this.path, entry.name], { changed: [...this.changed, entry.modified], focus: event?.detail === 0 });
-            }
+        /** Up from a folder, or out of a file, the focus is on the row of the one the reader comes from. */
+        onRow(name) {
+            window.Livery.giveNth(this.$refs.list, '.lv-opens', this.entries.findIndex((entry) => entry.name === name));
+        },
+
+        choose(entry) {
+            if (entry.kind === 'folder') return this.goTo([...this.path, entry.name], { changed: [...this.changed, entry.modified] });
             if (!this.isOpen(entry)) this.leave(() => this.show(entry));
         },
 
-        up(event) {
-            return this.goTo(this.path.slice(0, -1), { changed: this.changed.slice(0, -1), focus: event?.detail === 0 });
+        up() {
+            return this.goTo(this.path.slice(0, -1), { changed: this.changed.slice(0, -1) });
         },
 
         /** The folder as it is now, and the open file, unless it has changes: after Try again, and for a copy of the page. */
@@ -282,10 +285,10 @@ const files = () => {
         },
 
         create(kind) {
+            // Its field has the focus as it opens (x-question), and still when the other of the two is made instead.
+            if (this.creating) this.$refs.newName.focus();
             Object.assign(this, { creating: kind, newName: '', nameFault: '' });
             this.$refs.list.scrollTop = 0;
-            // Shown at the next frame, and only then can it have the focus.
-            this.$nextTick(() => requestAnimationFrame(() => this.$refs.newName.focus()));
         },
 
         stopCreating() {
@@ -409,7 +412,7 @@ const files = () => {
 
         close() {
             this.leave(() => {
-                this.lift();
+                this.putDown();
                 this.here = quiet();
                 this.remember(false, true);
             });
@@ -419,6 +422,13 @@ const files = () => {
         lift() {
             cover(false);
             this.open = null;
+        },
+
+        /** The same, as the reader goes back to the folder it is in. */
+        putDown() {
+            const { name, dir } = this.open ?? {};
+            this.lift();
+            if (name && same(dir, this.path)) this.onRow(name);
         },
 
         /**
@@ -436,12 +446,9 @@ const files = () => {
 
         startRename() {
             Object.assign(this, { renaming: true, renameFault: '', renamed: this.open ? this.open.name : this.path.at(-1) });
-            this.$nextTick(() => requestAnimationFrame(() => {
-                this.$refs.rename.focus();
-                // A file keeps its ending unless the reader means to change it.
-                const dot = this.open ? this.renamed.lastIndexOf('.') : -1;
-                this.$refs.rename.setSelectionRange(0, dot > 0 ? dot : this.renamed.length);
-            }));
+            // A file keeps its ending unless the reader means to change it.
+            const dot = this.open ? this.renamed.lastIndexOf('.') : -1;
+            this.$nextTick(() => this.$refs.rename.setSelectionRange(0, dot > 0 ? dot : this.renamed.length));
         },
 
         stopRenaming() {
@@ -594,7 +601,7 @@ const files = () => {
                 });
             }
             this.leave(async () => {
-                this.lift();
+                this.putDown();
                 if (!same(path, this.path) && !(await this.goTo(path, { push: false }))) return;
                 const entry = file && this.entries.find((one) => one.name === file);
                 if (entry) await this.show(entry, { push: false });

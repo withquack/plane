@@ -120,11 +120,6 @@ const schedules = () => {
             }
         },
 
-        /** Puts the keyboard on what a press brings, once it is there: Alpine shows what was hidden at the next frame. */
-        focus(find, { scroll = false } = {}) {
-            this.$nextTick(() => requestAnimationFrame(() => find()?.focus({ preventScroll: !scroll })));
-        },
-
         /* The list, kept true ------------------------------------------------------------------------------------------ */
 
         /** Asks for the list again once a time in it has passed, so Next is never behind the clock. */
@@ -241,12 +236,16 @@ const schedules = () => {
             });
         },
 
-        /** Leaves a new one unsaved, or one deleted: back to the list, with its first one open where there is room beside it. */
+        /**
+         * Leaves a new one unsaved, or one deleted: back to the list, with its first one open where there is room beside it.
+         * The focus is on its title, as every button under it is another schedule's now.
+         */
         discard() {
             this.chosen = null;
             this.fresh = false;
             this.asking = null;
             if (beside() && this.list.length) this.open(this.list[0]);
+            window.Livery.goTo('schedule-title');
         },
 
         /** A new one. A server's first opens as what most are for: a warning and a restart, every morning. */
@@ -264,7 +263,7 @@ const schedules = () => {
                     true,
                 );
                 this.count(this.when());
-                this.focus(() => document.getElementById('schedule-name'));
+                window.Livery.goTo('schedule-name');
             });
         },
 
@@ -416,16 +415,15 @@ const schedules = () => {
             const at = Math.floor(steps.at(-1)?.at ?? 0);
             const key = (quietly.keys += 1);
             steps.push({ id: null, kind: 'command', text: '', at, key, time: timeOf(every, at) });
-            this.focus(() => document.getElementById(`step-time-${key}`));
+            window.Livery.goTo(`step-time-${key}`);
         },
 
+        /** Takes a step out, with the focus on Remove in the one that has its place, or the last. */
         removeStep(step) {
-            if (this.draft.steps.length === 1) return;
-            const at = this.draft.steps.findIndex((one) => one.key === step.key);
-            this.draft.steps = this.draft.steps.filter((one) => one.key !== step.key);
-            // What was pressed is gone, so the step now in its place has the focus.
-            const near = this.draft.steps[Math.min(at, this.draft.steps.length - 1)];
-            this.focus(() => document.getElementById(`step-time-${near.key}`));
+            const { steps } = this.draft;
+            if (steps.length === 1) return;
+            window.Livery.giveNth(this.$root, '[data-remove]', Math.min(steps.findIndex((one) => one.key === step.key), steps.length - 2));
+            this.draft.steps = steps.filter((one) => one.key !== step.key);
         },
 
         /** Whether it begins by starting the server, so it can't be only for a running one. */
@@ -470,7 +468,7 @@ const schedules = () => {
                 wrong.push('schedule-cron');
             }
             this.stay();
-            this.focus(() => document.getElementById(wrong[0]), { scroll: true });
+            window.Livery.goTo(wrong[0], { scroll: true });
             return false;
         },
 
@@ -482,19 +480,12 @@ const schedules = () => {
             this.answer = told.said ? done(told.said) : refused(told.refused);
         },
 
-        askDelete() {
-            this.asking = 'delete';
-            this.focus(() => this.$refs.yes);
-        },
-
-        keep() {
-            this.asking = null;
-            this.focus(() => this.$refs.delete);
-        },
-
         async remove() {
             const told = await this.ask('Deleting it', () => this.$wire.remove(this.chosen.id));
-            if (!told) return this.keep();
+            if (!told) {
+                this.asking = null;
+                return;
+            }
             this.list = told.list;
             this.wake();
             this.discard();

@@ -28,9 +28,10 @@ export const cover = (on) => {
     window.Alpine.nextTick(() =>
         requestAnimationFrame(() => {
             window.scrollTo({ top: on ? 0 : top, behavior: 'instant' });
-            if (!on && from?.isConnected) from.focus({ preventScroll: true });
         }),
     );
+    // Back in the list, the focus is on what was pressed in it.
+    if (!on && from && from !== document.body) window.Livery.giveNext(() => from);
 };
 
 const opened = (_el, { expression }, { evaluateLater, effect, cleanup }) => {

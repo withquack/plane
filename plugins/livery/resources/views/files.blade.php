@@ -72,11 +72,11 @@
             <div class="lv-files-list" x-ref="list">
                 @if ($may['create'])
                     {{-- A new file or folder, named where it will stand. --}}
-                    <form class="lv-files-new" novalidate x-show="creating" x-cloak x-on:submit.prevent="make()">
+                    <form class="lv-files-new" novalidate x-show="creating" x-cloak x-question x-on:submit.prevent="make()">
                         <label for="new-name" class="lv-label" x-text="creating === 'folder' ? 'Folder name' : 'File name, such as motd.txt'">File name</label>
                         <div class="lv-files-line">
-                            <input id="new-name" class="lv-field lv-mono" x-ref="newName" x-model="newName" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="new-name-fault" x-bind:aria-invalid="nameFault ? 'true' : 'false'" x-on:input="nameFault = ''" x-on:keydown.escape="stopCreating()" />
-                            <button type="submit" class="lv-btn lv-btn-sm lv-btn-main" x-bind:disabled="left.busy">Create</button>
+                            <input id="new-name" class="lv-field lv-mono" x-ref="newName" x-model="newName" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="new-name-fault" x-bind:aria-invalid="nameFault ? 'true' : 'false'" x-on:input="nameFault = ''" />
+                            <button type="submit" class="lv-btn lv-btn-sm lv-btn-main" x-bind:aria-disabled="left.busy">Create</button>
                             <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet" x-on:click="stopCreating()">Cancel</button>
                         </div>
                         <p id="new-name-fault" class="lv-hint lv-wrong" x-show="nameFault" x-text="nameFault"></p>
@@ -85,10 +85,10 @@
 
                 <div class="lv-files-trouble" role="alert" x-show="trouble" @if (! isset($first['trouble'])) x-cloak @endif>
                     <p class="lv-wrong" x-text="trouble">{{ $first['trouble'] ?? '' }}</p>
-                    <button type="button" class="lv-btn lv-btn-sm lv-btn-second" x-on:click="again()" x-bind:disabled="left.busy">Try again</button>
+                    <button type="button" class="lv-btn lv-btn-sm lv-btn-second" x-on:click="again()" x-bind:aria-disabled="left.busy">Try again</button>
                 </div>
 
-                <button type="button" class="lv-files-row lv-files-up" x-show="path.length" @if (! $path) x-cloak @endif x-on:click="up($event)">
+                <button type="button" class="lv-files-row lv-files-up" x-show="path.length" @if (! $path) x-cloak @endif x-on:click="up()">
                     <span class="lv-mono">../</span>
                 </button>
 
@@ -99,7 +99,7 @@
                         class="lv-files-row lv-opens"
                         x-bind:aria-current="isOpen(entry) ? 'true' : null"
                         x-bind:disabled="entry.kind !== 'folder' && ! may.read"
-                        x-on:click="choose(entry, $event)"
+                        x-on:click="choose(entry)"
                         x-on:pointerenter="near(entry)"
                         x-on:pointerleave="far()"
                     >
@@ -134,27 +134,27 @@
                 <span role="status" class="lv-helper lv-files-says" x-text="right.says || (dirty() ? '' : savedAt)"></span>
                 <span class="lv-buttons" x-show="(open || path.length) && ! renaming && ! asking" @if (! $open && ! $path) x-cloak @endif>
                     @if ($has['update'])
-                        <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet lv-files-wide" @disabled(! $may['update']) x-bind:disabled="right.busy || ! may.update" x-on:click="startRename()">Rename</button>
+                        <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet lv-files-wide" @disabled(! $may['update']) x-bind:aria-disabled="right.busy" x-on:click="startRename()">Rename</button>
                     @endif
                     @if ($may['read'])
-                        <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet lv-files-wide" x-show="open || may.pack" x-bind:disabled="right.busy" x-on:click="download()">Download</button>
+                        <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet lv-files-wide" x-show="open || may.pack" x-bind:aria-disabled="right.busy" x-on:click="download()">Download</button>
                     @endif
                     @if ($has['remove'])
-                        <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet lv-files-wide" @disabled(! $may['remove']) x-bind:disabled="right.busy || ! may.remove" x-on:click="asking = 'delete'">Delete</button>
+                        <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet lv-files-wide" @disabled(! $may['remove']) x-bind:aria-disabled="right.busy" x-on:click="asking = 'delete'">Delete</button>
                     @endif
                     @if ($has['update'])
-                        <button type="button" class="lv-btn lv-btn-sm lv-btn-main" x-show="isText()" x-cloak x-bind:disabled="! dirty() || right.busy" x-on:click="save()">Save</button>
+                        <button type="button" class="lv-btn lv-btn-sm lv-btn-main" x-show="isText()" x-cloak x-bind:aria-disabled="! dirty() || right.busy" x-on:click="save()">Save</button>
                     @endif
                 </span>
             </div>
 
             @if ($may['update'])
                 {{-- A new name, asked under the head that names what is renamed. --}}
-                <form class="lv-files-rename" novalidate x-show="renaming" x-cloak x-on:submit.prevent="rename()">
+                <form class="lv-files-rename" novalidate x-show="renaming" x-cloak x-question x-on:submit.prevent="rename()">
                     <label for="rename" class="lv-label">New name</label>
                     <div class="lv-files-line">
-                        <input id="rename" class="lv-field lv-mono" x-ref="rename" x-model="renamed" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="rename-fault" x-bind:aria-invalid="renameFault ? 'true' : 'false'" x-on:input="renameFault = ''" x-on:keydown.escape="stopRenaming()" />
-                        <button type="submit" class="lv-btn lv-btn-sm lv-btn-main" x-bind:disabled="right.busy">Rename</button>
+                        <input id="rename" class="lv-field lv-mono" x-ref="rename" x-model="renamed" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="rename-fault" x-bind:aria-invalid="renameFault ? 'true' : 'false'" x-on:input="renameFault = ''" />
+                        <button type="submit" class="lv-btn lv-btn-sm lv-btn-main" x-bind:aria-disabled="right.busy">Rename</button>
                         <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet" x-on:click="stopRenaming()">Cancel</button>
                     </div>
                     <p id="rename-fault" class="lv-hint lv-wrong" x-show="renameFault" x-text="renameFault"></p>
@@ -162,14 +162,14 @@
             @endif
 
             {{-- Asked in place, where the reader's eyes already are. --}}
-            <div class="lv-files-ask" role="alert" x-show="asking" x-cloak>
+            <div class="lv-files-ask" role="alert" x-show="asking" x-cloak x-question>
                 <p x-text="question()"></p>
                 <span class="lv-buttons">
                     @if ($may['remove'])
-                        <button type="button" class="lv-btn lv-btn-sm lv-btn-main" x-show="asking === 'delete'" x-bind:disabled="right.busy" x-on:click="remove()" x-text="`Delete ${title()}`"></button>
+                        <button type="button" class="lv-btn lv-btn-sm lv-btn-main" x-show="asking === 'delete'" x-bind:aria-disabled="right.busy" x-on:click="remove()" x-text="`Delete ${title()}`"></button>
                     @endif
                     @if ($may['update'])
-                        <button type="button" class="lv-btn lv-btn-sm lv-btn-main" x-show="asking === 'leave'" x-bind:disabled="right.busy" x-on:click="saveAndGo()">Save and go on</button>
+                        <button type="button" class="lv-btn lv-btn-sm lv-btn-main" x-show="asking === 'leave'" x-bind:aria-disabled="right.busy" x-on:click="saveAndGo()">Save and go on</button>
                         <button type="button" class="lv-btn lv-btn-sm lv-btn-second" x-show="asking === 'leave'" x-on:click="discardAndGo()">Discard changes</button>
                     @endif
                     <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet" x-on:click="stay()">Cancel</button>
@@ -204,7 +204,7 @@
                 <p x-text="tells()"></p>
                 <div class="lv-buttons lv-files-does">
                     @if ($has['create'])
-                        <button type="button" class="lv-btn lv-btn-main" x-show="open?.kind === 'archive'" @disabled(! $may['create']) x-bind:disabled="right.busy || ! may.create" x-on:click="unzip()">Unzip here</button>
+                        <button type="button" class="lv-btn lv-btn-main" x-show="open?.kind === 'archive'" @disabled(! $may['create']) x-bind:aria-disabled="right.busy" x-on:click="unzip()">Unzip here</button>
                     @endif
                     @if ($may['read'])
                         <button type="button" class="lv-btn lv-btn-second" x-on:click="download()">Download</button>
@@ -234,13 +234,13 @@
             @if ($has['update'] || $may['read'] || $has['remove'])
                 <div class="lv-files-foot" x-show="(open || path.length) && ! renaming && ! asking" @if (! $open && ! $path) x-cloak @endif>
                     @if ($has['update'])
-                        <button type="button" class="lv-btn lv-btn-sm lv-btn-second" @disabled(! $may['update']) x-bind:disabled="right.busy || ! may.update" x-on:click="startRename()">Rename</button>
+                        <button type="button" class="lv-btn lv-btn-sm lv-btn-second" @disabled(! $may['update']) x-bind:aria-disabled="right.busy" x-on:click="startRename()">Rename</button>
                     @endif
                     @if ($may['read'])
-                        <button type="button" class="lv-btn lv-btn-sm lv-btn-second" x-show="open ? isText() : may.pack" x-bind:disabled="right.busy" x-on:click="download()">Download</button>
+                        <button type="button" class="lv-btn lv-btn-sm lv-btn-second" x-show="open ? isText() : may.pack" x-bind:aria-disabled="right.busy" x-on:click="download()">Download</button>
                     @endif
                     @if ($has['remove'])
-                        <button type="button" class="lv-btn lv-btn-sm lv-btn-second" @disabled(! $may['remove']) x-bind:disabled="right.busy || ! may.remove" x-on:click="asking = 'delete'">Delete</button>
+                        <button type="button" class="lv-btn lv-btn-sm lv-btn-second" @disabled(! $may['remove']) x-bind:aria-disabled="right.busy" x-on:click="asking = 'delete'">Delete</button>
                     @endif
                 </div>
             @endif

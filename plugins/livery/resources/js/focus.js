@@ -1,0 +1,270 @@
+/*
+ * Where the focus is, on every page, as the drawing has it (drawings/plane, scripts/screens.ts in design; its rule is
+ * design.md's, under Navbar, focus and keys):
+ *
+ * It is never lost. What was pressed keeps it, and where that goes, with the press or later as something changes by
+ * itself, it goes to what came in its place, such as Force stop in Stop's or "On the server" in Add's, or else to the
+ * title over it. A screen that knows better gives it itself (goTo, giveNth).
+ *
+ * A question asked in place, x-question, has it on its answer or in its field, and gives it back to the button it was
+ * asked from once it is closed. Escape is its Cancel.
+ *
+ * One press is one press: neither the second click of a double-click nor a key held down presses what the first brought.
+ *
+ * Livewire draws a part of the page again after each press, at times with a new button where the same one was, so a
+ * button is known by what it says and does, not by being the same element. `disabled` takes the focus from a button, so
+ * one that a press puts out of use has aria-disabled in its place: it looks the same, and a press on it does nothing.
+ */
+
+/** What of an element's changes while it is the same one: how it looks and stands, not what it is, and the marks Livewire and Alpine leave on it. */
+const CHANGES = [
+    ...['class', 'style', 'hidden', 'disabled', 'tabindex', 'value', 'checked', 'readonly'],
+    ...['aria-current', 'aria-disabled', 'aria-expanded', 'aria-invalid', 'aria-busy'],
+    ...['data-loading', 'data-current', 'data-has-alpine-state'],
+];
+/** How long a button that works may be out of use before the focus goes on without it, in milliseconds, and how long until what it asks for is on its way. */
+const PATIENCE = 12000;
+const SENDING = 100;
+
+/** Whether it is on the page and has something in it to see, so it can have the focus. */
+const shown = (element) => element instanceof HTMLElement && element.isConnected && element.offsetHeight > 0;
+
+const inUse = (element) => !element.disabled && element.getAttribute('aria-disabled') !== 'true' && getComputedStyle(element).pointerEvents !== 'none';
+
+/** Whether nothing has the focus. What was just hidden has it in name only, until the browser draws the page again. */
+const nowhere = () => {
+    const one = document.activeElement;
+    return !one || one === document.body || one.checkVisibility?.() === false;
+};
+
+/** The focus given to something: to words too, such as a title, which a reader who hears the page is then read. */
+const give = (element) => {
+    element.focus({ preventScroll: true });
+    if (document.activeElement === element) return;
+    element.tabIndex = -1;
+    element.focus({ preventScroll: true });
+};
+
+/** What a button says and does. */
+const sayOf = (element) =>
+    [element.tagName, ...[...element.attributes].filter(({ name }) => !CHANGES.includes(name)).map(({ name, value }) => `${name}=${value}`).sort(), element.textContent.trim()].join('\n');
+
+/**
+ * Where a button stands: what it stands in, from the nearest out, with what was shown in each, as what is new there later
+ * has come in its place; and the panel it is in.
+ */
+const spotOf = (button) => {
+    const within = [];
+    for (let group = button.parentElement; group && group !== document.body; group = group.parentElement) {
+        within.push({ group, beside: [...group.children].filter(shown) });
+    }
+    return { button, says: sayOf(button), within, panel: button.closest('section') };
+};
+
+/** The button itself, or the same one drawn again. One that has become another, out of use, is neither: Force stop once the server has stopped. */
+const still = ({ button, says }) =>
+    shown(button) && (inUse(button) || sayOf(button) === says) ? button : [...document.querySelectorAll(button.tagName)].find((one) => shown(one) && sayOf(one) === says);
+
+const titleIn = (part) => [...(part?.querySelectorAll('h1, h2, h3') ?? [])].find(shown);
+
+/** Its panel, drawn again or not: each has its title's name. */
+const panelOf = ({ panel }) => {
+    if (!panel || panel.isConnected) return panel;
+    const by = panel.getAttribute('aria-labelledby');
+    return by ? document.querySelector(`section[aria-labelledby="${CSS.escape(by)}"]`) : null;
+};
+
+/**
+ * Back to the button, or on to what is there instead: to its title, where it has one. A server's head has none, so there any
+ * button will do, one in use before one that isn't yet, as Start is a moment after a stop.
+ */
+const giveBack = (spot) => {
+    const button = still(spot);
+    if (button && !button.disabled) return give(button);
+    const there = (group) => [...group.children].filter((one) => shown(one) && !one.disabled);
+    const came = spot.within.map(({ group, beside }) => there(group).find((one) => inUse(one) && !beside.includes(one)));
+    const [own, ...further] = came;
+    const panel = panelOf(spot);
+    const beside = panel || !spot.within.length ? [] : there(spot.within[0].group);
+    const next = own ?? titleIn(panel) ?? beside.find(inUse) ?? beside[0] ?? further.find((one) => one) ?? titleIn(document.querySelector('main'));
+    // A label over a field of its own, as Upload is: the field is what is pressed.
+    if (next) give(titleIn(next) ?? next.control ?? next);
+};
+
+/* ---- Never lost ------------------------------------------------------------------------------------------------- */
+
+/** What had the focus last, until the reader lets go of it. */
+let had = null;
+/** What was pressed last, by pointer or by key: what a question that opens is asked from. */
+let pressed = null;
+/** How many requests of Livewire's are under way. */
+let asked = 0;
+/** How many places a screen is about to give it to by itself, a moment from now. */
+let promised = 0;
+
+const settle = () => {
+    if (!had || !nowhere() || promised) return;
+    const button = still(had);
+    if (button?.disabled) {
+        had.since ??= Date.now();
+        if (Date.now() - had.since < (asked ? PATIENCE : SENDING)) return setTimeout(look, SENDING / 2);
+    }
+    // There and in use, the reader let go of it, unless it was out of use for a while, or is drawn anew.
+    if (button && !button.disabled && button === had.button && !had.since) had = null;
+    else giveBack(had);
+};
+
+let due = false;
+/** Looks once the press is over and what it brings up is there: x-show shows a moment later. */
+const look = () => {
+    if (due || !had || !nowhere()) return;
+    due = true;
+    setTimeout(() =>
+        setTimeout(() => {
+            due = false;
+            settle();
+        }),
+    );
+};
+
+document.addEventListener('focusin', ({ target }) => {
+    if (target instanceof HTMLElement && target !== document.body) had = spotOf(target);
+});
+document.addEventListener('focusout', ({ relatedTarget }) => relatedTarget || setTimeout(look));
+// Not every browser says that what had it was taken away or put out of use.
+new MutationObserver(look).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['disabled', 'hidden', 'style'] });
+// The reader does something else while it is nowhere: it is theirs.
+document.addEventListener('pointerdown', () => nowhere() && (had = null), true);
+
+const drawing = () => {
+    // Over once it has drawn, and its form is in use again: Livewire disables the whole form while it is sent.
+    window.Livewire.interceptMessage(({ onFinish, onSkipped }) => {
+        asked += 1;
+        let over = () => {
+            over = () => {};
+            asked -= 1;
+            look();
+        };
+        onFinish(() => over());
+        onSkipped(() => over());
+    });
+    // Words are given the focus by a tabindex the panel knows nothing of: drawn again without it, they would lose both.
+    window.Livewire.hook('morph.updating', ({ el, toEl }) => {
+        if (el === document.activeElement && el.tabIndex === -1 && !toEl.hasAttribute('tabindex')) toEl.setAttribute('tabindex', '-1');
+    });
+};
+if (window.Livewire) drawing();
+else document.addEventListener('livewire:init', drawing);
+
+/* ---- Given by a screen ------------------------------------------------------------------------------------------ */
+
+/** What a finder finds has it next, once what a press brings is there. Where that isn't shown, it goes where it would have. */
+const giveNext = (find, { scroll = false } = {}) => {
+    promised += 1;
+    window.Alpine.nextTick(() =>
+        requestAnimationFrame(() =>
+            setTimeout(() => {
+                promised -= 1;
+                const one = find();
+                if (!shown(one)) return look();
+                give(one);
+                if (scroll) one.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+            }),
+        ),
+    );
+};
+
+/** What has this id: a title, where what was pressed is there still but over something else, or a field to be written in. */
+const goTo = (id, options) => giveNext(() => document.getElementById(id), options);
+
+/** The one at this place among those in a screen that a selector finds, once they are drawn again. */
+const giveNth = (root, selector, at) => giveNext(() => [...root.querySelectorAll(selector)].filter(shown)[at]);
+
+// For the other scripts, our plugins' too, and for a page's own methods: $this->dispatch('livery-go-to', id: 'chosen-title').
+window.Livery = { ...window.Livery, giveNext, goTo, giveNth };
+window.addEventListener('livery-go-to', ({ detail }) => goTo(detail.id));
+
+/* ---- One press -------------------------------------------------------------------------------------------------- */
+
+document.addEventListener(
+    'click',
+    (event) => {
+        const what = event.target instanceof Element && event.target.closest('button, a, input');
+        if (!what) return;
+        // The second of a double-click, on what the first one brought under the pointer, or made of the same button.
+        const again = event.detail > 1 && pressed && (what !== pressed.button || sayOf(what) !== pressed.says);
+        if (again || what.getAttribute('aria-disabled') === 'true') {
+            event.preventDefault();
+            event.stopPropagation();
+        } else {
+            pressed = spotOf(what);
+        }
+    },
+    true,
+);
+
+/** Enter held down would go on to press what has the focus by then. In a text it writes lines. */
+document.addEventListener('keydown', (event) => {
+    const { target } = event;
+    const writes = target instanceof HTMLTextAreaElement || target.isContentEditable || target.getAttribute?.('role') === 'textbox';
+    if (event.key === 'Enter' && event.repeat && !writes) event.preventDefault();
+});
+
+/* ---- A question ------------------------------------------------------------------------------------------------- */
+
+/**
+ * What is asked in place, a question or the name of something new: x-question, on what x-show or Livewire brings up
+ * while it is asked. It is brought into view where it opened out of it. What a screen gives the focus to keeps it, and so
+ * does the reader's own choice, who may be in another field by the time a question comes, as after a wait.
+ */
+const question = (el, _directive, { cleanup }) => {
+    let asker = null;
+    // Brought up by Livewire or x-if, it is asked from the moment it is there.
+    let open = !el.hasAttribute('x-show');
+    const free = () => nowhere() || el.contains(document.activeElement);
+
+    const opened = () => {
+        asker = pressed;
+        promised += 1;
+        // What is in it shows a moment after it does, where it isn't all the same each time.
+        setTimeout(() => {
+            promised -= 1;
+            if (!free() && document.activeElement !== (asker && still(asker))) return;
+            [...el.querySelectorAll('input, select, button')].find((one) => shown(one) && inUse(one))?.focus({ preventScroll: true });
+            el.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+        });
+    };
+
+    const closed = () =>
+        setTimeout(() => {
+            if (asker && free() && !promised) giveBack(asker);
+        });
+
+    const key = (event) => {
+        if (event.key !== 'Escape') return;
+        event.preventDefault();
+        event.stopPropagation();
+        // The way out is its last button.
+        [...el.querySelectorAll('button')].filter(shown).at(-1)?.click();
+    };
+
+    const observer = new MutationObserver(() => {
+        if (open === (el.style.display !== 'none')) return;
+        open = !open;
+        if (open) opened();
+        else closed();
+    });
+    observer.observe(el, { attributes: true, attributeFilter: ['style'] });
+    el.addEventListener('keydown', key);
+    if (open) window.Alpine.nextTick(opened);
+    cleanup(() => {
+        observer.disconnect();
+        el.removeEventListener('keydown', key);
+        if (open) closed();
+    });
+};
+
+// Livewire draws a screen again from a copy that Alpine starts too: nothing is asked in the copy.
+const register = () => window.Alpine.directive('question', window.Alpine.skipDuringClone(question));
+if (window.Alpine) register();
+else document.addEventListener('alpine:init', register);
