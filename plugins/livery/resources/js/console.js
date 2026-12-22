@@ -808,6 +808,10 @@ window.LiveryConsole = ($wire, about) => {
     let retry = 0;
     let gone = false;
     let signed = false;
+    /** How the server is has been heard on this connection, so the next word of it is the next thing that happened. */
+    let followed = false;
+    /** Someone in the game stopped it, as its log says. */
+    let stopped = false;
     /** When this connection's log was asked for: what comes a moment later is the server's as it writes. */
     let opened = Infinity;
     const waiting = [];
@@ -836,6 +840,8 @@ window.LiveryConsole = ($wire, about) => {
         if (recent.length > 400) recent = recent.slice(-300);
         const live = Date.now() > opened + 3000;
         log.line(raw, live ? Date.now() : 0);
+        // As Minecraft writes a command an operator gave; a player's own words come after <their name>.
+        if (/^[^<]*\[[^[\]:<]+: Stopping the server\]/.test(plain(raw))) stopped = true;
         // Someone came or went, so the server's head counts them again, once what it was told last is past its time.
         if (live && /: \S+ (joined|left) the game|Player (connected|disconnected): /.test(raw)) counting ||= setTimeout(() => {
             counting = 0;
@@ -856,18 +862,29 @@ window.LiveryConsole = ($wire, about) => {
             else window.Livewire.dispatch('mount-feature', { data });
         },
         status: (state) => {
+            // Down with no stop before it, as every stop asked for here is said to be stopping first: it crashed, or
+            // someone in the game stopped it.
+            const alone = followed && state === 'offline' && ['starting', 'running'].includes(known);
             // Told with every sign-in too: said when it has changed, as the server's head says how it is.
             if (known !== null && known !== state) {
                 log.own({
                     starting: 'The server is starting',
                     running: 'The server is running',
                     stopping: 'The server is stopping',
-                    offline: 'The server has stopped',
+                    offline: alone && !stopped ? 'The server crashed' : 'The server has stopped',
                 }[state] ?? `The server is ${state}`);
             }
             known = state;
+            followed = true;
+            stopped = false;
             figures.state(state);
-            $wire.dispatch('console-status', { state });
+            if (!alone) {
+                $wire.dispatch('console-status', { state });
+                return;
+            }
+            // The panel is told of it beside this, so the page asks the panel once that has come, unless the server is by
+            // then on its way up again, as its machine starts it once by itself; and once more, should it be late.
+            for (const after of [1000, 5000]) setTimeout(() => !gone && known === 'offline' && $wire.dispatch('console-status', { state }), after);
         },
         'transfer status': (status) => status === 'failure' && log.own('The move to another machine failed.', true),
         'daemon error': (words) => log.own(plain(words), true),
@@ -897,6 +914,7 @@ window.LiveryConsole = ($wire, about) => {
         // Lost, it is opened again, and only said once that fails.
         socket.onclose = () => {
             signed = false;
+            followed = false;
             if (gone) return;
             if (tries >= 5) {
                 $wire.dispatchSelf('websocket-error');

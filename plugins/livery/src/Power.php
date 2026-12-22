@@ -6,6 +6,8 @@ use App\Enums\ContainerStatus;
 use App\Enums\ServerState;
 use App\Models\ActivityLog;
 use App\Models\Server;
+use Closure;
+use DateTimeInterface;
 use Illuminate\Support\Carbon;
 
 /**
@@ -14,6 +16,29 @@ use Illuminate\Support\Carbon;
  */
 final class Power
 {
+    /** @var ?Closure(Server): ?DateTimeInterface */
+    private static ?Closure $crashes = null;
+
+    /**
+     * Wings says "offline" of a server that crashed and of one that was stopped. It tells the panel each change as it
+     * happens, though, so a plugin that listens says when a server last crashed, if it has not run or been stopped since
+     * (Power::crashesFrom). Without one, both are Stopped.
+     *
+     * @param Closure(Server): ?DateTimeInterface $tell
+     */
+    public static function crashesFrom(Closure $tell): void
+    {
+        self::$crashes = $tell;
+    }
+
+    /** When a server that is down crashed; nothing for one that was stopped, or that is anything but down. */
+    public static function crashed(Server $server, ContainerStatus $status): ?Carbon
+    {
+        $at = self::$crashes && $status->isStartable() && !$server->isInConflictState() ? (self::$crashes)($server) : null;
+
+        return $at ? Carbon::instance($at) : null;
+    }
+
     /** @return array{0: string, 1: string} the word, and its color: green, blue, gray or red */
     public static function of(Server $server, ?ContainerStatus $status = null): array
     {
@@ -30,19 +55,19 @@ final class Power
             ServerState::RestoringBackup => ['Restoring', 'blue'],
             ServerState::Suspended => ['Suspended', 'red'],
             ServerState::InstallFailed, ServerState::ReinstallFailed => ['Setup stopped', 'red'],
-            default => match ($status ?? $server->retrieveStatus()) {
+            default => match ($status ??= $server->retrieveStatus()) {
                 ContainerStatus::Running => ['Running', 'green'],
                 ContainerStatus::Starting, ContainerStatus::Restarting => ['Starting', 'blue'],
                 ContainerStatus::Stopping => ['Stopping', 'blue'],
                 ContainerStatus::Missing => ["Can't tell right now", 'gray'],
-                default => ['Stopped', 'gray'],
+                default => self::crashed($server, $status) ? ['Crashed', 'red'] : ['Stopped', 'gray'],
             },
         };
     }
 
     /**
-     * "Up since 01:23", from how long Wings says it has run; "Stopped yesterday at 22:14", when the last thing anyone
-     * did to its power was to stop it. Nothing where neither is known.
+     * "Up since 01:23", from how long Wings says it has run; "Crashed at 00:52"; "Stopped yesterday at 22:14", when the
+     * last thing anyone did to its power was to stop it. Nothing where none is known.
      */
     public static function since(Server $server, ContainerStatus $status): ?string
     {
@@ -58,6 +83,10 @@ final class Power
 
         if (!$status->isStartable()) {
             return null;
+        }
+
+        if ($crashed = self::crashed($server, $status)) {
+            return 'Crashed ' . self::when($crashed, 'at ');
         }
 
         $last = self::last($server);

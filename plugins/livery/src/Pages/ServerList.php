@@ -23,8 +23,8 @@ use QuackHost\Livery\Whose;
  * first, then those they are staff on, in one list, where Pelican has a tab for each. A row answers what someone opening
  * QuackPlane wants to know before anything else, server by server: is it up, since when, and is anyone on? Its island
  * says it before the words do: lit while it runs, with a goose for each player on, dark and the goose asleep while it
- * is stopped. The row opens its console. Someone whose role reaches other servers too has a switch beside the title, to
- * a list of them all (Whose).
+ * is stopped, red once it crashed. The row opens its console. Someone whose role reaches other servers too has a switch
+ * beside the title, to a list of them all (Whose).
  *
  * The whole list asks for itself again every 15 seconds while it is in sight, in one request, where Pelican asks for
  * each server's card apart. LiveryProvider puts this in Pelican's page's place.
@@ -126,6 +126,7 @@ class ServerList extends ListServers
             // How many are on isn't known: lit, with the one goose who came home.
             $status === ContainerStatus::Running && $playing === null => 'arrive',
             $status === ContainerStatus::Running => $playing > 0 ? 'flock' . min($playing, self::FLOCK) : 'idle',
+            Power::crashed($server, $status) !== null => 'crashed',
             default => 'stopped',
         };
 

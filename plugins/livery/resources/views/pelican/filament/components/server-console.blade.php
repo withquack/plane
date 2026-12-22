@@ -9,6 +9,7 @@
     use App\Enums\ContainerStatus;
     use App\Enums\ServerState;
     use App\Filament\Server\Resources\Backups\Pages\ListBackups;
+    use QuackHost\Livery\Power;
 
     $server = $this->server;
     $maySend = $this->authorizeSendCommand();
@@ -26,6 +27,7 @@
         $server->isInConflictState() => 'The server takes no commands right now.',
         $status === ContainerStatus::Stopping => 'The server is stopping.',
         $status === ContainerStatus::Missing => "The machine the server runs on doesn't answer right now.",
+        Power::crashed($server, $status) !== null => 'The server crashed, so it takes no commands.',
         default => 'The server is stopped, so it takes no commands.',
     };
 @endphp

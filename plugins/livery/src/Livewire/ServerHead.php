@@ -90,6 +90,10 @@ class ServerHead extends Component
     #[Locked]
     public bool $awaiting = false;
 
+    /** It was starting or stopping when last drawn, so how that ended is asked for once more (render). */
+    #[Locked]
+    public bool $settling = false;
+
     public function mount(): void
     {
         $this->onConsole = request()->routeIs('filament.server.pages.console');
@@ -256,6 +260,10 @@ class ServerHead extends Component
         }
 
         $busy = $this->expects !== null || $status->isStartingOrStopping();
+        // A start that ended with the server down: that it crashed is told to the panel a moment after it is down
+        // (Power::crashesFrom), so it is looked at once more.
+        $settles = $this->settling && !$busy && $status->isStartable();
+        $this->settling = $busy;
         $free = !$this->server->isInConflictState() && $status !== ContainerStatus::Missing && time() >= $this->deaf;
         $this->forcing = $this->forcing && $free && $status === ContainerStatus::Stopping;
         [$word, $color] = Power::of($this->server, $status);
@@ -280,7 +288,7 @@ class ServerHead extends Component
             'since' => $busy ? null : Power::since($this->server, $status),
             'owner' => $this->server->owner_id === user()?->id ? null : ($this->server->user ? People::name($this->server->user) : null),
             'look' => match (true) {
-                $busy => '2s',
+                $busy, $settles => '2s',
                 $this->awaiting, in_array($this->server->status, [ServerState::Installing, ServerState::RestoringBackup], true) => '5s',
                 default => null,
             },
