@@ -20,10 +20,11 @@ return [
     // ticks, Valheim's 1800 seconds); left out where the game gives no figure we are sure of. An egg not named here goes
     // by its own name, with its port in its address, and has files but no world we know of.
     'games' => [
-        // Paper, Fabric and NeoForge
+        // Paper, Fabric, NeoForge and Forge
         '5da37ef6-58da-4169-90a6-e683e1721247' => ['name' => 'Minecraft: Java Edition', 'port' => 25565, 'says' => 'own', 'saves' => 5],
         '78b02ebb-fec8-49c5-943c-ca4aa117b693' => ['name' => 'Minecraft: Java Edition', 'port' => 25565, 'says' => 'own', 'saves' => 5],
         '28e62947-18cc-4f5e-8b49-8dac9476bda9' => ['name' => 'Minecraft: Java Edition', 'port' => 25565, 'says' => 'own', 'saves' => 5],
+        '1a8f6e1b-03d6-4db0-b9ef-f989c7a0cfcd' => ['name' => 'Minecraft: Java Edition', 'port' => 25565, 'says' => 'own', 'saves' => 5],
         'a03036b8-8c1b-4c8a-80be-018baad3dcaf' => ['name' => 'Minecraft: Bedrock Edition', 'port' => 19132, 'says' => 'apart'],
         'e83700ed-d145-454a-add1-230e027c72ee' => ['name' => 'Terraria', 'port' => 7777, 'says' => 'own'],
         '6dfb0986-d542-47a4-aea6-c89255926d64' => ['name' => 'Hytale', 'port' => 5520, 'says' => 'with'],
