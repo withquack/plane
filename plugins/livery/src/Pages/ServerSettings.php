@@ -36,8 +36,9 @@ use Throwable;
  * and the page is there for whoever has a part. Each press is answered where it was pressed ($said), and what can't be
  * undone is asked in place. LiveryProvider puts this in Pelican's page's place.
  *
- * A plugin that knows a game's software has a part of its own in the place of Software (softwareFrom()). The page stays
- * open while the software is set up, or its set-up failed (SetUpAgain), and all but the software works as ever.
+ * A plugin that knows a game's software has a part of its own in the place of Software (softwareFrom()), and one that
+ * backs up databases says whether one about to be deleted can be brought back (databasesKeptBy()). The page stays open
+ * while the software is set up, or its set-up failed (SetUpAgain), and all but the software works as ever.
  */
 class ServerSettings extends Settings
 {
@@ -91,6 +92,9 @@ class ServerSettings extends Settings
     /** @var ?Closure(Server): ?string */
     private static ?Closure $software = null;
 
+    /** @var ?Closure(Database): ?string */
+    private static ?Closure $kept = null;
+
     /**
      * What stands in the place of Software for the servers a plugin knows the software of, by the name Livewire has it
      * under; the rest have their egg's own settings there, each in a field.
@@ -100,6 +104,22 @@ class ServerSettings extends Settings
     public static function softwareFrom(Closure $tell): void
     {
         self::$software = $tell;
+    }
+
+    /**
+     * What is said of a database's backups before it is deleted, by a plugin whose backups have them. Pelican's own have
+     * the server's files alone.
+     *
+     * @param Closure(Database): ?string $tell
+     */
+    public static function databasesKeptBy(Closure $tell): void
+    {
+        self::$kept = $tell;
+    }
+
+    public static function databaseKept(Database $database): string
+    {
+        return (self::$kept ? (self::$kept)($database) : null) ?? "Backups of the server don't have it.";
     }
 
     public static function canAccess(): bool

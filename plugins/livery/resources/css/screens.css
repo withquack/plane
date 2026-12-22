@@ -1896,7 +1896,8 @@ select.lv-field {
 
 /* ---- Staff ------------------------------------------------------------------------------------------------------- */
 
-/* A choice that is on or off: a square box, filled white with a dark tick when on, with a bar for some of it. */
+/* A choice that is on or off: a square box, filled white with a dark tick when on, with a bar for some of it. The tick is
+   the family's own icon, in squares of 2px as every other here is. */
 .lv-check {
     flex: none;
     width: 1rem;
@@ -1907,7 +1908,8 @@ select.lv-field {
     appearance: none;
     background-color: transparent;
     background-position: center;
-    background-size: 100%;
+    background-repeat: no-repeat;
+    background-size: calc(1rem * var(--lv-squares));
     cursor: pointer;
     transition: background-color 70ms cubic-bezier(0.2, 0, 0.38, 0.9);
 
@@ -1918,11 +1920,11 @@ select.lv-field {
     }
 
     &:checked {
-        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23161616' stroke-width='2' d='M3.5 8.2 6.6 11.2 12.5 4.8'/%3E%3C/svg%3E");
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%23161616' shape-rendering='crispEdges'%3E%3Cpath d='M13 3h2v2h-2zM11 5h2v2h-2zM1 7h2v2h-2zM9 7h2v2h-2zM3 9h2v2h-2zM7 9h2v2h-2zM5 11h2v2h-2z'/%3E%3C/svg%3E");
     }
 
     &:indeterminate {
-        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23161616' d='M4 7h8v2H4z'/%3E%3C/svg%3E");
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%23161616' shape-rendering='crispEdges'%3E%3Cpath d='M4 7h8v2H4z'/%3E%3C/svg%3E");
     }
 
     &:focus {

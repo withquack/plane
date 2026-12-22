@@ -270,7 +270,7 @@
                         </div>
                         @if ($asking === "delete:$one->id")
                             <div class="lv-ask" role="alert" wire:key="ask-{{ $one->id }}" x-question>
-                                <p>Delete {{ $one->database }} and everything in it? Backups of the server do not hold it.</p>
+                                <p>Delete {{ $one->database }} and everything in it? {{ ServerSettings::databaseKept($one) }}</p>
                                 <div class="lv-buttons">
                                     <button type="button" class="lv-btn lv-btn-sm lv-btn-main" wire:click="deleteDatabase" wire:loading.attr="aria-disabled">Delete it</button>
                                     <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet" wire:click="cancel">Cancel</button>
