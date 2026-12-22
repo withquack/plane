@@ -11,6 +11,7 @@ use App\Repositories\Daemon\DaemonServerRepository;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
+use Illuminate\Support\Arr;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Component;
@@ -39,8 +40,8 @@ use QuackHost\Livery\Standing;
  * every two seconds while the server starts or stops, or told by the console's own connection where that is open.
  *
  * It also sees a server taken up by something longer: set up again (SetUpAgain) or restored. Pelican then refuses every
- * screen but the console, the open one's next request too, so whoever is on another is brought there, where it goes on.
- * A plugin whose own screen stays open meanwhile says so ($open).
+ * screen but the console, the open one's next request too, so whoever is on another is brought there. Settings stays
+ * open while a server is set up, and a plugin whose own screen stays open meanwhile says so ($open).
  *
  * A suspended server's line says why it is, if the reader is told, and its buttons are out of use. One that has ended has
  * no address and nothing to start: its owner has the one way back in their place (Standing). It looks now and then
@@ -51,8 +52,8 @@ class ServerHead extends Component
     /** How long a press is waited for before its state is believed again, in seconds: Wings acts on it a moment later. */
     private const WAIT = 6;
 
-    /** @var array<string, ServerState> the screens that stay open in a state that closes the rest, by their routes' names */
-    public static array $open = [];
+    /** @var array<string, ServerState|ServerState[]> the screens that stay open in a state that closes the rest, by their routes' names */
+    public static array $open = ['filament.server.pages.settings' => SetUpAgain::STATES];
 
     #[Locked]
     public Server $server;
@@ -95,7 +96,7 @@ class ServerHead extends Component
     #[Locked]
     public string $playing = '';
 
-    /** Set up again was pressed, and waits for the backup taken first. */
+    /** Set up again was pressed, and isn't done. */
     #[Locked]
     public bool $awaiting = false;
 
@@ -168,19 +169,15 @@ class ServerHead extends Component
         } elseif (Standing::word($this->server) !== $this->standing) {
             // Every part of the page is another now. The browser has the address: Files writes it as folders are opened.
             $this->js('window.location.reload()');
-        } elseif ($this->awaiting && SetUpAgain::asked($this->server) === null) {
-            // Its backup failed, so nothing was changed, or it is done already: Settings says which.
-            $this->awaiting = false;
-            $this->dispatch('livery-set-up-over');
+        } else {
+            $this->awaiting = SetUpAgain::asked($this->server) !== null;
         }
     }
 
     /** Whether this screen is one that stays open in the state that closes the rest. */
     private function stays(): bool
     {
-        $open = self::$open[$this->route] ?? null;
-
-        return ($open !== null && $this->server->status === $open)
+        return in_array($this->server->status, Arr::wrap(self::$open[$this->route] ?? []), true)
             || (Standing::of($this->server) && in_array(explode('.', $this->route)[3] ?? '', Standing::SCREENS, true));
     }
 

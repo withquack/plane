@@ -1,6 +1,7 @@
 {{-- Settings (Pages/ServerSettings), as the drawing's: on the left the name, the software and the ports, on the right the
      size, SFTP and the databases; below 1056px, one column in that order. Every answer has its line on the page, empty,
-     from the first frame, in the place of a hint or beside its button, so nothing moves when it speaks. --}}
+     from the first frame, in the place of a hint or beside its button, so nothing moves when it speaks. A button that
+     works, or can't be pressed for now, is aria-disabled, as it keeps the focus then (focus.js). --}}
 @php
     use App\Enums\StartupVariableType;
     use App\Enums\SubuserPermission as May;
@@ -29,7 +30,7 @@
                             <div class="lv-line">
                                 <label for="server-name" class="fi-sr-only">Server name</label>
                                 <input id="server-name" class="lv-field" wire:model="name" maxlength="{{ ServerSettings::NAME_LENGTH }}" autocomplete="off" aria-describedby="name-hint" aria-invalid="{{ $fault('name') ? 'true' : 'false' }}" />
-                                <button type="submit" class="lv-btn lv-btn-main" x-data x-bind:disabled="! $wire.name.trim() || $wire.name.trim() === @js($server->name)" wire:loading.attr="disabled" wire:target="rename">Save</button>
+                                <button type="submit" class="lv-btn lv-btn-main" x-data x-bind:aria-disabled="! $wire.name.trim() || $wire.name.trim() === @js($server->name)" wire:loading.attr="aria-disabled" wire:target="rename">Save</button>
                             </div>
                             <p id="name-hint" @class(['lv-hint', 'lv-wrong' => $fault('name')])>{{ $fault('name') ?: 'Only you and your staff see it. Players see the message of the day.' }}</p>
                         </div>
@@ -37,12 +38,17 @@
                 </section>
             @endif
 
-            @if ($may(May::StartupRead) || $may(May::SettingsReinstall))
+            @if ($part && ($may(May::StartupRead) || $may(May::SettingsReinstall)))
+                @livewire($part, ['server' => $server], key('software'))
+            @elseif ($may(May::StartupRead) || $may(May::SettingsReinstall))
                 <section class="lv-panel" id="software" aria-labelledby="software-title">
                     <div class="lv-panel-head">
                         <h2 id="software-title">Software</h2>
                     </div>
                     <form class="lv-panel-body" novalidate wire:submit="saveSoftware">
+                        @if ($waiting)
+                            <span hidden wire:poll.5s="follow" wire:key="software-follow"></span>
+                        @endif
                         <dl class="lv-pairs">
                             <dt>Game</dt>
                             <dd>{{ Game::name($server) }}</dd>
@@ -107,14 +113,14 @@
                             @if (! in_array($asking, ['again', 'change'], true))
                                 @if ($hasFields && ($may(May::StartupUpdate) || $may(May::StartupDockerImage)))
                                     {{-- Out of use until something differs from what is saved. --}}
-                                    <button type="submit" class="lv-btn lv-btn-main" x-data x-bind:disabled="@js($waiting) || JSON.stringify([$wire.image, $wire.startup, Object.values($wire.values)]) === JSON.stringify(@js([$server->image, $server->startup, $variables->sortBy('variable_id')->map(fn ($one) => (string) $one->variable_value)->values()->all()]))" wire:key="save-{{ md5(json_encode([$waiting, $server->image, $server->startup, $variables->pluck('variable_value', 'variable_id')])) }}">Save</button>
+                                    <button type="submit" class="lv-btn lv-btn-main" x-data x-bind:aria-disabled="@js($waiting) || JSON.stringify([$wire.image, $wire.startup, Object.values($wire.values)]) === JSON.stringify(@js([$server->image, $server->startup, $variables->sortBy('variable_id')->map(fn ($one) => (string) $one->variable_value)->values()->all()]))" wire:key="save-{{ md5(json_encode([$waiting, $server->image, $server->startup, $variables->pluck('variable_value', 'variable_id')])) }}">Save</button>
                                 @endif
                                 @if ($may(May::SettingsReinstall))
-                                    <button type="button" class="lv-btn lv-btn-second" @disabled($waiting) wire:click="askAgain" wire:loading.attr="disabled">Set up again</button>
+                                    <button type="button" class="lv-btn lv-btn-second" @if ($waiting) aria-disabled="true" @endif wire:click="askAgain" wire:loading.attr="aria-disabled" wire:target="askAgain">Set up again</button>
                                 @endif
-                                <p role="status" @class(['lv-answer', 'lv-wrong' => ! $waiting && $answer('software')[1]])>{{ $waiting ? 'Taking a backup first, then setting it up. It goes on without this page.' : $answer('software')[0] }}</p>
+                                <p role="status" @class(['lv-answer', 'lv-wrong' => $setUp[1]])>{{ $setUp[0] }}</p>
                             @else
-                                <div class="lv-ask" role="alert" wire:key="ask-again">
+                                <div class="lv-ask" role="alert" wire:key="ask-again" x-question>
                                     <p>
                                         {{ $asking === 'change' ? "The change takes $software being set up again." : "Setting it up again puts $software's own files back as new." }}
                                         Worlds, plugins and your configs stay.
@@ -126,9 +132,9 @@
                                     </p>
                                     <div class="lv-buttons">
                                         @if ($asking === 'change')
-                                            <button type="button" class="lv-btn lv-btn-sm lv-btn-main" wire:click="saveSoftware(true)" wire:loading.attr="disabled">{{ $backs ? 'Back up and change' : 'Change it' }}</button>
+                                            <button type="button" class="lv-btn lv-btn-sm lv-btn-main" wire:click="saveSoftware(true)" wire:loading.attr="aria-disabled">{{ $backs ? 'Back up and change' : 'Change it' }}</button>
                                         @else
-                                            <button type="button" class="lv-btn lv-btn-sm lv-btn-main" wire:click="setUpAgain" wire:loading.attr="disabled">{{ $backs ? 'Back up and set up again' : 'Set up again' }}</button>
+                                            <button type="button" class="lv-btn lv-btn-sm lv-btn-main" wire:click="setUpAgain" wire:loading.attr="aria-disabled">{{ $backs ? 'Back up and set up again' : 'Set up again' }}</button>
                                         @endif
                                         <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet" wire:click="cancel">Cancel</button>
                                     </div>
@@ -152,7 +158,7 @@
                                 <span class="lv-helper">{{ $one->id === $server->allocation_id ? 'Players join here' : ($one->notes ?: 'Not said what for') }}</span>
                             </span>
                             @if ($this->closable($one))
-                                <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet" aria-label="Close {{ $one->alias }}:{{ $one->port }}" wire:click="closePort({{ $one->id }})" wire:loading.attr="disabled">Close</button>
+                                <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet" aria-label="Close {{ $one->alias }}:{{ $one->port }}" wire:click="closePort({{ $one->id }})" wire:loading.attr="aria-disabled">Close</button>
                             @endif
                         </div>
                     @endforeach
@@ -168,7 +174,7 @@
                                     <label for="port-for" class="lv-label">What it is for (optional)</label>
                                     <input id="port-for" class="lv-field" maxlength="40" wire:model="portFor" autocomplete="off" />
                                 </div>
-                                <button type="submit" class="lv-btn lv-btn-second" @disabled($ports->count() >= $server->allocation_limit) wire:loading.attr="disabled" wire:target="openPort">Open</button>
+                                <button type="submit" class="lv-btn lv-btn-second" @if ($ports->count() >= $server->allocation_limit) aria-disabled="true" @endif wire:loading.attr="aria-disabled" wire:target="openPort">Open</button>
                             </div>
                             <p id="port-hint" role="status" @class(['lv-hint', 'lv-wrong' => $fault('port') || $answer('ports')[1]])>{{ $fault('port') ?: ($answer('ports')[0] ?: 'A port takes traffic once the server has restarted.') }}</p>
                         </form>
@@ -196,7 +202,7 @@
                             <p class="lv-secondary">A size is changed in the Client Portal. The server restarts once to take the new size.</p>
                             <div>
                                 <a href="https://client.quack.host" class="lv-btn lv-btn-second lv-btn-leaves">Change size
-                                    <svg viewBox="0 0 20 20" width="20" height="20" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true"><path d="M1 9h18v2H1zM15 7h2v2h-2zM13 5h2v2h-2zM11 3h2v2h-2zM15 11h2v2h-2zM13 13h2v2h-2zM11 15h2v2h-2z"/></svg>
+                                    {{ \QuackHost\Livery\Icon::of('arrow') }}
                                 </a>
                             </div>
                         @else
@@ -222,11 +228,12 @@
                             <dd>{{ ServerSettings::ownPassword() ? 'One for SFTP alone, set here' : 'The one you log in to QuackPlane with' }}</dd>
                         </dl>
                         @if (ServerSettings::ownPassword() && $settingPassword)
-                            <form novalidate wire:submit="setPassword" wire:key="sftp-form">
+                            <form novalidate wire:submit="setPassword" wire:key="sftp-form" x-question>
                                 <label for="sftp-password" class="lv-label">New SFTP password</label>
                                 <div class="lv-line">
-                                    <input id="sftp-password" type="password" class="lv-field" autocomplete="new-password" wire:model="password" aria-describedby="sftp-hint" aria-invalid="{{ $fault('password') ? 'true' : 'false' }}" x-init="$el.focus()" />
-                                    <button type="submit" class="lv-btn lv-btn-main" wire:loading.attr="disabled" wire:target="setPassword">Set</button>
+                                    <input id="sftp-password" type="password" class="lv-field" autocomplete="new-password" wire:model="password" aria-describedby="sftp-hint" aria-invalid="{{ $fault('password') ? 'true' : 'false' }}" />
+                                    <button type="submit" class="lv-btn lv-btn-main" wire:loading.attr="aria-disabled" wire:target="setPassword">Set</button>
+                                    <button type="button" class="lv-btn lv-btn-quiet" wire:click="keepPassword">Cancel</button>
                                 </div>
                                 <p id="sftp-hint" @class(['lv-hint', 'lv-wrong' => $fault('password')])>{{ $fault('password') ?: 'At least 12 characters, of any kind. Setting it logs you out of QuackPlane in your other browsers.' }}</p>
                             </form>
@@ -262,18 +269,18 @@
                             </span>
                         </div>
                         @if ($asking === "delete:$one->id")
-                            <div class="lv-ask" role="alert" wire:key="ask-{{ $one->id }}">
+                            <div class="lv-ask" role="alert" wire:key="ask-{{ $one->id }}" x-question>
                                 <p>Delete {{ $one->database }} and everything in it? Backups of the server do not hold it.</p>
                                 <div class="lv-buttons">
-                                    <button type="button" class="lv-btn lv-btn-sm lv-btn-main" wire:click="deleteDatabase" wire:loading.attr="disabled">Delete it</button>
+                                    <button type="button" class="lv-btn lv-btn-sm lv-btn-main" wire:click="deleteDatabase" wire:loading.attr="aria-disabled">Delete it</button>
                                     <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet" wire:click="cancel">Cancel</button>
                                 </div>
                             </div>
                         @elseif ($asking === "password:$one->id")
-                            <div class="lv-ask" role="alert" wire:key="ask-{{ $one->id }}">
+                            <div class="lv-ask" role="alert" wire:key="ask-{{ $one->id }}" x-question>
                                 <p>Make a new password for {{ $one->database }}? The old one stops working at once, so whatever uses it needs the new one in its config.</p>
                                 <div class="lv-buttons">
-                                    <button type="button" class="lv-btn lv-btn-sm lv-btn-main" wire:click="newPassword" wire:loading.attr="disabled">Make a new password</button>
+                                    <button type="button" class="lv-btn lv-btn-sm lv-btn-main" wire:click="newPassword" wire:loading.attr="aria-disabled">Make a new password</button>
                                     <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet" wire:click="cancel">Cancel</button>
                                 </div>
                             </div>
@@ -308,7 +315,7 @@
                             <div class="lv-line">
                                 <span class="lv-mono lv-prefix">s{{ $server->id }}_</span>
                                 <input id="database-name" class="lv-field lv-mono" wire:model="databaseName" autocomplete="off" spellcheck="false" aria-describedby="database-hint" aria-invalid="{{ $fault('database') ? 'true' : 'false' }}" />
-                                <button type="submit" class="lv-btn lv-btn-second" @disabled($databases->count() >= $server->database_limit) wire:loading.attr="disabled" wire:target="makeDatabase">Make</button>
+                                <button type="submit" class="lv-btn lv-btn-second" @if ($databases->count() >= $server->database_limit) aria-disabled="true" @endif wire:loading.attr="aria-disabled" wire:target="makeDatabase">Make</button>
                             </div>
                             <p id="database-hint" role="status" @class(['lv-hint', 'lv-wrong' => $fault('database') || $answer('databases')[1]])>{{ $fault('database') ?: ($answer('databases')[0] ?: 'Its username and password are made with it, the password shown once.') }}</p>
                         </form>

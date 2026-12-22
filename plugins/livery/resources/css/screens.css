@@ -1230,10 +1230,9 @@ select.lv-field {
         min-width: 0;
     }
 
-    /* Until it speaks, it takes no line of its own. */
+    /* Until it speaks, it takes no room, nor the gap before it. */
     & > p:empty {
-        flex-basis: 0;
-        min-height: 0;
+        position: absolute;
     }
 
     & > .lv-ask {

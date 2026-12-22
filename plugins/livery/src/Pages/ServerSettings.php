@@ -7,13 +7,13 @@ use App\Enums\StartupVariableType;
 use App\Enums\SubuserPermission;
 use App\Facades\Activity;
 use App\Filament\Components\Forms\Fields\StartupVariable;
-use App\Filament\Server\Pages\Console;
 use App\Filament\Server\Pages\Settings;
 use App\Models\Allocation;
 use App\Models\Database;
 use App\Models\Server;
 use App\Models\ServerVariable;
 use App\Services\Databases\DatabaseManagementService;
+use Closure;
 use Filament\Facades\Filament;
 use Filament\Schemas\Schema;
 use Illuminate\Support\Collection;
@@ -21,7 +21,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 use Livewire\Attributes\Locked;
-use Livewire\Attributes\On;
 use QuackHost\Livery\LiveryTheme;
 use QuackHost\Livery\Network;
 use QuackHost\Livery\SetUpAgain;
@@ -36,6 +35,9 @@ use Throwable;
  * Every part is shown to whoever may use it, so a member of staff who manages files finds SFTP here and nothing else,
  * and the page is there for whoever has a part. Each press is answered where it was pressed ($said), and what can't be
  * undone is asked in place. LiveryProvider puts this in Pelican's page's place.
+ *
+ * A plugin that knows a game's software has a part of its own in the place of Software (softwareFrom()). The page stays
+ * open while the software is set up, or its set-up failed (SetUpAgain), and all but the software works as ever.
  */
 class ServerSettings extends Settings
 {
@@ -78,15 +80,33 @@ class ServerSettings extends Settings
     #[Locked]
     public bool $settingPassword = false;
 
+    /** The server's state in Pelican as the page was last looked at (follow()). */
+    #[Locked]
+    public string $state = '';
+
     /** @var ?array{host: string, name: string, user: string, password: string} a database's details, shown once */
     #[Locked]
     public ?array $made = null;
+
+    /** @var ?Closure(Server): ?string */
+    private static ?Closure $software = null;
+
+    /**
+     * What stands in the place of Software for the servers a plugin knows the software of, by the name Livewire has it
+     * under; the rest have their egg's own settings there, each in a field.
+     *
+     * @param Closure(Server): ?string $tell
+     */
+    public static function softwareFrom(Closure $tell): void
+    {
+        self::$software = $tell;
+    }
 
     public static function canAccess(): bool
     {
         $server = Filament::getTenant();
 
-        return $server instanceof Server && parent::canAccess() && collect([
+        return $server instanceof Server && (parent::canAccess() || SetUpAgain::alone($server)) && collect([
             SubuserPermission::SettingsRename, SubuserPermission::SettingsReinstall, SubuserPermission::StartupRead,
             SubuserPermission::AllocationRead, SubuserPermission::DatabaseRead, SubuserPermission::FileSftp,
         ])->contains(fn (SubuserPermission $permission) => user()?->can($permission, $server));
@@ -102,6 +122,7 @@ class ServerSettings extends Settings
         parent::mount();
 
         $this->name = $server->name;
+        $this->state = (string) $server->status?->value;
         $this->image = $server->image;
         $this->startup = $server->startup;
         $this->values = $this->variables()->mapWithKeys(fn (ServerVariable $variable) => [$variable->variable_id => (string) $variable->variable_value])->all();
@@ -114,15 +135,14 @@ class ServerSettings extends Settings
 
     protected function fillForm(): void {}
 
-    /**
-     * What was asked is over, as the server's head saw (Livewire/ServerHead): its backup failed, which the page says as it
-     * is drawn, or it was set up between two looks.
-     */
-    #[On('livery-set-up-over')]
-    public function over(): void
+    /** Looked at every few seconds while the server is set up: its head, and the strip of its screens, change with it. */
+    public function follow(): void
     {
-        if (SetUpAgain::fault($this->getRecord()) === null) {
-            $this->say('software', "Set up again at {$this->now()}. A backup from just before is on Backups.");
+        $state = (string) $this->getRecord()->status?->value;
+        if ($state !== $this->state) {
+            $this->state = $state;
+            $this->dispatch('refresh-topbar');
+            $this->dispatch('livery-look');
         }
     }
 
@@ -154,7 +174,7 @@ class ServerSettings extends Settings
      */
     public function saveSoftware(bool $sure = false): void
     {
-        $this->allow(SubuserPermission::StartupRead);
+        $this->allowSoftware(SubuserPermission::StartupRead);
         $server = $this->getRecord();
         $this->said['software'] = ['', false];
         $this->faults = array_diff_key($this->faults, ['variables' => 1]);
@@ -179,7 +199,7 @@ class ServerSettings extends Settings
 
         $again = $changed->contains(fn (ServerVariable $one) => self::installOnly($server, $one->variable->env_variable));
         if ($again) {
-            $this->allow(SubuserPermission::SettingsReinstall);
+            $this->allowSoftware(SubuserPermission::SettingsReinstall);
             if (!$sure) {
                 $this->asking = 'change';
 
@@ -218,7 +238,7 @@ class ServerSettings extends Settings
 
     public function askAgain(): void
     {
-        $this->allow(SubuserPermission::SettingsReinstall);
+        $this->allowSoftware(SubuserPermission::SettingsReinstall);
         $this->said['software'] = ['', false];
         $this->asking = 'again';
     }
@@ -230,7 +250,7 @@ class ServerSettings extends Settings
 
     public function setUpAgain(): void
     {
-        $this->allow(SubuserPermission::SettingsReinstall);
+        $this->allowSoftware(SubuserPermission::SettingsReinstall);
         if ($this->asking !== 'again') {
             return;
         }
@@ -240,17 +260,15 @@ class ServerSettings extends Settings
 
     private function begin(): void
     {
-        $server = $this->getRecord();
-        if ($why = SetUpAgain::begin($server, user())) {
+        if ($why = SetUpAgain::begin($this->getRecord(), user())) {
             $this->say('software', $why, true);
 
             return;
         }
 
-        // With no backup to wait for, it has begun: the console follows it. With one, the server's head waits for it.
-        $server->refresh()->isInConflictState()
-            ? $this->redirect(Console::getUrl())
-            : $this->dispatch('livery-set-up');
+        // The server's head waits for its backup, and so does the page. With none to wait for, it is being set up already.
+        $this->dispatch('livery-set-up');
+        $this->follow();
     }
 
     public function openPort(): void
@@ -376,6 +394,13 @@ class ServerSettings extends Settings
         $this->settingPassword = true;
     }
 
+    public function keepPassword(): void
+    {
+        $this->password = '';
+        $this->faults['password'] = '';
+        $this->settingPassword = false;
+    }
+
     /**
      * A password for SFTP alone, so an FTP program never holds the password to the account that pays for the server. It
      * is the one Pelican keeps for the person, which opens nothing else where everyone logs in at the account provider;
@@ -420,9 +445,10 @@ class ServerSettings extends Settings
     protected function getViewData(): array
     {
         $server = $this->getRecord();
-        $asked = SetUpAgain::asked($server);
-        if (!$asked && ($this->said['software'][0] ?? '') === '' && ($fault = SetUpAgain::fault($server))) {
-            $this->say('software', $fault, true);
+        $under = SetUpAgain::under($server);
+        // What is under way is said over the answer to the last press, and what it came to until there is another.
+        if (($under || ($this->said['software'][0] ?? '') === '') && ($line = SetUpAgain::line($server))) {
+            $said = [$line['text'], $line['refused']];
         }
         $images = $server->egg->docker_images;
 
@@ -430,12 +456,14 @@ class ServerSettings extends Settings
             'server' => $server,
             'may' => fn (SubuserPermission $permission) => $this->may($permission),
             'mine' => $server->owner_id === user()?->id || user()?->can('update', $server),
+            'part' => self::partOf($server),
+            'setUp' => $said ?? $this->said['software'] ?? ['', false],
             'variables' => $this->may(SubuserPermission::StartupRead) ? $this->variables() : collect(),
             'images' => in_array($server->image, $images, true) ? $images : [],
             // "Java", where every image is a version of it; what else an egg runs on is its image.
             'imageName' => collect(array_keys($images))->every(fn ($name) => str_starts_with((string) $name, 'Java')) ? 'Java' : 'Image',
             'startups' => in_array($server->startup, $server->egg->startup_commands, true) ? $server->egg->startup_commands : [],
-            'waiting' => $asked !== null,
+            'waiting' => $under,
             'runs' => $server->retrieveStatus()->isStartingOrRunning(),
             'ports' => $this->may(SubuserPermission::AllocationRead) ? $server->allocations()->orderByRaw('id = ? desc', [$server->allocation_id])->orderBy('port')->get() : collect(),
             'databases' => $this->may(SubuserPermission::DatabaseRead) ? $server->databases()->with('host')->get() : collect(),
@@ -444,11 +472,23 @@ class ServerSettings extends Settings
         ];
     }
 
-    /** @return Collection<int, ServerVariable> the settings of its software its owner may see, in the egg's order */
+    private static function partOf(Server $server): ?string
+    {
+        return self::$software ? (self::$software)($server) : null;
+    }
+
+    /**
+     * The settings of its software its owner may see, in the egg's order: those of the egg it has now, as a server keeps
+     * the ones of each egg it had.
+     *
+     * @return Collection<int, ServerVariable>
+     */
     private function variables(): Collection
     {
-        return $this->getRecord()->serverVariables()->with('variable')->get()
-            ->filter(fn (ServerVariable $one) => $one->variable?->user_viewable)
+        $server = $this->getRecord();
+
+        return $server->serverVariables()->with('variable')->get()
+            ->filter(fn (ServerVariable $one) => $one->variable?->user_viewable && $one->variable->egg_id === $server->egg_id)
             ->sortBy('variable.sort')
             ->values();
     }
@@ -578,7 +618,16 @@ class ServerSettings extends Settings
     /** Each press is asked again on the server: the page shows no button its reader may not use, but a request may name one. */
     private function allow(SubuserPermission $permission): void
     {
-        abort_unless($this->may($permission) && !$this->getRecord()->isInConflictState(), 403);
+        $server = $this->getRecord();
+        abort_unless($this->may($permission) && (!$server->isInConflictState() || SetUpAgain::alone($server)), 403);
+    }
+
+    /** What the software is told, and setting it up again: not while it is being set up, nor where a plugin has the say. */
+    private function allowSoftware(SubuserPermission $permission): void
+    {
+        $this->allow($permission);
+        $server = $this->getRecord();
+        abort_if(SetUpAgain::under($server) || self::partOf($server) !== null, 403);
     }
 
     private function say(string $part, string $words, bool $wrong = false): void

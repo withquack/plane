@@ -12,9 +12,12 @@
 @php
     use App\Enums\ContainerStatus;
     use App\Enums\ServerState;
+    use App\Filament\Server\Pages\Settings;
     use App\Filament\Server\Resources\Backups\Pages\ListBackups;
     use App\Filament\Server\Resources\Files\Pages\ListFiles;
+    use QuackHost\Livery\Pages\ServerSettings;
     use QuackHost\Livery\Power;
+    use QuackHost\Livery\SetUpAgain;
     use QuackHost\Livery\Standing;
 
     $server = $this->server;
@@ -28,6 +31,9 @@
     // Where Backups stays open meanwhile, it says how far a restore has got.
     $backups = $server->status === ServerState::RestoringBackup ? Standing::way(ListBackups::class) : null;
 
+    // Settings says how far a set-up has got, and is where one that failed is tried once more.
+    $settings = in_array($server->status, SetUpAgain::STATES, true) && ServerSettings::canAccess() ? Settings::getUrl() . '#software' : null;
+
     // What is left of an ended one, for its owner to download: each screen that has something of it.
     $worlds = $ended ? collect(filament()->getCurrentPanel()->getPages())->first(fn (string $page) => $page::getSlug() === 'worlds' && $page::canAccess()) : null;
     $left = $ended && $server->owner_id === user()?->id ? array_filter([
@@ -40,6 +46,7 @@
         $ended => 'The server has ended.',
         ! $maySend => "{$server->user->username} hasn't let you send commands to {$server->name}.",
         $server->status === ServerState::Installing => 'The server is being set up. Commands go in once it has started.',
+        in_array($server->status, SetUpAgain::STATES, true) => "The server's software couldn't be put on.",
         $server->status === ServerState::RestoringBackup => 'The server is being restored.',
         $server->isSuspended() => 'The server is suspended, so it takes no commands.',
         $server->isInConflictState() => 'The server takes no commands right now.',
@@ -95,7 +102,7 @@
                 @elseif ($standing?->pay)
                     <p>Pay the invoice in the <a href="{{ $standing->pay }}" class="lv-link">Client Portal</a>, and the server is back as it was.</p>
                 @elseif (! $running)
-                    <p>{{ $why }}@if ($maySend && $backups) <a href="{{ $backups }}" class="lv-link">Backups</a> says how far it has got.@endif</p>
+                    <p>{{ $why }}@if ($maySend && $backups) <a href="{{ $backups }}" class="lv-link">Backups</a> says how far it has got.@endif @if ($maySend && $settings)<a href="{{ $settings }}" class="lv-link">Settings</a> {{ $server->status === ServerState::Installing ? 'says how far it has got' : 'sets it up again' }}.@endif</p>
                 @endif
                 <span class="lv-prompt-log" wire:ignore>
                     <button type="button" id="console-copy" class="lv-btn lv-btn-quiet"><span aria-live="polite">Copy log</span></button>

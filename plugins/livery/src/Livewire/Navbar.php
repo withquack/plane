@@ -2,6 +2,7 @@
 
 namespace QuackHost\Livery\Livewire;
 
+use App\Filament\Server\Pages\Settings;
 use App\Filament\Server\Resources\Backups\BackupResource;
 use App\Filament\Server\Resources\Backups\Pages\ListBackups;
 use App\Filament\Server\Resources\Files\FileResource;
@@ -33,7 +34,7 @@ use QuackHost\Livery\Standing;
  * 1056px; below that they are in a menu under the strip. Each is shown only to whoever may use it, which the pages
  * themselves say. What is set once, the software, the ports, the databases, shares Settings, and who did what is on
  * Staff, so Pelican's pages for those have no place of their own here (LEFT_OUT). A suspended server keeps four of them,
- * and so does one that has ended (Standing).
+ * and so does one that has ended (Standing); one being set up keeps the console and Settings.
  */
 class Navbar extends Component implements HasActions, HasSchemas
 {
@@ -112,6 +113,9 @@ class Navbar extends Component implements HasActions, HasSchemas
                 if (!$resource::canAccess() && Standing::way($page)) {
                     $items = $items->concat($resource::getNavigationItems());
                 }
+            }
+            if (ServerSettings::canAccess()) {
+                $items = $items->concat(Settings::getNavigationItems());
             }
         }
 
