@@ -35,7 +35,8 @@ use QuackHost\Livery\Storage;
  *
  * The button to press is the one in orange: a stopped server's is Start, and a running one has none, as neither Restart
  * nor Stop is the thing to do. Where something is known to be in the way of its start, what puts that right is, and Start
- * is outlined until it is (Fix): each screen but the console, and the one it is put right on, has the way to it. While it
+ * is outlined until it is (Fix): each screen but the console, and the one it is put right on, has the way to it, and to
+ * Files where its storage is almost full, which hasn't stopped it yet, so nothing else there would tell (Storage). While it
  * stops, Stop becomes Force stop, which asks first, in a band under the head, as it stands where Stop stood and ends the
  * server without saving: what goes, by the game's own saves, and what stays, then why a stop takes time, as waiting costs
  * nothing, and, in a restart, that the server starts again after. Staff who may not start and stop it see no buttons.
@@ -438,6 +439,7 @@ class ServerHead extends Component
             'color' => $color,
             'main' => $busy || !$status->isStartable() || !(Fix::stands($this->server) || Login::refused($this->server)),
             'lead' => $free && !$busy && !$standing && $status->isStartable() ? $this->lead() : [],
+            'almost' => $free && !$standing && !in_array($this->screen(), ['console', 'files'], true) && Storage::room($this->server) === 'little' ? Storage::files($this->server, user()) : null,
             'lost' => $lost,
             'wait' => $wait . ($this->restarts ? ' The restart then goes on, so the server starts again by itself.' : ''),
             'game' => Game::name($this->server),

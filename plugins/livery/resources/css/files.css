@@ -396,6 +396,12 @@ button.lv-files-row:focus-visible {
     }
 }
 
+/* How much of its storage is in use, and what takes the most of it, are a paragraph each. */
+.lv-files-most {
+    display: grid;
+    gap: 0.25rem;
+}
+
 .lv-files-fault {
     flex: none;
     padding: 0.75rem 1rem 0.6875rem;

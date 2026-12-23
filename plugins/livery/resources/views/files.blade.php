@@ -6,7 +6,8 @@
      buttons side by side, and what is done to an open file stands under it, where a thumb is.
 
      A file with a mistake in it that keeps the server from starting is said over the folder, unless it is the one open,
-     which has it over its text, with the line marked; and so is that the files take all of its storage ($amiss).
+     which has it over its text, with the line marked; and so is that the files take all of its storage ($amiss), or almost
+     ($storage), with what takes the most ($most), whose size is then in the list.
 
      The buttons that change files are drawn only for whoever may use them; the methods check it again. While the server is
      suspended they stay where they are, out of use, and once it has ended they are gone, with the strip, and the first
@@ -19,7 +20,7 @@
     $entries = $first['entries'] ?? [];
     $count = count($entries) === 1 ? '1 item' : count($entries) . ' items';
     $hint = "to $upload each: bigger ones over SFTP" . ($worlds ? ', and worlds on Worlds.' : '.');
-    $data = ['first' => $first, 'may' => $may, 'disk' => $disk, 'unzips' => $has['create'], 'amiss' => $amiss] + $about;
+    $data = ['first' => $first, 'may' => $may, 'disk' => $disk, 'unzips' => $has['create'], 'amiss' => $amiss, 'storage' => $storage, 'most' => $most] + $about;
     $faulty = $amiss['path'] ?? null;
     $inIt = $faulty !== null && $open && implode('/', [...$path, $open['name']]) === $faulty;
     $says = match (true) {
@@ -58,14 +59,13 @@
                 </div>
             @endif
             @if ($has['remove'])
-                <div class="lv-files-amiss" x-show="amiss?.full" @if (! isset($amiss['full'])) x-cloak @endif>
-                    <p>
-                        <span class="lv-wrong" x-text="amiss?.full">{{ $amiss['full'] ?? '' }}</span>
-                        <span class="lv-secondary">Delete what it can do without{!! $size ? ', or give the server <a href="' . e($size) . '" class="lv-link">a bigger size</a>' : '' !!}.</span>
-                    </p>
+                <div class="lv-files-amiss lv-files-most" x-show="amiss?.full || storage.room === 'little'" @if (! isset($amiss['full']) && $storage['room'] !== 'little') x-cloak @endif>
+                    <p class="lv-wrong" x-show="amiss?.full" x-text="amiss?.full" @if (! isset($amiss['full'])) x-cloak @endif>{{ $amiss['full'] ?? '' }}</p>
+                    <p x-show="! amiss?.full" @isset($amiss['full']) x-cloak @endisset>Its storage is almost full: <span x-text="storage.said">{{ $storage['said'] }}</span> in use. Once it is full, the server <span x-show="! storage.down" @if ($storage['down']) x-cloak @endif>is stopped, and </span>can't start until there is room.</p>
+                    <p class="lv-secondary"><span x-text="most ?? 'Measuring what takes the most.'">{{ $most['says'] ?? 'Measuring what takes the most.' }}</span> Delete what it can do without{!! $size ? ', or give the server <a href="' . e($size) . '" class="lv-link">a bigger size</a>' : '' !!}.</p>
                 </div>
-                <div class="lv-files-amiss" x-show="room && ! amiss" x-cloak>
-                    <p class="lv-secondary" role="status" x-text="room"></p>
+                <div class="lv-files-amiss" x-show="roomy" x-cloak>
+                    <p class="lv-secondary" role="status" x-text="roomy"></p>
                 </div>
             @endif
 
@@ -131,7 +131,7 @@
                         x-on:pointerleave="far()"
                     >
                         <span class="lv-mono" x-text="entry.kind === 'folder' ? `${entry.name}/` : entry.name"></span>
-                        <span x-text="entry.size"></span>
+                        <span x-text="sizeOf(entry)"></span>
                         <span x-text="entry.modified"></span>
                     </button>
                 </template>
@@ -139,7 +139,7 @@
                     @foreach (array_slice($entries, 0, ServerFiles::ROWS) as $entry)
                         <div class="lv-files-row lv-opens" @if ($open && $open['name'] === $entry['name']) aria-current="true" @endif>
                             <span class="lv-mono">{{ $entry['name'] }}{{ $entry['kind'] === 'folder' ? '/' : '' }}</span>
-                            <span>{{ $entry['size'] }}</span>
+                            <span>{{ $entry['size'] ?: $most['sizes'][implode('/', [...$path, $entry['name'], ''])] ?? '' }}</span>
                             <span>{{ $entry['modified'] }}</span>
                         </div>
                     @endforeach

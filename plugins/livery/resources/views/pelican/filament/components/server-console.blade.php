@@ -15,6 +15,10 @@
     in once it has started. A login whose account may not own the game is offered another where commands went, and the log
     says why the last start got no further.
 
+    A storage that is almost full is said there too, as its machine stops the server once it is (Storage): with how much is
+    in use, what comes of it when no more is, and the way to make room. It comes and goes as the server writes, with the
+    Disk figure under it.
+
     What stands at the log's foot takes its room from the log, which keeps to its last lines, so nothing under it moves.
 
     Where something is known to be in the way of the next start of a server that is down, as after a crash whose cause its
@@ -42,6 +46,7 @@
     use QuackHost\Livery\Power;
     use QuackHost\Livery\SetUpAgain;
     use QuackHost\Livery\Standing;
+    use QuackHost\Livery\Storage;
 
     $server = $this->server;
     $standing = Standing::of($server);
@@ -63,6 +68,9 @@
     $stuck = $logs ? Login::why($server) : null;
     $refused = $logs && $mayStart && Login::refused($server);
     $asks = $logs && $mayStart ? Login::next($server) : null;
+    // In the page from the start, as it is the script that shows it once that much is in use.
+    $fills = $server->disk > 0 && ! $standing && ! $server->isInConflictState() && $status !== ContainerStatus::Missing;
+    $files = $fills ? Storage::files($server, user()) : null;
     // The page has it, and what is drawn of the console anew after that leaves the log alone.
     $last = $down && ! $new && $server->status === null && ! Livewire::isLivewireRequest() && user()?->can(SubuserPermission::WebsocketConnect, $server) ? Standing::lastLog($server) : null;
     $picture = match (true) {
@@ -142,6 +150,20 @@
                                 @endif
                             </div>
                         @endif
+                    </div>
+                @endif
+
+                @if ($fills)
+                    <div role="status">
+                        <div class="lv-log-foot" data-almost-full @if (Storage::room($server) !== 'little') hidden @endif>
+                            <div>
+                                <p>Its storage is almost full: <span data-in-use>{{ Storage::said($server) }}</span> in use.</p>
+                                <p class="lv-secondary">Once it is full, the server {{ $down ? '' : 'is stopped, and ' }}can't start until there is room.{{ $files ? '' : ' ' . People::name($server->user) . ' can make some.' }}</p>
+                            </div>
+                            @if ($files)
+                                <a href="{{ $files }}" @class(['lv-btn lv-btn-sm', $down ? 'lv-btn-second' : 'lv-btn-main'])>Make room on Files</a>
+                            @endif
+                        </div>
                     </div>
                 @endif
 

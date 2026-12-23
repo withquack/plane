@@ -27,6 +27,7 @@ use Livewire\Attributes\Renderless;
 use QuackHost\Livery\Fix;
 use QuackHost\Livery\Game;
 use QuackHost\Livery\Standing;
+use QuackHost\Livery\Storage;
 use QuackHost\Livery\SweepDownload;
 
 /**
@@ -44,6 +45,7 @@ use QuackHost\Livery\SweepDownload;
  * ended has nothing left to change, so those buttons are gone (Standing).
  *
  * Where one of them, or all they take, keeps the server from starting (Fix), it is said here as well, and put right here.
+ * So is that they are about to take all there is (Storage), and in both what takes the most.
  */
 class ServerFiles extends ListFiles
 {
@@ -311,31 +313,42 @@ class ServerFiles extends ListFiles
     }
 
     /**
-     * Files are another than they were, by a press here or an upload: what kept the server from starting may be over by it,
-     * or a mistake may be left, for this page to say, and for its head. Where that is anything but its files as such, a mod
-     * for one, it is the head that looks, as it takes longer.
+     * Files are another than they were, by a press here or an upload: they take more or less of its storage, and what kept
+     * the server from starting may be over by it, or a mistake may be left, for this page to say, and for its head. Where
+     * that is anything but its files as such, a mod for one, it is the head that looks, as it takes longer.
      *
-     * @return array{amiss?: array<string, mixed>|null, disk?: string}
+     * @return array{disk: string, storage: array<string, mixed>, amiss: array<string, mixed>|null}
      */
     #[Renderless]
     public function changed(): array
     {
         $this->allow(SubuserPermission::FileRead);
         $server = $this->server();
-        if (!Fix::stands($server)) {
-            return [];
-        }
-        $said = $this->amiss();
-        if ($said === null) {
-            $this->dispatch('livery-changed');
-
-            return [];
-        }
         cache()->forget("servers.$server->uuid.resources");
-        Fix::look($server, again: true);
-        $this->dispatch('livery-mends');
+        if (Fix::stands($server)) {
+            $here = $this->amiss() !== null;
+            if ($here) {
+                Fix::look($server, again: true);
+            }
+            $this->dispatch($here ? 'livery-mends' : 'livery-changed');
+        }
 
-        return ['amiss' => $this->amiss(), 'disk' => $this->inUse()];
+        return ['disk' => $this->inUse(), 'storage' => $this->storage(), 'amiss' => $this->amiss()];
+    }
+
+    /**
+     * What takes the most of a storage that is full, or almost is (Storage::most). The page asks for it once it is there, as
+     * the machine may take some seconds to add it all up.
+     *
+     * @return array{says: string, sizes: array<string, string>}
+     */
+    #[Async]
+    #[Renderless]
+    public function most(): array
+    {
+        $this->allow(SubuserPermission::FileDelete);
+
+        return Storage::most($this->server(), ask: true) ?? ['says' => '', 'sizes' => []];
     }
 
     /* What the page shows ------------------------------------------------------------------------------------------ */
@@ -358,6 +371,7 @@ class ServerFiles extends ListFiles
             'pack' => $this->may(SubuserPermission::FileReadContent) && $this->may(SubuserPermission::FileArchive),
         ];
         $mine = $server->owner_id === user()?->id;
+        $storage = $this->storage();
 
         return [
             'first' => $this->first + ['path' => [], 'open' => null, 'entries' => []],
@@ -371,6 +385,9 @@ class ServerFiles extends ListFiles
             'worlds' => collect(Filament::getCurrentPanel()?->getPages() ?? [])->contains(fn (string $page) => $page::getSlug() === 'worlds' && $page::canAccess()),
             'edit' => self::bytes($this->editLimit()),
             'disk' => $this->inUse(),
+            'storage' => $storage,
+            // What is known of it already: the script asks for the rest.
+            'most' => $storage['room'] === '' ? null : Storage::most($server),
             'amiss' => $this->amiss(),
             // Where its owner gives it more storage.
             'size' => $mine ? Settings::getUrl() . '#size' : null,
@@ -445,6 +462,26 @@ class ServerFiles extends ListFiles
             $server->disk > 0 => self::bytes($used) . ' of ' . self::bytes($server->disk * 1024 * 1024) . ' in use.',
             default => self::bytes($used) . ' in use.',
         };
+    }
+
+    /**
+     * How near its storage is to full (Storage::room), for whoever may delete some of what is in it, with how much is in use,
+     * whether the server is down, as it is stopped once there is none left, and whether it can start as it is now.
+     *
+     * @return array{room: string, said: string, down: bool, starts: bool}
+     */
+    private function storage(): array
+    {
+        $server = $this->server();
+        $told = $server->disk > 0 && $this->may(SubuserPermission::FileDelete) && !$server->isInConflictState();
+        $down = $told && $server->retrieveStatus()->isStartable();
+
+        return [
+            'room' => $told ? Storage::room($server) : '',
+            'said' => $told ? Storage::said($server) : '',
+            'down' => $down,
+            'starts' => $down && !Fix::stands($server),
+        ];
     }
 
     /**

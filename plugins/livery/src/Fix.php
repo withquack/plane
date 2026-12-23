@@ -2,8 +2,6 @@
 
 namespace QuackHost\Livery;
 
-use App\Enums\SubuserPermission;
-use App\Filament\Server\Resources\Files\Pages\ListFiles;
 use App\Models\Server;
 use App\Models\User;
 use Illuminate\Contracts\Support\Htmlable;
@@ -93,9 +91,9 @@ final class Fix
         if ($full === null) {
             return null;
         }
-        $files = ListFiles::getUrl(tenant: $server);
+        $files = Storage::files($server, $user);
 
-        return $user?->can(SubuserPermission::FileRead, $server) && $user->can(SubuserPermission::FileDelete, $server)
+        return $files !== null
             ? new self('full', null, "Its storage is full, $full, so it can't start.", 'Make room on Files', $files, lead: ['Make room on Files', $files], on: ['files'])
             : new self('full', null, "Its storage is full, so it can't start. " . People::name($server->user) . ' can make room.');
     }

@@ -69,9 +69,10 @@ final class Power
 
     /**
      * "Up since 01:23", from how long Wings says it has run; "Gus pressed Start at 01:29", on its way up or down;
-     * "Crashed at 00:52"; "Stopped yesterday at 22:14", when the last thing anyone did to its power was to stop it, and
-     * "Stopped at 01:49: nobody logged in to Hytale" (Login). A suspended server's or an ended one's own line (Standing),
-     * which its machine isn't asked for, and a new one's (NewServer). Nothing where none is known.
+     * "Crashed at 00:52"; "Stopped yesterday at 22:14", when the last thing anyone did to its power was to stop it,
+     * "Stopped at 01:49: nobody logged in to Hytale" (Login), and "Stopped at 01:29, as its storage is full" (Storage). A
+     * suspended server's or an ended one's own line (Standing), which its machine isn't asked for, and a new one's
+     * (NewServer). Nothing where none is known.
      */
     public static function since(Server $server, ContainerStatus $status): ?string
     {
@@ -99,6 +100,10 @@ final class Power
 
         if ($crashed = self::crashed($server, $status)) {
             return 'Crashed ' . self::when($crashed, 'at ');
+        }
+
+        if ($stopped = Storage::stopped($server)) {
+            return 'Stopped ' . self::when($stopped, 'at ') . ', as its storage ' . (Storage::full($server) === null ? 'was' : 'is') . ' full';
         }
 
         if (NewServer::waits($server)) {

@@ -11,7 +11,8 @@
  *
  * A server that can't start for a mistake in one of its files leads here from its console: the file opens at that line,
  * marked, with what is wrong with it over the text, for as long as the line is as it was. Whoever comes by the menu has it
- * over the folder, as they have that the files take all of its storage.
+ * over the folder, as they have that the files take all of its storage, or almost, with what takes the most, and that there
+ * is room again once enough is deleted.
  */
 
 import { cover } from './opened.js';
@@ -88,7 +89,7 @@ const walk = async (entry, path, files, directories) => {
 
 const files = () => {
     // What Alpine need not watch, as none of it is drawn by it.
-    const quietly = { peeked: new Map(), hovering: 0, pending: null, leaving: false, off: new AbortController(), depth: 0, of: null, lines: [], saved: null };
+    const quietly = { peeked: new Map(), hovering: 0, pending: null, leaving: false, off: new AbortController(), depth: 0, of: null, lines: [], saved: null, asked: 0 };
 
     return {
         about: {},
@@ -120,16 +121,23 @@ const files = () => {
         here: quiet(),
         /** What of the files keeps the server from starting: one with a mistake in it (path, line, why), or that they take all of its storage (full). */
         amiss: null,
-        /** What came of putting that right here: said over the text, and over the folder. */
+        /** How near its storage is to full (ServerFiles::storage). */
+        storage: { room: '', said: '', down: false, starts: false },
+        /** What takes the most of it, in words, or null while that is asked for, and how much each large folder does, by the way to it. */
+        most: null,
+        sizes: {},
+        /** What came of putting either right here: said over the text, and over the folder. */
         mended: '',
-        room: '',
+        roomy: '',
         /** What each side is waiting for: whether its buttons are out of use, and what it says once that takes a while. */
         left: { turn: 0, busy: false, says: '' },
         right: { turn: 0, busy: false, says: '' },
 
         init() {
             const about = JSON.parse(this.$root.querySelector('[data-files]').textContent);
-            Object.assign(this, { about, base: about.base, may: about.may, amiss: about.amiss });
+            Object.assign(this, { about, base: about.base, may: about.may, amiss: about.amiss, storage: about.storage });
+            Object.assign(this, { most: about.most?.says ?? null, sizes: about.most?.sizes ?? {} });
+            if (about.storage.room && !about.most) this.weigh();
             this.path = about.first.path;
             this.entries = about.first.entries ?? [];
             this.trouble = about.first.trouble ?? '';
@@ -413,24 +421,49 @@ const files = () => {
 
         /* What keeps the server from starting ------------------------------------------------------------------------- */
 
-        /** What a change to its files came to for that, where something was in the way. */
-        settle({ amiss, disk }) {
-            if (amiss === undefined) return;
-            const was = this.amiss;
-            this.amiss = amiss;
+        /** What a change to its files came to for that, and for its storage. */
+        settle({ amiss, disk, storage }) {
+            if (!storage) return;
+            const was = { faulty: !!this.amiss?.path, disk: this.about.disk, room: this.storage.room };
+            Object.assign(this, { amiss, storage });
             this.about.disk = disk;
-            if (was?.path && !amiss) this.mended = 'The server can start again.';
-            if (was?.full && !amiss) this.room = `There is room again: ${disk} The server can start.`;
+            if (was.faulty && !amiss) this.mended = 'The server can start again.';
+            const short = (room) => ['', 'little', 'none'].indexOf(room);
+            if (short(storage.room) < short(was.room)) {
+                if (!storage.room) this.roomy = `There is room again: ${storage.said} in use.${storage.starts ? ' The server can start.' : ''}`;
+                else if (storage.starts) this.roomy = 'There is room for the server to start again.';
+                // Nothing is in the way of Start any more, in the server's head.
+                if (was.room === 'none') window.Livewire.dispatch('livery-mends');
+            } else if (storage.room) {
+                this.roomy = '';
+            }
+            const other = disk !== was.disk;
+            // The sizes in the list are as they were before, also where there is room again.
+            if (storage.room ? other || !was.room : other && Object.keys(this.sizes).length) this.weigh();
+        },
+
+        /** Asks what takes the most of a storage that is full, or almost is. */
+        async weigh() {
+            const asked = ++quietly.asked;
+            this.most = null;
+            const { says, sizes } = await this.$wire.most().catch(() => ({ says: '', sizes: {} }));
+            if (asked === quietly.asked) Object.assign(this, { most: says, sizes });
+        },
+
+        /** What a row says it takes: a folder's is known where it takes much of a storage that is full, or almost is. */
+        sizeOf(entry) {
+            return entry.size || (this.sizes[`${[...this.path, entry.name].join('/')}/`] ?? '');
         },
 
         /** The server was started or stopped, so what was said of its next start is past. */
         powered() {
             if (this.mended !== 'The server is starting.') this.mended = '';
-            this.room = '';
+            this.roomy = '';
         },
 
         /** How that ended. One that is down again may have met the next mistake. */
         settled({ running }) {
+            this.storage.down = !running;
             if (this.mended) this.mended = running ? 'The server is running.' : '';
             if (!running) setTimeout(() => this.$wire.changed().then((said) => this.settle(said), () => {}), READ);
         },

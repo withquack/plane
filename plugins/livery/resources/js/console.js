@@ -445,6 +445,12 @@ const inUnits = (value, size, units, most) => {
 const bytes = (value) => inUnits(value, 1024, ['B', 'KiB', 'MiB', 'GiB', 'TiB'], 100);
 const speed = (value) => inUnits(value, 1000, ['bps', 'kbps', 'Mbps', 'Gbps'], 10);
 const ofLimit = (value, limit) => `${value ? bytes(value) : '0'}${limit ? ` of ${bytes(limit)}` : ''}`;
+/** "33.1 of 36 GiB", as the panel has it (Storage::said): never all of it while some is left, nor more than there is. */
+const inUse = (used, limit) => {
+    const [size, unit] = bytes(limit).split('\u00a0');
+    const amount = used / 1024 ** ['B', 'KiB', 'MiB', 'GiB', 'TiB'].indexOf(unit);
+    return `${Math.round(10 * Math.min(amount, used > limit ? size : size - 0.1)) / 10} of ${size} ${unit}`;
+};
 
 const makeFigures = (root, log, { uuid, cpuLimit, offline }) => {
     const tiles = root.querySelector('.lv-figures');
@@ -729,6 +735,11 @@ const makeFigures = (root, log, { uuid, cpuLimit, offline }) => {
         const bar = tile.querySelector('.lv-figure-bar > span > span');
         bar.style.width = `${share}%`;
         bar.className = share >= 90 ? 'lv-figure-full' : share >= 70 ? 'lv-figure-soon' : '';
+        // From where it turns red, what comes of that is said at the log's foot, until the server is stopped for it.
+        const foot = root.querySelector('[data-almost-full]');
+        if (!foot) return;
+        foot.hidden = share < 90 || used > limits.disk;
+        foot.querySelector('[data-in-use]').textContent = inUse(used, limits.disk);
     };
     drawDisk(Number(tiles.dataset.diskNow));
 

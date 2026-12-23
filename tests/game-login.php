@@ -544,7 +544,7 @@ try {
     $wings['read'] = 0;
     $at('10:00:00');
     $page = $open($owner, $pond);
-    $results['a game that asks for none has nothing of it'] = $page->foot === 'The server is stopped, so it takes no commands.' && !str_contains($page->all, 'Hytale') && !str_contains($page->all, 'lv-log-foot') ?: $page->foot;
+    $results['a game that asks for none has nothing of it'] = $page->foot === 'The server is stopped, so it takes no commands.' && !str_contains($page->all, 'Hytale') && $page->asks === '' ?: $page->foot;
     $press($owner, $pond);
     $boots($pond, [...$begins(), ...$asks('EViLcODE')]);
     $page = $open($owner, $pond);
