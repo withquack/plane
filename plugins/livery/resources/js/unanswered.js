@@ -112,13 +112,13 @@ for (const press of ['click', 'mouseup', 'keydown', 'submit', 'change', 'input']
     );
 }
 
-/**
- * Where an action was pressed for, or nothing, where the page asked by itself or something else says that it isn't
- * answered. An event has what it was sent from, pressed or not, and no directive.
- */
-const pressedFor = ({ component, name, metadata, origin }) => {
-    if (metadata.type === 'poll' || component.el.querySelector(`[x-meanwhile\\:${CSS.escape(name.toLowerCase())}]`)) return null;
-    if (!origin?.directive) return pressing && !pressing.closest('[data-answers]') ? wayOf(pressing) : null;
+/** Whether an action was pressed for, not asked for by the page itself. An event has what it was sent from, pressed or not, and no directive. */
+const isPressed = ({ metadata, origin }) => metadata.type !== 'poll' && !!(origin?.directive || pressing);
+
+/** Where it was pressed for, or nothing, where something else says that it isn't answered. */
+const pressedFor = ({ component, name, origin }) => {
+    if (component.el.querySelector(`[x-meanwhile\\:${CSS.escape(name.toLowerCase())}]`)) return null;
+    if (!origin?.directive) return pressing.closest('[data-answers]') ? null : wayOf(pressing);
     // A form is answered at the button that sends it.
     const { el, targetEl } = origin;
     return wayOf(targetEl ?? (el.matches('form') ? el.querySelector('[type="submit"]') : null) ?? el);
@@ -188,16 +188,26 @@ const watching = () => {
             return;
         }
 
+        if (!isPressed(action)) return;
+        // Whoever says that it isn't answered: until it is given up, what is pressed next isn't sent. What waited behind it
+        // goes then, so which was sent is found before any is given up.
+        const sent = [...late].filter((one) => one.component === action.component).map((one) => one.message);
+        for (const message of sent) message?.cancel();
         const way = pressedFor(action);
-        if (!way) return;
-        for (const one of late) if (one.component === action.component) one.message?.cancel();
-
         let unanswered = false;
         const waits = setTimeout(() => {
             late.add(action);
+            if (!way) return;
             ['aria-disabled', 'disabled'].forEach((mark) => way[0].removeAttribute(mark));
             say(saysOf(), way, action);
         }, GIVES_UP);
+        onFinish(() => {
+            clearTimeout(waits);
+            late.delete(action);
+            // Answered after all.
+            if (!unanswered && said?.action === action) hush();
+        });
+        if (!way) return;
         onFailure(() => {
             unanswered = true;
             if (!leaving) say(saysOf(), way);
@@ -207,12 +217,6 @@ const watching = () => {
             hush();
             const page = await becomes(status);
             if (page !== 'goes') say(saysOf(status, page === 'stays'), way);
-        });
-        onFinish(() => {
-            clearTimeout(waits);
-            late.delete(action);
-            // Answered after all.
-            if (!unanswered && said?.action === action) hush();
         });
     });
 
