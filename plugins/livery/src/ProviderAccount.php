@@ -2,20 +2,24 @@
 
 namespace QuackHost\Livery;
 
+use App\Extensions\OAuth\OAuthService;
 use App\Models\ApiKey;
 use App\Models\Server;
 use App\Models\Subuser;
 use App\Models\User;
 use App\Services\Subusers\SubuserDeletionService;
 use App\Services\Users\UserUpdateService;
+use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
+use Laravel\Socialite\Facades\Socialite;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
@@ -49,6 +53,31 @@ final class ProviderAccount
         Event::listen('eloquent.updating: ' . User::class, [self::class, 'keepTied']);
         // The provider's own call, not a browser's: no session, no cookies, and so no CSRF token to ask for.
         Route::post('livery/account/{provider}', [self::class, 'told'])->where('provider', '[\w-]+')->name('livery.account');
+    }
+
+    /** The provider everyone logs in through, when password login is off and it is the only one; otherwise none. */
+    public static function onlyWayIn(): ?string
+    {
+        $enabled = app(OAuthService::class)->getEnabled();
+
+        return config('auth.disable_password_login', false) && count($enabled) === 1 ? reset($enabled)->getId() : null;
+    }
+
+    /**
+     * To log in with the account an address has, or to make it one, and back to the page asked for. The provider is told the
+     * address (OpenID Connect's login_hint), and that there may be no account yet (prompt=create), unless one of the
+     * panel's users is known to have it.
+     */
+    public static function logInAs(string $email): RedirectResponse
+    {
+        redirect()->setIntendedUrl(request()->url());
+        $provider = self::onlyWayIn();
+        if (!$provider) {
+            return redirect(Filament::getPanel('app')->getLoginUrl());
+        }
+        $known = isset(User::query()->whereRaw('LOWER(email) = ?', [$email])->first()?->oauth[$provider]);
+
+        return Socialite::driver($provider)->with(['login_hint' => $email] + ($known ? [] : ['prompt' => 'create']))->redirect();
     }
 
     /** As anyone logs in from the provider's callback: their email and name are read from the ID token Pelican has just checked. */

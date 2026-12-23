@@ -169,9 +169,10 @@ html {
     outline: none;
 }
 
-/* Pelican's footer, a copyright line and a link to its team, gives the reader nothing to act on. */
-.fi-main-ctn > footer,
-.fi-simple-layout > footer {
+/* Pelican's footer, a copyright line and a link to its team, gives the reader nothing to act on. Ours says which company a
+   page is from. */
+.fi-main-ctn > footer:not(.lv-foot),
+.fi-simple-layout > footer:not(.lv-foot) {
     display: none;
 }
 
@@ -700,18 +701,42 @@ html {
     display: none;
 }
 
-/* The list of servers while there are none, as the drawing's Moment: what happens next and the button to it on the left,
-   the plot the first one will stand on at the right, or under them on a phone. */
-.lv-empty {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    align-items: end;
-    gap: 1.5rem 2rem;
-    padding: 1rem;
+/* The drawing's Moment, a page's answer to a state its reader is in, such as a list with nothing in it or an invite that
+   isn't theirs: what is true in a sentence or two, and the one thing to do, on the left, and its picture at the right, on
+   the panel's foot, or under them where the panel is narrow. It goes by the panel's own width, not the window's. */
+.lv-moment {
+    container-type: inline-size;
     background: #262626;
+
+    & > div {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        align-items: end;
+        gap: 1.5rem 2rem;
+        padding: 1rem;
+    }
+
+    & .lv-button {
+        width: 100%;
+        margin-top: 2rem;
+    }
+
+    /* On the log-in page it has a place of its own beside the form. */
+    & .lv-picture {
+        display: block;
+        grid-area: auto;
+        padding: 0;
+        background: none;
+    }
+
+    /* To the nearest 4px of its shape, so what is under it is on whole pixels at 125%. */
+    & .lv-picture > img {
+        width: 10rem;
+        height: 10.5rem;
+    }
 }
 
-.lv-empty-text {
+.lv-moment-text {
     max-width: 36rem;
     color: #f4f4f4;
     font-size: 1.25rem;
@@ -720,52 +745,116 @@ html {
     text-wrap: pretty;
 }
 
-.lv-empty .lv-button {
-    width: 100%;
-    margin-top: 2rem;
+.lv-moment-also {
+    max-width: 36rem;
+    margin-top: 1rem;
+    color: #c6c6c6;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    letter-spacing: 0.16px;
+    text-wrap: pretty;
 }
 
-.lv-empty .lv-picture {
-    display: block;
-    padding: 0;
-    background: none;
-}
-
-.lv-empty .lv-picture > img {
-    width: 10rem;
-    height: 10.5rem;
-    object-fit: contain;
-    object-position: bottom;
-}
-
-@media (min-width: 42rem) {
-    .lv-empty {
+@container (min-width: 36rem) {
+    .lv-moment > div {
         grid-template-columns: minmax(0, 1fr) auto;
-        padding: 3rem 2rem;
+        padding: 2rem;
     }
 
-    .lv-empty-words {
+    .lv-moment-words {
         align-self: center;
     }
 
-    .lv-empty .lv-button {
-        width: 16rem;
-    }
-
-    .lv-empty .lv-picture > img {
-        width: 20rem;
-        height: 21.25rem;
+    .lv-moment .lv-picture > img {
+        width: 12rem;
+        height: 12.5rem;
     }
 }
 
-@media (min-width: 82rem) {
-    .lv-empty-text {
+@container (min-width: 56rem) {
+    .lv-moment > div {
+        padding-block: 3rem;
+    }
+
+    .lv-moment .lv-picture > img {
+        width: 20rem;
+        height: 20.75rem;
+    }
+}
+
+@media (min-width: 42rem) {
+    .lv-moment .lv-button {
+        width: 16rem;
+    }
+}
+
+@media (min-width: 99rem) {
+    .lv-moment-text {
         font-size: 1.5rem;
         line-height: 2rem;
     }
 }
 
-/* land's Button: orange, 56px tall, the label on the left in 16px semibold, the arrow on the right. */
+/* The drawing's Notice, with its rail in the state's color: what has just been done, over the page it led to. */
+.lv-notice {
+    max-width: 34rem;
+    margin-bottom: 1rem;
+    padding: 1rem;
+    background: #262626;
+    box-shadow: inset 3px 0 0 #42be65;
+    font-size: 1rem;
+    line-height: 1.5rem;
+    letter-spacing: 0;
+
+    & > h2 {
+        color: #f4f4f4;
+    }
+
+    & > p {
+        margin-top: 0.5rem;
+        color: #c6c6c6;
+        text-wrap: pretty;
+    }
+}
+
+@media (min-width: 42rem) {
+    .lv-notice > p {
+        font-size: 0.875rem;
+        line-height: 1.25rem;
+        letter-spacing: 0.16px;
+    }
+}
+
+/* Which company a page is from, its last line: at the foot of the window where the page is shorter. */
+.lv-foot {
+    width: 100%;
+    max-width: 99rem;
+    margin-inline: auto;
+    padding: 0 var(--lv-margin) 1.5rem;
+    color: #a8a8a8;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    letter-spacing: 0.16px;
+
+    & > a {
+        color: #c6c6c6;
+        text-decoration: underline;
+        text-decoration-thickness: 1px;
+        text-underline-offset: 0.2em;
+        transition: color 70ms cubic-bezier(0.2, 0, 0.38, 0.9);
+
+        &:hover {
+            color: #f4f4f4;
+        }
+    }
+}
+
+.fi-main:has(+ .lv-foot) .fi-page-header-main-ctn {
+    padding-bottom: 1.5rem;
+}
+
+/* land's Button: orange, 56px tall, the label on the left in 16px semibold, 16px in as the words of what it stands under
+   are, the arrow on the right. */
 .lv-button {
     display: inline-flex;
     align-items: center;
@@ -773,7 +862,7 @@ html {
     gap: 2rem;
     min-width: 16rem;
     min-height: 3.5rem;
-    padding: 0.75rem 1.25rem;
+    padding: 0.75rem 1rem;
     background: #ff9c20;
     color: #000000;
     font-size: 1rem;
@@ -2209,7 +2298,19 @@ select.fi-select-input,
     grid-row: 2;
     align-self: start;
     width: 100%;
-    padding: var(--lv-page-top) var(--lv-margin) 5rem;
+    padding: 1rem var(--lv-margin) 5rem;
+}
+
+@media (min-width: 66rem) {
+    .fi-simple-main-ctn {
+        padding-top: 0.75rem;
+    }
+}
+
+@media (min-width: 82rem) {
+    .fi-simple-main-ctn {
+        padding-top: 0.5rem;
+    }
 }
 
 .fi-simple-main {
@@ -2247,27 +2348,30 @@ select.fi-select-input,
     color: #f4f4f4;
     font-size: 2.625rem;
     font-weight: 300;
-    line-height: 1.19;
+    line-height: 3rem;
     letter-spacing: 0;
+    text-align: start;
+    text-wrap: balance;
 }
 
 @media (min-width: 66rem) {
     .fi-simple-header-heading {
         font-size: 3.375rem;
+        line-height: 4rem;
     }
 }
 
 @media (min-width: 82rem) {
     .fi-simple-header-heading {
         font-size: 3.75rem;
-        line-height: 1.17;
+        line-height: 4.5rem;
     }
 }
 
 @media (min-width: 99rem) {
     .fi-simple-header-heading {
         font-size: 4.75rem;
-        line-height: 1.13;
+        line-height: 5.25rem;
     }
 }
 
@@ -2278,10 +2382,82 @@ select.fi-select-input,
     line-height: 1.4;
 }
 
-/* An error page's way back, and for an admin, under the words, what the fault was. */
-.fi-simple-header > .lv-button {
-    margin-top: 2.5rem;
+/* ---- An error page --------------------------------------------------------------------------------------------------
+ * quack.host's page that isn't there: the words and the way back, and the goose by itself, at the far edge from 1056px,
+ * before that in the middle under them. */
+.fi-simple-layout:has(.lv-gone) {
+    grid-template-rows: auto 1fr auto;
+    grid-template-columns: minmax(0, 1fr);
+
+    & > .fi-simple-main-ctn {
+        max-width: 99rem;
+        margin-inline: auto;
+        padding-bottom: 4rem;
+    }
 }
+
+.lv-gone {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 3rem;
+
+    & .lv-button {
+        width: 100%;
+        margin-top: 2.5rem;
+    }
+
+    & > .lv-scene > img {
+        margin-inline: auto;
+    }
+}
+
+.lv-gone-text {
+    max-width: 36rem;
+    margin-top: 1.5rem;
+    color: #c6c6c6;
+    font-size: 1.25rem;
+    line-height: 1.75rem;
+    letter-spacing: 0;
+    text-wrap: pretty;
+}
+
+@media (min-width: 42rem) {
+    .lv-gone .lv-button {
+        width: 16rem;
+    }
+}
+
+@media (min-width: 66rem) {
+    .fi-simple-layout:has(.lv-gone) > .fi-simple-main-ctn {
+        padding-bottom: 6rem;
+    }
+
+    .lv-gone {
+        grid-template-columns: repeat(16, minmax(0, 1fr));
+        column-gap: 2rem;
+
+        & > :first-child {
+            grid-column: span 10;
+        }
+
+        & > .lv-scene {
+            grid-column: span 6;
+        }
+
+        & > .lv-scene > img {
+            margin-right: 0;
+        }
+    }
+}
+
+@media (min-width: 99rem) {
+    .lv-gone-text {
+        font-size: 1.5rem;
+        line-height: 2rem;
+    }
+}
+
+/* What the fault was, for an admin, under the words. */
 
 .lv-fault {
     margin-top: 1.5rem;

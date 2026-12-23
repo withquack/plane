@@ -12,8 +12,9 @@ use Illuminate\Mail\Message;
 /**
  * An email in the form every QuackHost site writes one (design's Voice, under Emails): plain text, so it reads the same
  * in every mail app and loads nothing from elsewhere; a subject that leads with the fact, so the notification alone says
- * it; and the sign-off at its end. It comes from the panel's own address (MAIL_FROM_ADDRESS), and is tried again for
- * some hours while the mail server doesn't take it. What it says, and when it is sent, is for the plugin that sends it.
+ * it; and at its end the sign-off and, on the line under it, which company it is from (config/livery.php). It comes from the
+ * panel's own address (MAIL_FROM_ADDRESS), and is tried again for some hours while the mail server doesn't take it. What
+ * it says, and when it is sent, is for whatever sends it.
  */
 final class Email implements ShouldQueue
 {
@@ -27,10 +28,14 @@ final class Email implements ShouldQueue
 
     public function __construct(public string $to, public string $subject, public string $text) {}
 
-    /** @param array<int, string|null> $paragraphs what it says, one that is null left out */
-    public static function to(User $user, string $subject, array $paragraphs): void
+    /**
+     * @param  User|string  $to  whoever it is to, or their address, where they may have no account yet
+     * @param  array<int, string|null>  $paragraphs  what it says, one that is null left out
+     */
+    public static function to(User|string $to, string $subject, array $paragraphs): void
     {
-        self::dispatch($user->email, $subject, implode("\n\n", array_filter([...$paragraphs, self::SIGN_OFF])) . "\n");
+        $signed = implode("\n", array_filter([self::SIGN_OFF, config('livery.company')]));
+        self::dispatch($to instanceof User ? $to->email : $to, $subject, implode("\n\n", array_filter([...$paragraphs, $signed])) . "\n");
     }
 
     /** What someone called a thing, on one line, as in a subject. */

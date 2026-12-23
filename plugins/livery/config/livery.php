@@ -12,6 +12,12 @@ return [
     // in every account menu (ProviderPins). Without it, the panel keeps PINs of its own.
     'support_pin_url' => env('LIVERY_SUPPORT_PIN_URL'),
 
+    // Which company a page and an email are from, as the last line of each: its name, number, register and place, as Norway
+    // has one say them on its websites and in its letters (foretaksregisterloven § 7-2). Without it, neither has the line. On
+    // a page the name leads to where its address, email and telephone number are.
+    'company' => env('LIVERY_COMPANY'),
+    'company_url' => env('LIVERY_COMPANY_URL', 'https://quack.host/terms-of-service/#1-who-we-are'),
+
     // The games, by the UUID of the egg a server runs: what its players call the game, the port it has unless told
     // otherwise, and how its address is said to a player (Game.php). "own": the address alone while the port is the
     // game's usual one, as the game finds it by itself. "apart": the port after the address, as the game asks for it in

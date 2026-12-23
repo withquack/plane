@@ -78,6 +78,6 @@ $results['a provider that is there and turned on still sends the browser out to 
     && str_starts_with((string) $out->headers->get('Location'), 'https://gate.test/authorize');
 $results['nothing logged an error'] = !$errors();
 foreach ($results as $name => $ok) {
-    echo ($ok ? 'ok    ' : 'FAIL  ') . $name . PHP_EOL;
+    echo ($ok === true ? 'ok    ' : 'FAIL  ') . $name . (is_bool($ok) ? '' : ': ' . json_encode($ok, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)) . PHP_EOL;
 }
-exit(in_array(false, $results, true) ? 1 : 0);
+exit(array_filter($results, fn (mixed $ok) => $ok !== true) === [] ? 0 : 1);

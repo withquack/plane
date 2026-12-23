@@ -23,6 +23,7 @@ use Illuminate\Support\HtmlString;
 use Livewire\Livewire;
 use QuackHost\Livery\Livewire\Navbar;
 use QuackHost\Livery\Pages\AllServers;
+use QuackHost\Livery\Pages\InvitePage;
 use QuackHost\Livery\Pages\Login;
 use QuackHost\Livery\Pages\Profile;
 use QuackHost\Livery\Whose;
@@ -107,9 +108,9 @@ class LiveryTheme implements HasTheme
         ]);
 
         // The account's sections are its screens, in the navbar while it is open. The list of servers has none. Everyone's
-        // servers are a page of their own beside it, for whoever's role reaches them (Whose).
+        // servers are a page of their own beside it, for whoever's role reaches them (Whose), and so is each invite.
         if ($panel->getId() === 'app') {
-            $panel->navigationItems($this->account($panel))->pages([AllServers::class]);
+            $panel->navigationItems($this->account($panel))->pages([AllServers::class, InvitePage::class]);
         }
 
         // The admin dashboard is what needs an admin (NeedsYou): failing health checks, silent nodes, failed installs,
@@ -232,25 +233,28 @@ class LiveryTheme implements HasTheme
 
     /**
      * The header along the top of the login page, and its picture; on the admin side, Fly home and the account in the
-     * top right corner; and on a server's screens, the server's head, over whatever the screen is.
+     * top right corner; on a server's screens, the server's head, over whatever the screen is; and at the foot of the
+     * others, the list, an invite and an error's among them, which company they are from.
      */
     public function getThemeRenderHooks(): array
     {
         return [
             PanelsRenderHook::SIMPLE_LAYOUT_START => fn () => view('livery::bar')->render(),
-            // An error page asks for a picture of its own (pelican/errors/layout).
-            PanelsRenderHook::SIMPLE_LAYOUT_END => fn () => view('livery::picture', ['name' => view()->shared('liveryPicture', 'plane')])->render(),
+            // An error page has its picture beside its words, and at its foot which company it is from (pelican/errors/layout).
+            PanelsRenderHook::SIMPLE_LAYOUT_END => fn () => (view()->shared('liveryError') ? view('livery::foot') : view('livery::picture', ['name' => 'plane']))->render(),
             PanelsRenderHook::USER_MENU_BEFORE => fn () => view('livery::fly-home')->render(),
             // Pelican's uploads (file-uploader.js) with every page, not only with the upload manager: the script names its
             // parts as Alpine starts, so one first brought in by a change of page (the list of servers to a server) came
-            // too late, and uploading and dropping files did nothing until a reload. Where the focus is (focus.js), and what
-            // keeps a number with what it counts (kept.js), are every page's too, and name parts of their own.
-            PanelsRenderHook::HEAD_END => fn () => view('livery::night')->render() . (Filament::auth()->check() ? app(Vite::class)(['resources/js/file-uploader.js', 'plugins/livery/resources/js/focus.js', 'plugins/livery/resources/js/kept.js'])->toHtml() : ''),
+            // too late, and uploading and dropping files did nothing until a reload. Where the focus is (focus.js), what
+            // keeps a number with what it counts (kept.js), and what is said while an answer is waited for (meanwhile.js), are
+            // every page's too, and name parts of their own.
+            PanelsRenderHook::HEAD_END => fn () => view('livery::night')->render() . (Filament::auth()->check() ? app(Vite::class)(['resources/js/file-uploader.js', 'plugins/livery/resources/js/focus.js', 'plugins/livery/resources/js/kept.js', 'plugins/livery/resources/js/meanwhile.js'])->toHtml() : ''),
             PanelsRenderHook::BODY_END => fn () => view('livery::keys')->render() . view('livery::confirm')->render() . view('livery::fresh')->render() . (app()->isLocal() ? '' : view('livery::warm')->render()),
             PanelsRenderHook::CONTENT_BEFORE => fn () => Filament::auth()->check() && Filament::getCurrentPanel()?->getId() === 'admin' ? Livewire::mount('livery-corner') : '',
             PanelsRenderHook::CONTENT_START => fn () => Filament::getCurrentPanel()?->getId() === 'server' && ($server = Filament::getTenant())
                 ? Livewire::mount('livery-server-head', ['server' => $server])
                 : '',
+            PanelsRenderHook::CONTENT_AFTER => fn () => Filament::getCurrentPanel()?->getId() === 'app' ? view('livery::foot')->render() : '',
         ];
     }
 }

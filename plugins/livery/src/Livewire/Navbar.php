@@ -35,7 +35,8 @@ use QuackHost\Livery\Standing;
  *
  * A server has nine screens, as many as there are keys for them, one short word each, so they fit on one line from
  * 1056px; below that they are in a menu under the strip. Each is shown only to whoever may use it, which the pages
- * themselves say. What is set once, the software, the ports, the databases, shares Settings, and who did what is on
+ * themselves say. A page anyone may open, such as an invite's (InvitePage), has the ways out alone, and Log in where the
+ * account is. What is set once, the software, the ports, the databases, shares Settings, and who did what is on
  * Staff, so Pelican's pages for those have no place of their own here (LEFT_OUT). A suspended server keeps four of them,
  * and so does one that has ended (Standing); one being set up keeps the console and Settings.
  */
@@ -102,6 +103,9 @@ class Navbar extends Component implements HasActions, HasSchemas
     /** @return Collection<int, array{label: string, url: string, current: bool}> */
     private function gather(): Collection
     {
+        if (!Filament::auth()->check()) {
+            return collect();
+        }
         $panel = Filament::getCurrentPanel()?->getId();
         $items = collect(Filament::getNavigation())->flatMap(fn ($group) => $group->getItems());
 

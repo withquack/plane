@@ -7,7 +7,7 @@ const UNIT = '[KMGT]i?B|[kMG]bps|[MG]Hz|ms|px|(?:second|minute|hour|day|night|we
 const MONTH = 'January|February|March|April|May|June|July|August|September|October|November|December';
 
 /** What comes before such a space, and the space: never by looking back for it, (?<=), which Safari before 16.4 can't read. */
-const PAIRS = new RegExp(`\\d (?=(?:${UNIT})\\b)|\\b(?:${MONTH}) (?=\\d{1,2}\\b)|\\b\\d\\d:\\d\\d (?=UTC\\b)`, 'g');
+const PAIRS = new RegExp(`\\d (?=(?:${UNIT})\\b)|\\b(?:${MONTH}) (?=\\d{1,2}\\b)|\\b\\d\\d:\\d\\d (?=UTC\\b)|\\b\\d{3} (?=\\d{3}\\b)`, 'g');
 
 export const kept = (words) => words.replace(PAIRS, (pair) => `${pair.slice(0, -1)}\u00a0`);
 

@@ -9,6 +9,7 @@ use Filament\Notifications\NotificationMailbox;
 use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\Component;
 use Illuminate\Contracts\Support\Htmlable;
+use QuackHost\Livery\ProviderAccount;
 
 /**
  * Pelican's login page in QuackHost's words and order. It is "Log in", as the account menu on quack.host says it. Both
@@ -27,7 +28,7 @@ class Login extends PelicanLogin
     {
         parent::mount();
 
-        $provider = $this->onlyWayIn();
+        $provider = ProviderAccount::onlyWayIn();
         $problem = app(NotificationMailbox::class)->hasPublishedNotifications();
         if ($provider && !$problem && !Filament::auth()->check()) {
             $this->redirect(route('auth.oauth.redirect', ['driver' => $provider]));
@@ -66,7 +67,7 @@ class Login extends PelicanLogin
     /** With one way in, its button is the page's one action, and says what it does, not the provider's name. */
     protected function getOAuthFormComponent(): Component
     {
-        $provider = $this->onlyWayIn();
+        $provider = ProviderAccount::onlyWayIn();
 
         if (!$provider) {
             return parent::getOAuthFormComponent();
@@ -104,13 +105,5 @@ class Login extends PelicanLogin
                 ->url(fn () => filament()->getRequestPasswordResetUrl())
                 ->visible(fn () => filament()->hasPasswordReset()),
         ];
-    }
-
-    /** The provider everyone logs in through, when password login is off and it is the only one; otherwise none. */
-    private function onlyWayIn(): ?string
-    {
-        $enabled = $this->oauthService->getEnabled();
-
-        return config('auth.disable_password_login', false) && count($enabled) === 1 ? reset($enabled)->getId() : null;
     }
 }

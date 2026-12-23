@@ -218,7 +218,11 @@ final class Power
             ->latest('id');
     }
 
-    /** A time in a sentence, on the reader's own clock, who is whoever is logged in, or gets an email: "01:23" today, "yesterday at 22:14", "on December 6 at 22:14". */
+    /**
+     * A time in a sentence, on the reader's own clock, who is whoever is logged in, or gets an email: "01:23" today,
+     * "yesterday at 22:14", "Saturday at 18:12", "December 6 at 22:14". After what happened then ($today has what a time
+     * today takes, "at " or "today at "), a day takes its "on": "Stopped on Saturday at 18:12".
+     */
     public static function when(Carbon|\DateTimeInterface $time, string $today = '', ?User $reader = null): string
     {
         $time = Carbon::instance($time)->setTimezone(($reader ?? user())->timezone ?? 'UTC');
@@ -228,7 +232,7 @@ final class Power
             $time->isSameDay($now) => $today . $time->format('H:i'),
             $time->isSameDay($now->copy()->addDay()) => 'tomorrow at ' . $time->format('H:i'),
             $time->isSameDay($now->copy()->subDay()) => 'yesterday at ' . $time->format('H:i'),
-            $time->greaterThan($now->copy()->subDays(6)) => $time->format('l') . ' at ' . $time->format('H:i'),
+            $time->greaterThan($now->copy()->subDays(6)) => ($today === '' ? '' : 'on ') . $time->format('l') . ' at ' . $time->format('H:i'),
             default => ($today === '' ? '' : 'on ') . $time->format($time->isSameYear($now) ? 'F j' : 'F j, Y') . ' at ' . $time->format('H:i'),
         };
     }

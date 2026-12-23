@@ -21,20 +21,20 @@
         default => [$title, "$title.", $said],
     };
     $fault = (string) $code === '500' && user()?->isRootAdmin() ? $said : '';
-    // For the browser's title (filament-panels/components/layout/base) and the picture beside the words (LiveryTheme).
-    view()->share(['liveryTitle' => $name, 'liveryPicture' => in_array((string) $code, ['403', '404'], true) ? 'lost' : 'plane']);
+    // For the browser's title (filament-panels/components/layout/base), and what stands under the page (LiveryTheme).
+    view()->share(['liveryTitle' => $name, 'liveryError' => true]);
 @endphp
 <x-filament-panels::layout.simple>
-    <div class="fi-simple-page">
-        <div class="fi-simple-page-content">
-            <header class="fi-simple-header">
-                <h1 class="fi-simple-header-heading">{{ $heading }}</h1>
-                <p class="fi-simple-header-subheading">{{ $lead }}</p>
-                @if ($fault !== '')
-                    <p class="lv-fault">{{ $fault }}</p>
-                @endif
-                <a href="{{ url('/') }}" class="lv-button">Back to your servers</a>
-            </header>
+    <div class="lv-gone">
+        <div>
+            <h1 class="fi-simple-header-heading">{{ $heading }}</h1>
+            <p class="lv-gone-text">{{ $lead }}</p>
+            @if ($fault !== '')
+                <p class="lv-fault">{{ $fault }}</p>
+            @endif
+            <a href="{{ url('/') }}" class="lv-button">Back to your servers</a>
         </div>
+        {{-- The goose that flew south; and where something of ours fails, the works, as on the family's other sites. --}}
+        @include('livery::picture', ['name' => in_array((string) $code, ['403', '404', '419'], true) ? 'lost' : 'works', 'width' => 208, 'class' => 'lv-scene'])
     </div>
 </x-filament-panels::layout.simple>

@@ -62,6 +62,7 @@ use QuackHost\Livery\Features;
 use QuackHost\Livery\HostCookies;
 use QuackHost\Livery\Icon;
 use QuackHost\Livery\InstallNotice;
+use QuackHost\Livery\Invite;
 use QuackHost\Livery\Kept;
 use QuackHost\Livery\Language;
 use QuackHost\Livery\LiveryAvatar;
@@ -298,6 +299,9 @@ class LiveryProvider extends ServiceProvider
 
         // A schedule whose run lost its next step, as when the machine fell over between two, runs again at its next time.
         $this->callAfterResolving(Scheduling::class, fn (Scheduling $scheduling) => $scheduling->call(Schedules::letGo(...))->everyTenMinutes());
+
+        // An invite that is over goes a month later (Invite).
+        $this->callAfterResolving(Scheduling::class, fn (Scheduling $scheduling) => $scheduling->call(Invite::forget(...))->daily());
 
         // Setting a server up again goes on as Wings says each step is done, without the page (SetUpAgain, InstallNotice).
         SetUpAgain::boot();

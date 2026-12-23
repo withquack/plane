@@ -7,8 +7,8 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * A number keeps what it counts on its line, and a month its day, so neither 4 GiB nor December 12 is ever split (design.md,
- * Voice). Every page goes through here on its way out, as every other site's goes through design's src/keep.ts, which this
+ * A number keeps what it counts on its line, a month its day and a company's number its figures, so neither 4 GiB nor
+ * December 12 is ever split (design.md, Voice). Every page goes through here on its way out, as every other site's goes through design's src/keep.ts, which this
  * says again in PHP, and so does what Livewire draws anew in an open page: the space between the two becomes one that does
  * not break, so nobody has to write it. What a page's own scripts show goes through the same in js/kept.js.
  *
@@ -22,8 +22,8 @@ final class Kept
 
     public const MONTH = 'January|February|March|April|May|June|July|August|September|October|November|December';
 
-    /** The space after a number, a month or a time. */
-    private const SPACES = '~(?<=\d) (?=(?:' . self::UNIT . ')\b)|\b(?:' . self::MONTH . ')\K (?=\d{1,2}\b)|\b\d\d:\d\d\K (?=UTC\b)~';
+    /** The space after a number, a month, a time or three figures of a longer number. */
+    private const SPACES = '~(?<=\d) (?=(?:' . self::UNIT . ')\b)|\b(?:' . self::MONTH . ')\K (?=\d{1,2}\b)|\b\d\d:\d\d\K (?=UTC\b)|\b\d{3}\K (?=\d{3}\b)~';
 
     /** What is left alone, whole, or a single tag; then the words between two tags. */
     private const PARTS = '~<(head|script|style|pre|code|textarea|svg)\b.*?</\1>|<!--.*?-->|<(?:"[^"]*"|\'[^\']*\'|[^>"\']++)*+>|[^<]+~is';

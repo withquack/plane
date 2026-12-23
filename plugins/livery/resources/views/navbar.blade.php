@@ -32,7 +32,12 @@
             @endif
 
             <div @class(['lv-corner', 'lv-corner-tile' => $server])>
-                <x-filament-panels::user-menu />
+                @if (filament()->auth()->check())
+                    <x-filament-panels::user-menu />
+                @else
+                    @include('livery::fly-home')
+                    @include('livery::log-in')
+                @endif
             </div>
         </div>
 

@@ -2377,6 +2377,11 @@ select.lv-field {
     .lv-staff-row {
         & > .lv-person {
             align-items: center;
+
+            /* Owner and You stand by their name. */
+            & > span:nth-child(2) {
+                flex: 0 1 auto;
+            }
         }
 
         & > .lv-tick,
@@ -2427,6 +2432,36 @@ select.lv-field {
     .lv-staff-ask {
         grid-column: 1 / -1;
         margin-top: 0;
+    }
+}
+
+/* An invite: whom it was sent to, and under that, over as many lines as it takes, what it lets them do. */
+.lv-row.lv-invite-row {
+    padding-block: 0.6875rem 0.75rem;
+
+    & > span > .lv-helper {
+        text-wrap: pretty;
+        white-space: normal;
+    }
+}
+
+.lv-panel-head + .lv-row.lv-invite-row {
+    padding-top: 0.75rem;
+}
+
+/* What an invite sent is answered with has its room under the button on a phone, where Activity would move for it. */
+.lv-staff-two .lv-answer:empty {
+    position: static;
+}
+
+/* The invites that wait and Activity one under the other, and the form beside them both. */
+@media (min-width: 66rem) {
+    .lv-staff-two {
+        grid-template-rows: auto 1fr;
+
+        & > :nth-child(2) {
+            grid-row: span 2;
+        }
     }
 }
 

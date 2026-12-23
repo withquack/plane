@@ -4,21 +4,22 @@ namespace QuackHost\Livery\Pages;
 
 use App\Enums\ResourceLimit;
 use App\Enums\SubuserPermission;
-use App\Exceptions\Service\Subuser\ServerSubuserExistsException;
-use App\Exceptions\Service\Subuser\UserIsServerOwnerException;
 use App\Filament\Server\Resources\Activities\ActivityResource;
 use App\Filament\Server\Resources\Subusers\Pages\ListSubusers;
 use App\Models\ActivityLog;
 use App\Models\Server;
 use App\Models\Subuser;
 use App\Models\User;
-use App\Services\Subusers\SubuserCreationService;
 use App\Services\Subusers\SubuserDeletionService;
 use App\Services\Subusers\SubuserUpdateService;
 use Filament\Facades\Filament;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 use Livewire\Attributes\Locked;
+use QuackHost\Livery\Invite;
 use QuackHost\Livery\People;
+use QuackHost\Livery\Power;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 
 /**
@@ -27,9 +28,10 @@ use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
  * window; a change holds as soon as it is made. Someone may have some of what a column covers, given before it was one,
  * or over the API: its box then says so, and pressing it gives the rest. What no column covers is left as it is.
  *
- * Someone invited is on the staff at once, and logs in with the account their address has, or makes one. Under it,
- * Activity: who did what to the server and when, newest first, here with the people it is about. What QuackPlane does by
- * itself, such as the nightly backup, is not in it. LiveryProvider puts this in Pelican's Users page's place.
+ * Someone invited is sent an email, and is on the staff once they take it up (Invite). Until then their invite waits here,
+ * where it can be canceled. Under it, Activity: who did what to the server and when, newest first, here with the people it
+ * is about. What QuackPlane does by itself, such as the nightly backup, is not in it. LiveryProvider puts this in Pelican's
+ * Users page's place.
  */
 class ServerStaff extends ListSubusers
 {
@@ -52,7 +54,7 @@ class ServerStaff extends ListSubusers
     #[Locked]
     public string $saved = '';
 
-    #[Locked]
+    /** What is wrong with the address, until it is written in again. */
     public string $fault = '';
 
     /** @var array{0: string, 1: bool} the answer to Send invite: its words, and whether it is a refusal */
@@ -117,36 +119,59 @@ class ServerStaff extends ListSubusers
         $this->allow(SubuserPermission::UserCreate);
         $server = $this->server();
         $this->answer = ['', false];
-        $email = strtolower(trim($this->email));
+        $email = Str::lower(trim($this->email));
         $this->fault = match (true) {
             $email === '' => 'Write the email address to send the invite to.',
             !filter_var($email, FILTER_VALIDATE_EMAIL) => '“' . trim($this->email) . '” is not an email address: one looks like wren@example.com.',
             default => '',
         };
         if ($this->fault !== '') {
+            $this->dispatch('livery-go-to', id: 'invite-email');
+
             return;
+        }
+
+        // One at a time, so an address asked for twice at once, as after no answer came, has one invite.
+        $refused = Cache::lock("livery.invite.$server->id", 30)->block(10, fn () => $this->send($email));
+        $this->answer = [$refused ?? "Invite sent to $email at {$this->now()}.", $refused !== null];
+        if ($refused === null) {
+            $this->email = '';
+        }
+    }
+
+    /** The invite sent, or why it wasn't. */
+    private function send(string $email): ?string
+    {
+        $server = $this->server();
+        $there = Invite::userOf($email);
+        if ($there?->id === $server->owner_id) {
+            return "$email is the owner's own address.";
+        }
+        if ($there && Invite::isOn($server, $there->id)) {
+            return People::name($there) . " is on the staff already, as $email.";
+        }
+        if ($waiting = Invite::waiting($server)->firstWhere('email', $email)) {
+            return "$email has an invite already, sent " . Power::when($waiting->sent_at, 'today at ') . ', and good for ' . Invite::DAYS . ' days.';
         }
 
         try {
             ResourceLimit::SubuserCreate->hit($server);
-            $permissions = array_merge([SubuserPermission::WebsocketConnect->value], ...array_map(fn (array $one) => $one['of'], array_values(array_intersect_key(self::permissions(), array_flip($this->grant)))));
-            app(SubuserCreationService::class)->handle($server, $email, $permissions);
         } catch (TooManyRequestsHttpException $exception) {
-            $this->answer = ['That is many invites in a short while. Try again in ' . ($exception->getHeaders()['Retry-After'] ?? 60) . ' seconds.', true];
+            $at = now(user()->timezone ?? 'UTC')->addSeconds((int) ($exception->getHeaders()['Retry-After'] ?? 60))->addMinute()->format('H:i');
 
-            return;
-        } catch (ServerSubuserExistsException) {
-            $this->answer = ["$email is on the staff already.", true];
-
-            return;
-        } catch (UserIsServerOwnerException) {
-            $this->answer = ["$email is the owner's own address.", true];
-
-            return;
+            return "That is many invites in a short while. Try again at $at.";
         }
 
-        $this->email = '';
-        $this->answer = ["Invited $email at {$this->now()}.", false];
+        Invite::send($server, user(), $email, array_merge(...array_column(array_intersect_key(self::permissions(), array_flip($this->grant)), 'of')));
+
+        return null;
+    }
+
+    public function cancel(int $id): void
+    {
+        $this->allow(SubuserPermission::UserCreate);
+        Invite::waiting($this->server())->find($id)?->cancel();
+        $this->answer = ['', false];
     }
 
     /** Ten more of Activity. Once there are no more to ask for, the first of them has the focus the button had. */
@@ -184,11 +209,12 @@ class ServerStaff extends ListSubusers
             'mayChange' => $can(SubuserPermission::UserUpdate),
             'mayRemove' => $can(SubuserPermission::UserDelete),
             'mayInvite' => $can(SubuserPermission::UserCreate),
+            'invites' => $can(SubuserPermission::UserCreate) ? Invite::waiting($server) : collect(),
             'acts' => $acts?->take($this->shown)->map(fn (ActivityLog $act) => [
                 'id' => $act->id,
                 'by' => $act->actor instanceof User ? $names[$act->actor->id] : 'Someone deleted since',
                 'did' => lcfirst(strip_tags($act->getLabel())),
-                'when' => ServerFiles::when($act->timestamp),
+                'when' => ServerFiles::when($act->timestamp, minute: true),
             ]),
             'more' => ($acts?->count() ?? 0) > $this->shown,
         ];
@@ -200,22 +226,32 @@ class ServerStaff extends ListSubusers
         return ActivityResource::getEloquentQuery()->whereNotNull('actor_id')->latest('timestamp');
     }
 
-    /** Whether someone has all of a permission, some of it or none: "on", "some" or "off". */
-    public static function has(Subuser $member, array $of): string
+    /**
+     * Whether what someone may do has all of a permission, some of it or none: "on", "some" or "off".
+     *
+     * @param  string[]  $may
+     * @param  string[]  $of
+     */
+    public static function has(array $may, array $of): string
     {
-        $has = count(array_intersect($of, $member->permissions ?? []));
+        $has = count(array_intersect($of, $may));
 
         return $has === 0 ? 'off' : ($has === count($of) ? 'on' : 'some');
     }
 
-    /** What someone may do, in a line: "Commands, start and stop, files in part". */
-    public static function mays(Subuser $member): string
+    /**
+     * What someone may do, in a line: "Commands, start and stop, files in part", or by the names the columns have.
+     *
+     * @param  string[]  $may
+     * @param  'short'|'name'  $as
+     */
+    public static function mays(array $may, string $as = 'short'): string
     {
         $words = [];
         foreach (self::permissions() as $one) {
-            $has = self::has($member, $one['of']);
+            $has = self::has($may, $one['of']);
             if ($has !== 'off') {
-                $words[] = $one['short'] . ($has === 'some' ? ' in part' : '');
+                $words[] = $one[$as] . ($has === 'some' ? ' in part' : '');
             }
         }
 

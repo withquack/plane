@@ -331,7 +331,7 @@ try {
 }
 
 foreach ($results as $name => $ok) {
-    echo ($ok ? 'ok    ' : 'FAIL  ') . $name . PHP_EOL;
+    echo ($ok === true ? 'ok    ' : 'FAIL  ') . $name . (is_bool($ok) ? '' : ': ' . json_encode($ok, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)) . PHP_EOL;
 }
-echo count(array_filter($results)) . ' of ' . count($results) . PHP_EOL;
-exit(in_array(false, $results, true) ? 1 : 0);
+echo count(array_filter($results, fn (mixed $ok) => $ok === true)) . ' of ' . count($results) . PHP_EOL;
+exit(array_filter($results, fn (mixed $ok) => $ok !== true) === [] ? 0 : 1);

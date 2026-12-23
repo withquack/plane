@@ -30,6 +30,7 @@ $words = [
     'Kept 14 days, about 25 minutes left, every 6 hours, in 1 week' => 'Kept 14~days, about 25~minutes left, every 6~hours, in 1~week',
     'Ends on January 19, and Saturday, December 5, 18:12' => 'Ends on January~19, and Saturday, December~5, 18:12',
     '03:12 UTC' => '03:12~UTC',
+    'org. no. 932 018 425, in 2026 100 times' => 'org. no. 932~018~425, in 2026 100 times',
     // Words that only look like it.
     'May be 3 daylight sensors, December 2026, a 4 GBit card, 20 of 20, march 4' => 'May be 3 daylight sensors, December 2026, a 4 GBit card, 20 of 20, march 4',
 ];

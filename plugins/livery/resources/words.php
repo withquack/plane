@@ -48,7 +48,7 @@ return [
             ],
             'server' => [
                 'console' => [
-                    'command' => 'Sent "<b>:command</b>" to the console',
+                    'command' => 'Sent "<b>:command</b>"',
                 ],
                 'power' => [
                     'kill' => 'Killed the server',
@@ -115,8 +115,12 @@ return [
                     'image' => 'Changed the Docker image from <b>:old</b> to <b>:new</b>',
                     'command' => 'Changed the startup command from <b>:old</b> to <b>:new</b>',
                 ],
-                // Subusers are the people a server is shared with (Users).
+                // Subusers are the people a server is shared with (Users). Each is on the staff once they take up an invite,
+                // by the first three (Invite); the fourth is of one added by the API, and of those added before invites waited.
                 'subuser' => [
+                    'invite' => 'Invited <b>:email</b>',
+                    'cancel' => 'Canceled the invite to <b>:email</b>',
+                    'join' => 'Joined the staff',
                     'create' => 'Invited <b>:email</b>',
                     'update' => 'Changed what <b>:email</b> may do',
                     'delete' => 'Removed <b>:email</b>',

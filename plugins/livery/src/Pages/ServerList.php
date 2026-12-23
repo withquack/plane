@@ -8,10 +8,13 @@ use App\Enums\ServerState;
 use App\Filament\App\Resources\Servers\Pages\ListServers;
 use App\Filament\Server\Pages\Console;
 use App\Models\Server;
+use App\Models\Subuser;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Collection;
+use Livewire\Attributes\Locked;
 use QuackHost\Livery\Game;
+use QuackHost\Livery\Invite;
 use QuackHost\Livery\Login;
 use QuackHost\Livery\People;
 use QuackHost\Livery\Players;
@@ -29,7 +32,8 @@ use QuackHost\Livery\Whose;
  * says it before the words do: lit while it runs, with a goose for each player on, dark and the goose asleep while it
  * is stopped, red once it crashed. The row opens its console. Someone whose role reaches other servers too has a switch
  * beside the title, to a list of them all (Whose). A server that has ended stays in its owner's list while its files are
- * kept, with no address, and leaves its staff's the day it ends (Standing).
+ * kept, with no address, and leaves its staff's the day it ends (Standing). Over it, once, what an invite just taken up
+ * lets someone do (InvitePage).
  *
  * The whole list asks for itself again every 15 seconds while it is in sight, in one request, where Pelican asks for
  * each server's card apart. LiveryProvider puts this in Pelican's page's place.
@@ -41,15 +45,29 @@ class ServerList extends ListServers
     /** The pictures are drawn into public/art by QuackPlane's build; without one, its row has none. */
     private const FLOCK = 5;
 
+    /** The server an invite has just put them on the staff of: said once, as the answer to opening it. */
+    #[Locked]
+    public ?int $joined = null;
+
     public function getTitle(): string
     {
         return 'Servers';
     }
 
-    /** "/" is the door to the list last chosen, for someone with two: each has an address of its own. */
+    /**
+     * "/" is the door to the list last chosen, for someone with two: each has an address of its own. And it is where a
+     * provider's log-in ends (Pelican's OAuthController), whatever was asked for before it, such as an invite, or the
+     * console an email of ours leads to: so on to that.
+     */
     public function mount(): void
     {
         parent::mount();
+
+        $asked = session()->pull('url.intended');
+        if ($asked && rtrim($asked, '/') !== rtrim(request()->fullUrl(), '/')) {
+            throw new HttpResponseException(redirect($asked));
+        }
+        $this->joined = session(InvitePage::JOINED);
 
         $reach = Whose::reach();
         if ($reach['all'] && (!$reach['yours'] || request()->query('list') !== 'yours')) {
@@ -71,7 +89,15 @@ class ServerList extends ListServers
     /** @return array<string, mixed> */
     protected function getViewData(): array
     {
-        return ['rows' => $this->rows()];
+        return ['rows' => $this->rows(), 'notice' => $this->notice()];
+    }
+
+    /** What an invite has just let someone do: on whose server, in its email's words. @return array{server: string, owner: string, lets: string}|null */
+    private function notice(): ?array
+    {
+        $entry = $this->joined === null ? null : Subuser::query()->where('server_id', $this->joined)->where('user_id', user()?->id)->with('server.user')->first();
+
+        return $entry ? ['server' => $entry->server->name, 'owner' => People::name($entry->server->user), 'lets' => Invite::lets($entry->permissions ?? [])] : null;
     }
 
     /** @return Collection<int, array<string, mixed>> */

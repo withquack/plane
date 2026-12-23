@@ -1,7 +1,13 @@
-{{-- The list of servers (Pages/ServerList), as the drawing's. From 1056px a row is one line, 160px tall: the island, the
-     name and its state, where it is and what it runs, and who is on; under that the words stand under the name with the
-     island at their right. The whole row is the link. --}}
+{{-- The list of servers (Pages/ServerList), as the drawing's, with what opening an invite has just done over it. From
+     1056px a row is one line, 160px tall: the island, the name and its state, where it is and what it runs, and who is on;
+     under that the words stand under the name with the island at their right. The whole row is the link. --}}
 <x-filament-panels::page>
+    @if ($notice)
+        <section class="lv-notice" role="status">
+            <h2>You're on the staff of {{ $notice['server'] }}</h2>
+            <p>{{ $notice['owner'] }} lets you {{ $notice['lets'] }}.</p>
+        </section>
+    @endif
     @if ($rows->isEmpty())
         @include('livery::no-servers')
     @else

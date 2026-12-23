@@ -442,8 +442,8 @@ class ServerFiles extends ListFiles
         return ($step === 0 ? (string) $bytes : number_format($value, $value < 100 && round($value, 1) !== round($value) ? 1 : 0)) . ' ' . $units[$step];
     }
 
-    /** As the drawing writes times: "Today, 01:19", "Yesterday, 04:00", "Saturday, 18:20", "November 12". */
-    public static function when(mixed $state): string
+    /** As the drawing writes times: "Today, 01:19", "Yesterday, 04:00", "Saturday, 18:20", "November 12", or "November 12, 21:44" for what is told to the minute however long ago. */
+    public static function when(mixed $state, bool $minute = false): string
     {
         if (blank($state)) {
             return '';
@@ -457,7 +457,7 @@ class ServerFiles extends ListFiles
             $at->isSameDay($now) => 'Today, ' . $at->format('H:i'),
             $at->isSameDay($now->copy()->subDay()) => 'Yesterday, ' . $at->format('H:i'),
             $at->greaterThan($now->copy()->subDays(6)->startOfDay()) && $at->lessThan($now) => $at->format('l, H:i'),
-            default => $at->format($at->year === $now->year ? 'F j' : 'F j, Y'),
+            default => $at->format(($at->year === $now->year ? 'F j' : 'F j, Y') . ($minute ? ', H:i' : '')),
         };
     }
 
