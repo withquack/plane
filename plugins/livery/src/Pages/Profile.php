@@ -12,6 +12,7 @@ use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\Support\Htmlable;
+use QuackHost\Livery\ProviderAccount;
 
 /**
  * Pelican's profile page, its sections in the navbar while it is open (see LiveryTheme), as a server's screens are, and
@@ -92,7 +93,7 @@ class Profile extends EditProfile
                     ->contained(false)
                     ->visible(fn () => Filament::hasMultiFactorAuthentication())
                     ->schema($parts($twoFactor)),
-                ...array_map(fn ($component) => $component instanceof Section ? $component->contained(false)->hidden(fn () => !request()->isSecure()) : $component, $parts($passkeys)),
+                ...array_map(fn ($component) => $component instanceof Section ? $component->contained(false)->hidden(fn () => !request()->isSecure() || !ProviderAccount::passkeys()) : $component, $parts($passkeys)),
             ]);
             $tabs = array_values(array_filter($tabs, fn (Tab $tab) => $tab !== $twoFactor && $tab !== $passkeys));
         }

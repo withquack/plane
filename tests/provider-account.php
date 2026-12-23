@@ -1,10 +1,11 @@
 <?php
 // Runs ProviderAccount against a faked account provider (its own Ed25519 key, discovery and key set) in the local panel,
 // and checks what it does with the provider's account tokens: a changed account gives its user the new address and name, as
-// a log-in through the provider does; one its owner took back from somebody else loses its SFTP password and its keys; a
-// first log-in never takes a user from another account there; one asked about is answered with its servers; a deleted one
-// goes, with its places as staff, unless it owns a server or is an admin's; and every other token is refused or changes
-// nothing. From .local/panel, after ./local.sh:
+// a log-in through the provider does; one its owner took back from somebody else loses every way in that doesn't go by the
+// account: its SFTP password, its keys, the panel's own passkeys and any other provider's account; a first log-in never takes a
+// user from another account there; one asked about is answered with its servers; a deleted one goes, with its places as staff,
+// unless it owns a server or is an admin's; and every other token is refused or changes nothing. And that a panel without
+// password log-in has no passkeys of its own. From .local/panel, after ./local.sh:
 //   ../php/php.exe ../../tests/provider-account.php
 // It leaves no user, node, egg or server behind.
 require 'vendor/autoload.php';
@@ -176,25 +177,28 @@ try {
 
     // Taken back from somebody else: every way in that doesn't go by the account goes, and nothing of anyone else's.
     Bus::fake([RevokeSftpAccessJob::class]);
-    $keysOf = fn (User $whose) => [ApiKey::where('user_id', $whose->id)->count(), $whose->sshKeys()->count()];
+    $keysOf = fn (User $whose) => [ApiKey::where('user_id', $whose->id)->count(), $whose->sshKeys()->count(), $whose->passkeys()->count(), count($whose->fresh()->oauth ?? [])];
     foreach ([$user, $other] as $whose) {
         $whose->forceFill(['password' => Hash::make('honk honk honk')])->save();
         foreach ([ApiKey::TYPE_ACCOUNT, ApiKey::TYPE_APPLICATION] as $type) {
             ApiKey::factory()->create(['user_id' => $whose->id, 'key_type' => $type]);
         }
         UserSSHKey::factory()->create(['user_id' => $whose->id]);
+        $whose->passkeys()->forceCreate(['user_id' => $whose->id, 'name' => 'Phone', 'credential_id' => Str::random(40), 'credential' => []]);
+        $whose->fresh()->update(['oauth' => [...($whose->fresh()->oauth ?? []), 'discord' => "discord-$whose->id"]]);
     }
     $opens = fn (User $whose) => Hash::check('honk honk honk', $whose->fresh()->password);
     $post($jwt($token(['email' => "later-$mark@example.com"])));
-    $results['a change that is only a change leaves the SFTP password and the keys'] = $opens($user) && $keysOf($user) === [2, 1];
+    $results['a change that is only a change leaves the SFTP password, the keys and the rest'] = $opens($user) && $keysOf($user) === [2, 1, 1, 2];
     $back = $token(['email' => "back-$mark@example.com", 'taken_back' => time() - 3600]);
     $status = $post($jwt($back))->getStatusCode();
-    $results['one taken back from somebody else has the new address, and no SFTP password, API key or SSH key any more'] = $status === 200 && $now() === "back-$mark@example.com"
-        && !$opens($user) && $keysOf($user) === [0, 0];
+    $results['one taken back from somebody else has the new address, and no SFTP password, API key, SSH key or passkey any more'] = $status === 200 && $now() === "back-$mark@example.com"
+        && !$opens($user) && array_slice($keysOf($user), 0, 3) === [0, 0, 0];
+    $results['nor is it logged in to with any other provider, only with this one'] = $user->fresh()->oauth === [$provider => $sub];
     Bus::assertDispatched(RevokeSftpAccessJob::class, fn ($job) => $job->user === $user->uuid);
-    $results['what they own and are staff on stays, and nobody else loses a key'] = $own->fresh() && Subuser::where('user_id', $user->id)->count() === 1 && $opens($other) && $keysOf($other) === [2, 1];
-    $results['told again, it is answered 200 again'] = $post($jwt($back))->getStatusCode() === 200 && $keysOf($user) === [0, 0];
-    foreach ([ApiKey::where('user_id', $other->id), UserSSHKey::where('user_id', $other->id)] as $made) {
+    $results['what they own and are staff on stays, and nobody else loses a key'] = $own->fresh() && Subuser::where('user_id', $user->id)->count() === 1 && $opens($other) && $keysOf($other) === [2, 1, 1, 2];
+    $results['told again, it is answered 200 again'] = $post($jwt($back))->getStatusCode() === 200 && $keysOf($user) === [0, 0, 0, 1];
+    foreach ([ApiKey::where('user_id', $other->id), UserSSHKey::where('user_id', $other->id), $other->passkeys()] as $made) {
         $made->get()->each->delete();
     }
     $own->delete();
@@ -209,6 +213,26 @@ try {
         && Subuser::where('user_id', $user->id)->count() === 0 && Illuminate\Support\Facades\DB::table('livery_names')->where('user_id', $user->id)->count() === 0
         && $pond->fresh() !== null && $other->fresh() !== null;
     $results['and the same again is answered 200 and does nothing more'] = $post($jwt($event('deleted')))->getStatusCode() === 200;
+
+    // Logging in is the provider's where the panel takes no password, and so is every passkey.
+    $ways = function (bool $password) use ($app, $kernel, $other) {
+        config(['auth.disable_password_login' => !$password]);
+        $said = [];
+        foreach (['/passkeys/login/options' => null, '/user/passkeys/options' => $other] as $path => $who) {
+            $app['auth']->forgetGuards();
+            $app['session']->forgetDrivers();
+            $app->forgetInstance('session.store');
+            $who && $app['auth']->guard()->setUser($who);
+            $request = Request::create($path, 'GET', [], [], [], ['HTTP_ACCEPT' => 'application/json']);
+            $app->instance('request', $request);
+            $said[] = $kernel->handle($request)->getStatusCode();
+        }
+        $app['auth']->forgetGuards();
+
+        return $said;
+    };
+    $results['a panel with password log-in has passkeys, to log in with and to make'] = $ways(true) === [200, 200];
+    $results['one without has neither'] = $ways(false) === [404, 404];
 } finally {
     Server::whereIn('owner_id', [$user->id, $other->id])->get()->each->delete();
     foreach (Node::where('name', "account-$mark")->get() as $node) {

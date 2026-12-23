@@ -15,6 +15,7 @@ use Illuminate\Auth\Events\Login;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Events\RouteMatched;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
@@ -42,6 +43,9 @@ use Throwable;
  * An address is taken only when the provider says it is confirmed, and never from another user of the panel's: the two
  * would be one at the next first log-in, which Pelican links by email. Nor does that log-in take a user from the account
  * they have there already (keepTied). An admin's account is never deleted from outside.
+ *
+ * Where the panel takes no password (Pages\Login), a passkey is the provider's as well: the panel lets nobody make one of its
+ * own, or in with one, as whoever had been in an account could come back by it, past the provider.
  */
 final class ProviderAccount
 {
@@ -51,6 +55,7 @@ final class ProviderAccount
     {
         Event::listen(Login::class, [self::class, 'atLogIn']);
         Event::listen('eloquent.updating: ' . User::class, [self::class, 'keepTied']);
+        Event::listen(RouteMatched::class, fn (RouteMatched $event) => abort_if(!self::passkeys() && $event->route->named('passkey.*'), 404));
         // The provider's own call, not a browser's: no session, no cookies, and so no CSRF token to ask for.
         Route::post('livery/account/{provider}', [self::class, 'told'])->where('provider', '[\w-]+')->name('livery.account');
     }
@@ -61,6 +66,12 @@ final class ProviderAccount
         $enabled = app(OAuthService::class)->getEnabled();
 
         return config('auth.disable_password_login', false) && count($enabled) === 1 ? reset($enabled)->getId() : null;
+    }
+
+    /** Whether the panel has passkeys of its own. */
+    public static function passkeys(): bool
+    {
+        return !config('auth.disable_password_login', false);
     }
 
     /**
@@ -138,7 +149,7 @@ final class ProviderAccount
             if ($user) {
                 self::take($user, $claims);
                 if (isset($claims['taken_back'])) {
-                    self::letGoOfKeys($user);
+                    self::letGoOfKeys($user, $provider);
                 }
             }
 
@@ -159,15 +170,16 @@ final class ProviderAccount
 
     /**
      * Somebody else had the account, and may have made themselves a way in here that doesn't go by it: so its SFTP
-     * password, every API key and every SSH key go, whenever each was made, as they may have been in long before it
-     * showed. The password becomes one nobody knows, as a new user's is, and with it Pelican ends what is open: SFTP,
-     * consoles and browsers. The provider tells its owner. Whoever is staff stays, for the owner to look through.
+     * password, every API key, SSH key and passkey, and every other provider's account go, whenever each was made, as they
+     * may have been in long before it showed. The password becomes one nobody knows, as a new user's is, and with it Pelican
+     * ends what is open: SFTP, consoles and browsers. The provider tells its owner. Whoever is staff stays, for the owner to
+     * look through.
      */
-    private static function letGoOfKeys(User $user): void
+    private static function letGoOfKeys(User $user, string $provider): void
     {
-        $keys = ApiKey::query()->where('user_id', $user->id)->get()->concat($user->sshKeys()->get());
+        $keys = ApiKey::query()->where('user_id', $user->id)->get()->concat($user->sshKeys()->get())->concat($user->passkeys()->get());
         $keys->each->delete();
-        app(UserUpdateService::class)->handle($user, ['password' => Str::random(30)]);
+        app(UserUpdateService::class)->handle($user, ['password' => Str::random(30), 'oauth' => array_intersect_key($user->oauth, [$provider => true])]);
         Log::notice("livery: user {$user->id} took their account back, so its SFTP password and {$keys->count()} keys are gone");
     }
 
