@@ -206,7 +206,7 @@ try {
     $results['an IPv6 address is let in with the /64 it is in, as it changes within that'] = str_contains($says($three->get('said')[0]), 'it works from 2001:db8:7:7::/64 too.') && $api($key, from: '2001:db8:7:7:bbbb::2')->getStatusCode() === 200 && $api($key, from: '2001:db8:7:8::1')->getStatusCode() === 403;
     $bot->fresh()->update(['allowed_ips' => array_map(fn (int $i) => "198.51.100.$i", range(1, 50))]);
     $three = $page($gus)->call('letIn', $bot->id, '203.0.113.9');
-    $results['with fifty there is no room for another, and it says what to do'] = $three->get('said') === ['It has 50 addresses, which is the most. Make another with a range of them, such as 198.51.100.0/24, and delete this one.', $bot->id] && count($bot->fresh()->allowed_ips) === 50;
+    $results['with fifty there is no room for another, and it says what to do'] = $three->get('said') === ['It has 50 addresses, which is the most. Make another with a range of them, such as 198.51.100.0/24, and delete this one.', $bot->id, true] && str_contains($three->html(), 'class="lv-key-more lv-wrong"') && count($bot->fresh()->allowed_ips) === 50;
     $status = fn (Closure $press) => rescue(fn () => (fn () => $this->lastState->getResponse()->getStatusCode())->call($press()), fn (Throwable $refused) => method_exists($refused, 'getStatusCode') ? $refused->getStatusCode() : $refused->getMessage(), false);
     $results['what is no address is let in nowhere'] = $status(fn () => $page($gus)->call('letIn', $bot->id, 'anywhere')) === 422;
     $opens = function (string $from) use ($bot, $api, $key) {

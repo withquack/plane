@@ -9,6 +9,7 @@
 
 @php
     use Filament\Livewire\Notifications;
+    use Filament\Support\Facades\FilamentAsset;
     use Filament\Support\Facades\FilamentView;
     use Filament\View\PanelsRenderHook;
     use Illuminate\Support\Facades\Vite;
@@ -68,7 +69,22 @@
              the line ignore it. --}}
         <link rel="expect" href="#lv-end" blocking="render" />
 
-        {{ FilamentView::renderHook(PanelsRenderHook::STYLES_BEFORE, scopes: $renderHookScopes) }}
+        {{-- livery: Pelican's stylesheet holds most of what Filament's below does, and wherever both say the same,
+             Filament's decides. A build can leave that out of Pelican's, in a stylesheet of its own, app-once.css, as
+             QuackHost's does: a page asks for that one then, a third of the size. --}}
+        @php
+            $styles = (string) FilamentView::renderHook(PanelsRenderHook::STYLES_BEFORE, scopes: $renderHookScopes);
+
+            if (
+                (! Vite::isRunningHot()) &&
+                str_contains((string) filament()->getTheme()->getHtml(), '/css/filament/filament/app.css') &&
+                ($once = rescue(fn () => Vite::asset('resources/css/app-once.css'), null, false))
+            ) {
+                $styles = str_replace(Vite::asset('resources/css/app.css'), $once, $styles);
+            }
+        @endphp
+
+        {!! $styles !!}
 
         <style>
             [x-cloak=''],
@@ -183,6 +199,14 @@
         <span id="lv-end" hidden></span>
 
         {{ FilamentView::renderHook(PanelsRenderHook::SCRIPTS_BEFORE, scopes: $renderHookScopes) }}
+
+        {{-- livery: Filament's client for live broadcasts stays out where none are sent, as on Pelican: 21 KB that every
+             first visit fetched and ran before anything on the page could be pressed. --}}
+        @if (blank(config('filament.broadcasting.echo')))
+            @php
+                collect(FilamentAsset::getScripts(['filament/filament']))->first(fn ($script) => $script->getId() === 'echo')?->loadedOnRequest()
+            @endphp
+        @endif
 
         @filamentScripts(withCore: true)
 

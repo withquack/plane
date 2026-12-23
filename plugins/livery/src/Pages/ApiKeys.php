@@ -63,7 +63,7 @@ class ApiKeys extends Page
     #[Locked]
     public ?int $asking = null;
 
-    /** @var array{0: string, 1: ?int} what was done last, until something else is pressed, and in whose row: in the list's head, where that one is gone */
+    /** @var array{0: string, 1: ?int, 2?: true} what was done last, until something else is pressed, and in whose row: in the list's head, where that one is gone; and whether it was refused */
     #[Locked]
     public array $said = ['', null];
 
@@ -157,21 +157,21 @@ class ApiKeys extends Page
     public function letIn(int $id, string $place): void
     {
         $this->settle($id, $place, fn (ApiKey $key) => Keys::letIn($key, $place)
-            ? "Let in at {$this->now()}: it works from $place too."
-            : 'It has ' . Keys::ADDRESSES . ' addresses, which is the most. Make another with a range of them, such as 198.51.100.0/24, and delete this one.');
+            ? ["Let in at {$this->now()}: it works from $place too.", $id]
+            : ['It has ' . Keys::ADDRESSES . ' addresses, which is the most. Make another with a range of them, such as 198.51.100.0/24, and delete this one.', $id, true]);
     }
 
     /** Or it is turned away there from now on as well, and nothing is asked about it any more. */
     public function leaveOut(int $id, string $place): void
     {
-        $this->settle($id, $place, function (ApiKey $key) use ($place) {
+        $this->settle($id, $place, function (ApiKey $key) use ($id, $place) {
             Keys::leaveOut($key, $place);
 
-            return "$place stays out.";
+            return ["$place stays out.", $id];
         });
     }
 
-    /** @param  Closure(ApiKey): string  $answer  what is done, and said of it in its row */
+    /** @param  Closure(ApiKey): array{0: string, 1: int, 2?: true}  $answer  what is done, and said of it in its row */
     private function settle(int $id, string $place, Closure $answer): void
     {
         abort_unless(Keys::isAddress($place), 422);
@@ -181,7 +181,7 @@ class ApiKeys extends Page
 
             return;
         }
-        $this->said = [$answer($key), $id];
+        $this->said = $answer($key);
         $this->dispatch('livery-go-to', id: 'key-said');
     }
 

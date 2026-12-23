@@ -41,7 +41,7 @@
                         </div>
                     @endif
                     @if ($said[1] === $key['id'])
-                        <p id="key-said" class="lv-key-more lv-secondary" wire:key="said-{{ $key['id'] }}">{{ $said[0] }}</p>
+                        <p id="key-said" @class(['lv-key-more', isset($said[2]) ? 'lv-wrong' : 'lv-secondary']) wire:key="said-{{ $key['id'] }}">{{ $said[0] }}</p>
                     @endif
                     @if ($asking === $key['id'])
                         <div class="lv-key-ask" role="alert" x-question wire:key="ask-{{ $key['id'] }}">
