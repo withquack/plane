@@ -12,7 +12,7 @@
             @if ($address)
                 <span class="lv-head-address">
                     <span><span class="lv-mono">{{ $address }}</span>@if ($port), port {{ $port }}@endif</span>
-                    @include('livery::copy-link', ['text' => $address, 'what' => 'the address'])
+                    @includeIsolated('livery::copy-link', ['text' => $address, 'what' => 'the address'])
                 </span>
             @endif
             @if ($since)

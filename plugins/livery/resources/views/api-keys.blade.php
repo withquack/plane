@@ -67,7 +67,7 @@
                 <p class="lv-key-for" x-text="made ? `This is the key for “${made.name}”, shown this once. Copy it to where it is used. If it gets lost, delete it and make another.` : ''"></p>
                 <p class="lv-key-whole lv-mono" x-text="made?.key"></p>
                 <p class="lv-buttons">
-                    @include('livery::copy-link', ['id' => 'key-copy', 'class' => 'lv-btn lv-btn-main', 'copies' => "made?.key ?? ''", 'says' => 'Copy the key'])
+                    @includeIsolated('livery::copy-link', ['id' => 'key-copy', 'class' => 'lv-btn lv-btn-main', 'copies' => "made?.key ?? ''", 'says' => 'Copy the key'])
                     <button type="button" class="lv-btn lv-btn-quiet" x-on:click="made = null">Done</button>
                 </p>
             </div>

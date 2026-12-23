@@ -221,9 +221,9 @@
                         <p class="lv-secondary">For files too big for the browser: any SFTP program, such as FileZilla or WinSCP, reaches the server's files with these.</p>
                         <dl class="lv-pairs lv-pairs-long">
                             <dt>Address</dt>
-                            <dd><span class="lv-mono">{{ $sftp[0] }}</span> @include('livery::copy-link', ['text' => $sftp[0], 'what' => 'the SFTP address'])</dd>
+                            <dd><span class="lv-mono">{{ $sftp[0] }}</span> @includeIsolated('livery::copy-link', ['text' => $sftp[0], 'what' => 'the SFTP address'])</dd>
                             <dt>Username</dt>
-                            <dd><span class="lv-mono">{{ $sftp[1] }}</span> @include('livery::copy-link', ['text' => $sftp[1], 'what' => 'the SFTP username'])</dd>
+                            <dd><span class="lv-mono">{{ $sftp[1] }}</span> @includeIsolated('livery::copy-link', ['text' => $sftp[1], 'what' => 'the SFTP username'])</dd>
                             <dt>Password</dt>
                             <dd role="status">{{ ServerSettings::ownPassword() ? ServerSettings::passwordSet() : 'The one you log in to QuackPlane with' }}</dd>
                         </dl>
@@ -300,7 +300,7 @@
                                 <dd class="lv-mono">{{ $made['user'] }}</dd>
                                 @if ($made['password'])
                                     <dt>Password</dt>
-                                    <dd><span class="lv-mono">{{ $made['password'] }}</span> @include('livery::copy-link', ['text' => $made['password'], 'what' => 'the database password'])</dd>
+                                    <dd><span class="lv-mono">{{ $made['password'] }}</span> @includeIsolated('livery::copy-link', ['text' => $made['password'], 'what' => 'the database password'])</dd>
                                 @endif
                             </dl>
                             <div class="lv-buttons"><button type="button" class="lv-btn lv-btn-sm lv-btn-quiet" wire:click="closeDetails">Done</button></div>

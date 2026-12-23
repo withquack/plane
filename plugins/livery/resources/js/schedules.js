@@ -442,9 +442,9 @@ const schedules = () => {
             return this.stepFault(step) || [late(this.draft, step) && 'After midnight, so on the next day', step.key === this.starter()?.key && this.barred].filter(Boolean).join('. ');
         },
 
-        /** The step that starts the server first: a restart does as well, unless the schedule runs only while the server does. */
+        /** The step that starts the server first, as a restart does too. There is none where the schedule is only for one that runs, and so was started. */
         starter() {
-            return inOrder(this.draft).find(({ kind }) => kind === 'start' || (kind === 'restart' && !this.draft.onlyRunning));
+            return (!this.draft.onlyRunning || this.starts()) && inOrder(this.draft).find(({ kind }) => kind === 'start' || kind === 'restart');
         },
 
         /** What stands beside a step that sends nothing: how long a backup is kept, or what a step from elsewhere is about. */

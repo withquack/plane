@@ -1508,12 +1508,13 @@ window.LiveryConsole = ($wire, about) => {
                 area.select();
                 const copied = document.execCommand('copy');
                 area.remove();
+                words.parentElement.focus({ preventScroll: true });
                 if (!copied) throw new Error('copy');
             })
             .then(() => 'Copied', () => 'Not copied')
             .then((said) => {
                 words.textContent = said;
-                setTimeout(() => document.addEventListener('pointerdown', () => (words.textContent = 'Copy log'), { once: true }));
+                setTimeout(() => document.addEventListener('click', () => (words.textContent = 'Copy log'), { once: true }));
             });
     });
     root.querySelector('#console-download').addEventListener('click', () => {
