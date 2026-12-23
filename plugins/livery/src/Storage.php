@@ -73,14 +73,18 @@ final class Storage
         return self::room($server) === 'none' ? self::said($server) : null;
     }
 
-    /** "33.1 of 36 GiB", rounded as its Disk figure is (console.js), but never all of it while some is left, nor more than there is. */
+    /**
+     * "33.1 of 36 GiB", rounded as its Disk figure is (console.js), but never all of it while some is left, nor more than there
+     * is; and "214 MiB of 36 GiB" where it is less than one of those.
+     */
     public static function said(Server $server): string
     {
         [$unit, $bytes] = $server->disk < 1024 ? ['MiB', 1024 ** 2] : ['GiB', 1024 ** 3];
         $size = $server->disk * 1024 ** 2 / $bytes;
         $size = round($size, $size < 100 ? 1 : 0);
+        $used = self::used($server);
 
-        return min(round(self::used($server) / $bytes, 1), self::share($server) > 1 ? $size : round($size - 0.1, 1)) . " of $size $unit";
+        return ($used < $bytes ? ServerFiles::bytes($used) : min(round($used / $bytes, 1), self::share($server) > 1 ? $size : round($size - 0.1, 1))) . " of $size $unit";
     }
 
     private static function used(Server $server): int

@@ -19,6 +19,9 @@
     in use, what comes of it when no more is, and the way to make room. It comes and goes as the server writes, with the
     Disk figure under it.
 
+    One that runs and can't keep up says so there first, with what takes the most of its ticks and the press that does
+    something about it (Livewire\KeepsUp). How long a tick takes is the first of its figures, where its game tells (Ticks).
+
     What stands at the log's foot takes its room from the log, which keeps to its last lines, so nothing under it moves.
 
     Where something is known to be in the way of the next start of a server that is down, as after a crash whose cause its
@@ -47,6 +50,7 @@
     use QuackHost\Livery\SetUpAgain;
     use QuackHost\Livery\Standing;
     use QuackHost\Livery\Storage;
+    use QuackHost\Livery\Ticks;
 
     $server = $this->server;
     $standing = Standing::of($server);
@@ -71,6 +75,7 @@
     // In the page from the start, as it is the script that shows it once that much is in use.
     $fills = $server->disk > 0 && ! $standing && ! $server->isInConflictState() && $status !== ContainerStatus::Missing;
     $files = $fills ? Storage::files($server, user()) : null;
+    $ticks = $ended ? null : Ticks::follow($server);
     // The page has it, and what is drawn of the console anew after that leaves the log alone.
     $last = $down && ! $new && $server->status === null && ! Livewire::isLivewireRequest() && user()?->can(SubuserPermission::WebsocketConnect, $server) ? Standing::lastLog($server) : null;
     $picture = match (true) {
@@ -132,6 +137,10 @@
                     <button type="button" class="lv-btn lv-btn-sm lv-btn-main lv-log-newest" hidden wire:ignore>Newest lines</button>
                 </div>
 
+                @if ($ticks && ! $standing)
+                    @livewire('livery-keeps-up', ['server' => $server], key('keeps-up'))
+                @endif
+
                 @if (Login::asks($server))
                     {{-- There before it speaks, so that it is read aloud as it does. --}}
                     <div role="status">
@@ -187,7 +196,7 @@
                     <span @class(['lv-prompt-line', 'lv-prompt-off' => ! $running])>
                         <span class="lv-prompt-mark" aria-hidden="true">»</span>
                         <label for="send-command" class="fi-sr-only">Command</label>
-                        <input id="send-command" class="lv-prompt-input" type="text" @readonly(! $running) placeholder="Command, without the /" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="send" />
+                        <input id="send-command" class="lv-prompt-input" type="text" @readonly(! $running) placeholder="Command, without /" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="send" />
                         {{-- A phone's keyboard has no up arrow to bring the last one back with. --}}
                         <button type="button" id="command-before" class="lv-btn lv-btn-quiet lv-prompt-before" aria-label="The command before" hidden wire:ignore>
                             {{ \QuackHost\Livery\Icon::of('chevron-up') }}
@@ -227,9 +236,11 @@
         </section>
 
         {{-- What the server uses, each figure once: processor, memory and network as a line over the last five minutes, with
-             the value now under its name, and disk, which hardly moves, as a bar. A moment pointed at is marked in all
-             three, its value in the place of the value now, so nothing moves; a stretch dragged over fills all three, its
-             peak there. --}}
+             the value now under its name, and disk, which hardly moves, as a bar. A moment pointed at is marked in them
+             all, its value in the place of the value now, so nothing moves; a stretch dragged over fills them all, its peak
+             there. Before them, where the game tells it, how long a tick takes, as that says whether the server keeps up,
+             which none of the others does: what a tick has is halfway up, with a hairline there, and its line is red over
+             it. The tile is there but hidden while nothing is known of them, as the script shows it once something is. --}}
         @unless ($ended)
         <div
             class="lv-figures"
@@ -238,8 +249,8 @@
             data-disk-now="{{ (int) ($now['disk_bytes'] ?? 0) }}"
             wire:ignore
         >
-            @foreach (['cpu' => 'Processor', 'memory' => 'Memory', 'network' => 'Network'] as $figure => $name)
-                <figure data-figure="{{ $figure }}">
+            @foreach (($ticks ? ['ticks' => 'Tick time'] : []) + ['cpu' => 'Processor', 'memory' => 'Memory', 'network' => 'Network'] as $figure => $name)
+                <figure data-figure="{{ $figure }}" @if ($figure === 'ticks' && ! $ticks['known']) hidden @endif>
                     <figcaption>
                         <span class="lv-figure-name">
                             <span class="lv-figure-title">{{ $name }} <span class="lv-figure-peak" hidden>peak</span></span>
@@ -263,10 +274,18 @@
                     <div class="lv-figure-line" tabindex="0" role="slider" aria-label="{{ $name }}, the last five minutes" aria-describedby="figures-keys" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
                         <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
                             <line x1="0" x2="100" y1="40" y2="40"></line>
-                            @if ($figure !== 'network')
-                                <polygon></polygon>
+                            @if ($figure === 'ticks')
+                                <line class="lv-figure-limit" x1="0" x2="100" y1="20" y2="20"></line>
+                                <linearGradient id="lv-ticks" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="0" y2="40">
+                                    <stop offset="0.5" stop-color="#fa4d56"></stop>
+                                    <stop offset="0.5" stop-color="#1192e8"></stop>
+                                </linearGradient>
                             @endif
-                            <polyline></polyline>
+                            {{-- The color of the line for ticks is here, as Safari looks for one by its name in the stylesheet otherwise. --}}
+                            @if ($figure !== 'network')
+                                <polygon @if ($figure === 'ticks') style="fill: url(#lv-ticks)" @endif></polygon>
+                            @endif
+                            <polyline @if ($figure === 'ticks') style="stroke: url(#lv-ticks)" @endif></polyline>
                             @if ($figure === 'network')
                                 <polyline class="lv-figure-out"></polyline>
                             @endif
@@ -301,7 +320,9 @@
                 socket: @js($this->getSocket()),
                 file: @js(str($server->name)->slug()->toString() ?: 'server'),
                 login: @js(Login::asks($server)),
+                ticks: @js($standing ? null : ($ticks['address'] ?? null)),
                 offline: @js($standing !== null || ($server->status === null && $status->isOffline())),
+                running: @js(! $standing && $status === ContainerStatus::Running),
                 started: @js(! $standing && ($now['uptime'] ?? 0) > 0 ? (int) now()->subMillis((int) $now['uptime'])->valueOf() : null),
                 last: @js($last ?: null),
                 standing: @js($standing ? ['log' => Standing::lastLog($server), 'says' => $standing->log] : null),

@@ -225,7 +225,7 @@ return [
         ],
 
         'server/console' => [
-            'command' => 'Command, without the /',
+            'command' => 'Command, without /',
             'copied' => 'Copied',
             'copy_failed' => 'Could not copy the log',
             'websocket_error' => [

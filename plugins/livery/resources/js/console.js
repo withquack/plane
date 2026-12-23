@@ -8,9 +8,12 @@
  * says how many lines came since. A line is its stamp, quiet, then its words, in the color of its kind, or in the colors
  * the game gave it. Its time is shown in the reader's own, whatever clock the server writes by (makeClock).
  *
- * The log and the figures are one clock: a moment pointed at in a figure is marked in all three, and what the server
- * wrote then is lit in the log; pressed, the log goes there. A stretch dragged over fills all three figures, and the log
- * goes to what was written in it.
+ * The log and the figures are one clock: a moment pointed at in a figure is marked in all of them, and what the server
+ * wrote then is lit in the log; pressed, the log goes there. A stretch dragged over fills them all, and the log goes to
+ * what was written in it.
+ *
+ * How long a tick of the game takes comes by a connection of its own, as Wings knows nothing of it: from what asks the game,
+ * beside Wings on the server's machine (makeTicks).
  *
  * Its machine sends the log of a server that runs, and of no other: the last one of a server that is down comes with the
  * page. A suspended server has no connection at all, and neither has one that has ended. A new server has no log until it
@@ -25,6 +28,15 @@
 const LINES = 3000;
 /** How long a figure's line goes back, in milliseconds. */
 const KEPT = 5 * 60 * 1000;
+/** How long each number of its ticks is of, in milliseconds, as the server's machine tells them. */
+const EACH = 5000;
+/** How long that machine has to be heard from here, and how long a server that runs has to tell its first, before it has no such figure. */
+const HEARD = 10000;
+const TELLS_TICKS = 60000;
+/** How far, in blocks, what holds a server back has to move before what is said of it is drawn anew. */
+const MOVED = 48;
+/** What stands in the place of the number while no tick is made on a server that runs. */
+const RESTS = { paused: 'Paused while empty', frozen: 'Frozen by command' };
 /** How long a count of who is on is kept (the plugin that asks the game), in milliseconds. */
 const COUNTED = 11000;
 /** The shortest stretch to zoom in on, in milliseconds: a hand that slips less than that as it presses still presses. */
@@ -452,7 +464,152 @@ const inUse = (used, limit) => {
     return `${Math.round(10 * Math.min(amount, used > limit ? size : size - 0.1)) / 10} of ${size} ${unit}`;
 };
 
-const makeFigures = (root, log, { uuid, cpuLimit, offline }) => {
+/**
+ * How long each tick of the game takes, for its tile and beside it whether the server keeps up: its machine says both, at an
+ * address the panel signs for this page and for some minutes (Ticker). A number is of the five seconds before it, and is what
+ * any moment of those has, so what is pointed at is always one that was told. Where none was, none was made: the world rested,
+ * or the server was down.
+ */
+const makeTicks = (root, tile, { ticks: address, running, started }, changed) => {
+    /** Each number, over the time it is of. */
+    let spans = [];
+    let of = 50;
+    let state = tile.hidden ? 'none' : '';
+    /** Since when the server runs, as far as is known here, or 0 while it doesn't. */
+    let runs = running ? started ?? Date.now() : 0;
+    const began = Date.now();
+    let slow;
+    let source = null;
+    /** Since when it is followed at this address, and since when nothing is heard there, as its connection is lost. */
+    let opened = 0;
+    let lost = 0;
+    let asks = 0;
+    let wait = 0;
+
+    const add = (to, ms) => {
+        const last = spans.at(-1)?.to ?? 0;
+        spans.push({ from: to - last < 2 * EACH ? last : to - EACH, to, ms });
+    };
+    /** Now: the last number, for as long as the next can't have been told, or none while no tick is made. */
+    const now = () => {
+        if (runs && RESTS[state]) return lost && Date.now() - lost > 2 * EACH ? {} : { ticks: 0, rests: RESTS[state] };
+        if (!runs || state === 'down' || state === 'starting') return { ticks: 0 };
+        const last = spans.at(-1);
+        return last && Date.now() - last.to < 2 * EACH ? { ticks: last.ms } : {};
+    };
+    const shows = () => {
+        if (!address || ['up', 'paused', 'frozen'].includes(state)) return true;
+        if (!state) return Date.now() - began < HEARD;
+        return !runs || (state !== 'none' && Date.now() - runs < TELLS_TICKS);
+    };
+
+    /** Whether what holds it back is another now, or by so much that what is said of it is no longer so: its numbers hold still until then. */
+    const differs = (one, other) => !one !== !other || (!!one
+        && (['cause', 'file', 'kind', 'world'].some((what) => one[what] !== other[what])
+            || Math.abs(one.takes - other.takes) > one.takes / 4
+            || ['x', 'z'].some((axis) => Math.abs((one[axis] ?? 0) - (other[axis] ?? 0)) > MOVED)));
+    const tellSlow = (next) => {
+        // What the page was drawn with may be some seconds old.
+        if (slow === undefined ? next || root.querySelector('.lv-slow') : differs(slow, next)) window.Livewire.dispatch('livery-ticks');
+        else if (slow) return;
+        slow = next;
+    };
+
+    const ask = () => window.Livewire.dispatch('livery-ticks', { address: true });
+    const heard = (said) => {
+        wait = lost = 0;
+        if (said.samples) {
+            const before = spans;
+            spans = [];
+            said.samples.forEach(([ago, ms]) => add(Date.now() - ago * 1000, ms));
+            const first = spans[0]?.from ?? Date.now();
+            spans = [...before.filter((one) => one.to <= first), ...spans];
+        }
+        if (said.takes !== undefined) add(Date.now(), said.takes);
+        of = said.of ?? of;
+        state = said.state ?? state;
+        if (said.samples || said.slow !== undefined) tellSlow(said.slow ?? null);
+        // Its address runs out in some seconds: the panel has another, for whoever still may. One that ran out so soon would again.
+        if (said.ends !== undefined && Date.now() - opened > 60000) ask();
+        changed();
+    };
+
+    const open = (address) => {
+        clearTimeout(asks);
+        source?.close();
+        opened = Date.now();
+        source = new EventSource(address);
+        source.onmessage = ({ data }) => heard(JSON.parse(data));
+        // It comes back by itself, but where its address has run out meanwhile, as while the reader's computer slept.
+        source.onerror = ({ target }) => {
+            lost ||= Date.now();
+            if (target.readyState !== EventSource.CLOSED) return;
+            asks = setTimeout(ask, wait);
+            wait = Math.min(60000, Math.max(EACH, 2 * wait));
+        };
+    };
+    const deaf = window.Livewire.on('livery-follow', ({ address }) => {
+        if (address) open(address);
+        else asks = setTimeout(ask, 60000);
+    });
+    // Not heard by then, it isn't there.
+    const unheard = setTimeout(changed, HEARD);
+    if (address) open(address);
+
+    return {
+        of: () => of,
+        shows,
+        now,
+        /** How the server is, as Wings has it. */
+        power: (power) => {
+            runs = power === 'running' ? runs || Date.now() : 0;
+        },
+        /** At a moment: nothing where it isn't known. */
+        at: (when) => {
+            const one = spans.findLast(({ from }) => from < when);
+            if (!spans.length || (one === spans.at(-1) && when > one.to)) return now();
+            return one ? { ticks: when > one.to ? 0 : one.ms } : {};
+        },
+        /** The numbers of a stretch. */
+        within: ([first, final]) => spans.filter(({ from, to }) => to > first && from < final).map(({ ms }) => ms),
+        /** Its line until a time: from the middle of what each number is of to the next one's, and down where nothing ran in between. */
+        points: (until) => {
+            // One that has rested for longer than they are kept.
+            if (!spans.length) return runs && RESTS[state] ? [[until - KEPT, 0], [until, 0]] : [];
+            const drawn = [[spans[0].from, spans[0].ms]];
+            spans.forEach(({ from, to, ms }, index) => {
+                const before = spans[index - 1];
+                if (before?.to < from) drawn.push([before.to, before.ms], [before.to, 0], [from, 0], [from, ms]);
+                drawn.push([(from + to) / 2, ms]);
+            });
+            const last = spans.at(-1);
+            const { ticks } = now();
+            drawn.push([last.to, last.ms]);
+            if (last.to < until && ticks !== undefined) drawn.push([last.to, ticks], [until, ticks]);
+            return drawn;
+        },
+        /** The moments there are to point at, before a time. */
+        times: (before) => (shows() ? spans.map(({ to }) => to).filter((to) => to < before) : []),
+        forget: (oldest) => (spans = spans.filter(({ to }) => to > oldest)),
+        leave: () => {
+            source?.close();
+            clearTimeout(asks);
+            clearTimeout(unheard);
+            deaf();
+        },
+    };
+};
+
+/** How far down a line is at a place across, by the points it is drawn through. */
+const heightAt = (points, x) => {
+    const next = points.findIndex((point) => point[0] >= x);
+    if (next < 1) return (points[next] ?? points.at(-1))[1];
+    const [[x0, y0], [x1, y1]] = points.slice(next - 1, next + 1);
+    return x1 > x0 ? y0 + ((y1 - y0) * (x - x0)) / (x1 - x0) : y1;
+};
+
+const makeFigures = (root, log, about) => {
+    const { uuid, cpuLimit, offline } = about;
     const tiles = root.querySelector('.lv-figures');
     // Nothing runs on a server that has ended, so it has none.
     if (!tiles) return { state: () => {}, push: () => {}, leave: () => {} };
@@ -475,11 +632,15 @@ const makeFigures = (root, log, { uuid, cpuLimit, offline }) => {
     } catch {}
 
     const NOTHING = { cpu: 0, memory: 0, in: 0, out: 0 };
+    const tick = tiles.querySelector('[data-figure="ticks"]');
+    const ticks = tick && makeTicks(root, tick, about, () => draw());
     const figures = [
+        // What a tick has is halfway up, so what is over it is off the top once it is twice that.
+        { name: 'ticks', top: () => 2 * ticks.of(), lines: ['ticks'], say: (one) => [one.rests ?? `${Math.round(one.ticks).toLocaleString('en-US')} of ${ticks.of()} ms`] },
         { name: 'cpu', top: () => 100, lines: ['cpu'], say: (one) => [`${Math.round(one.cpu)}%`] },
         { name: 'memory', top: () => limits.memory || Math.max(...history.map((one) => one.memory), 1), lines: ['memory'], say: (one) => [ofLimit(one.memory, limits.memory)] },
         { name: 'network', top: () => Math.max(100000, ...history.flatMap((one) => [one.in, one.out])) * 1.1, lines: ['in', 'out'], say: (one) => [speed(one.in), speed(one.out)] },
-    ].map((figure) => {
+    ].filter(({ name }) => name !== 'ticks' || tick).map((figure) => {
         const tile = tiles.querySelector(`[data-figure="${figure.name}"]`);
         const find = (what) => tile.querySelector(what);
         return {
@@ -505,19 +666,28 @@ const makeFigures = (root, log, { uuid, cpuLimit, offline }) => {
         return (100 * (when - first)) / (final - first);
     };
     const within = ([first, final]) => history.filter((one) => one.t >= first && one.t <= final);
+    /** The moments there are to point at: each sample's, and, before the first of those, the ones its machine has of its ticks. */
+    const moments = () => [...(ticks?.times(history[0]?.t ?? Infinity) ?? []), ...history.map((one) => one.t)];
+    const nearest = (times, when) => times.reduce((best, one) => (Math.abs(one - when) < Math.abs(best - when) ? one : best));
     const near = (when) => {
-        const seen = within(range());
-        return (seen.length ? seen : history).reduce((best, one) => (Math.abs(one.t - when) < Math.abs(best.t - when) ? one : best));
+        const [first, final] = range();
+        const all = moments();
+        const seen = all.filter((one) => one >= first && one <= final);
+        return nearest(seen.length ? seen : all, when);
     };
+    /** All that is known of one of them. */
+    const known = (when) => ({ ...history.find((one) => one.t === when), ...ticks?.at(when), t: when });
     const sorted = (stretch) => [Math.min(...stretch), Math.max(...stretch)];
     /** The stretch a tile tells of: the one dragged over, or the one zoomed in on while no moment in it is pointed at. */
     const told = () => (chosen ? sorted(chosen) : zoom && moment === null ? zoom : null);
     const words = (stretch) => stretch.map((when) => hms(new Date(when))).join(' to ');
 
     const draw = () => {
-        const then = moment === null || !history.length ? null : near(moment);
+        const any = moments().length > 0;
+        const then = moment === null || !any ? null : known(near(moment));
         const stretch = told();
-        const now = stopped ? NOTHING : history.at(-1);
+        const now = { ...(stopped ? NOTHING : history.at(-1)), ...ticks?.now() };
+        if (tick) tick.hidden = !ticks.shows();
         const lines = stretch && (chosen || kept === null) ? log.at(...stretch) : log.at(then ? then.t : kept);
         const written = !chosen && then !== null && lines.length > 0;
         log.light(lines);
@@ -527,20 +697,27 @@ const makeFigures = (root, log, { uuid, cpuLimit, offline }) => {
         const start = Math.max(0, history.findIndex((one) => one.t >= first) - 1);
         const past = history.findIndex((one) => one.t > final);
         const seen = history.slice(start, past < 0 ? undefined : past + 1);
-        const most = (name) => Math.max(0, ...within(stretch ?? [first, final]).map((one) => one[name]));
+        const most = (name) => {
+            const those = name === 'ticks' ? ticks.within(stretch) : within(stretch).map((one) => one[name]);
+            return those.length ? Math.max(...those) : undefined;
+        };
+        const series = (name) => (name === 'ticks' ? ticks.points(end()) : seen.map((one) => [one.t, one[name]]));
 
         for (const figure of figures) {
             const { tile, title, peak, when, during, out, values, line, at, band } = figure;
             const top = figure.top();
-            const height = (value) => Math.min(1, value / top);
-            const points = (name) => seen.map((one) => `${across(one.t).toFixed(2)},${(40 - height(one[name]) * 40).toFixed(2)}`).join(' ');
-            tile.querySelectorAll('polyline').forEach((path, index) => path.setAttribute('points', points(figure.lines[index])));
-            if (seen.length) tile.querySelector('polygon')?.setAttribute('points', `${across(seen[0].t).toFixed(2)},40 ${points(figure.lines[0])} ${across(seen.at(-1).t).toFixed(2)},40`);
+            const drawn = figure.lines.map((name) => series(name).map(([when, value]) => [across(when), 40 - 40 * Math.min(1, value / top)]));
+            const pairs = (points) => points.map((point) => point.map((one) => one.toFixed(2)).join()).join(' ');
+            tile.querySelectorAll('polyline').forEach((path, index) => path.setAttribute('points', pairs(drawn[index])));
+            if (drawn[0].length) tile.querySelector('polygon')?.setAttribute('points', pairs([[drawn[0][0][0], 40], ...drawn[0], [drawn[0].at(-1)[0], 40]]));
 
             // A value belongs to the time across from its name: a moment's, or the highest of a stretch, or now.
             const shown = stretch ? Object.fromEntries(figure.lines.map((name) => [name, most(name)])) : then ?? now;
-            const said = shown ? figure.say(shown) : figure.lines.map(() => '…');
+            const there = (one) => figure.lines.every((name) => one[name] !== undefined);
+            const said = there(shown) ? figure.say(shown) : figure.lines.map(() => '…');
             values.forEach((value, index) => (value.textContent = said[index]));
+            // Red as its line is there: a tick that took longer than it has.
+            tile.classList.toggle('lv-figure-over', figure.name === 'ticks' && Math.round(shown.ticks) > ticks.of());
             peak.hidden = !stretch;
             when.textContent = then && !chosen ? hms(new Date(then.t)) : '';
             when.classList.toggle('lv-link', written);
@@ -549,13 +726,13 @@ const makeFigures = (root, log, { uuid, cpuLimit, offline }) => {
             tile.classList.toggle('lv-figure-leads', written);
             tile.classList.toggle('lv-figure-chooses', chosen !== null);
 
-            at.hidden = !then || chosen !== null;
+            at.hidden = !then || !there(then) || chosen !== null;
             if (!at.hidden) {
                 const [hair, ...squares] = at.children;
                 hair.style.left = `${across(then.t)}%`;
                 squares.forEach((square, index) => {
                     square.style.left = `${across(then.t)}%`;
-                    square.style.top = `${100 - 100 * height(then[figure.lines[index]])}%`;
+                    square.style.top = `${2.5 * heightAt(drawn[index], across(then.t))}%`;
                 });
             }
             band.hidden = !chosen;
@@ -565,15 +742,15 @@ const makeFigures = (root, log, { uuid, cpuLimit, offline }) => {
                 Object.assign(band.style, { left: `${left}%`, width: `calc(${right - left}% + 1px)` });
             }
 
-            const read = then ?? history.at(-1);
+            const read = then?.t ?? end();
             line.setAttribute('aria-label', `${title}, ${zoom ? words(zoom) : 'the last five minutes'}`);
-            line.setAttribute('aria-valuenow', read ? Math.round(Math.min(100, Math.max(0, across(read.t)))) : 100);
-            line.setAttribute('aria-valuetext', read ? `${stretch ? `Peak from ${words(stretch)}` : hms(new Date(read.t))}: ${said.length > 1 ? `In ${said[0]}, Out ${said[1]}` : said[0]}` : 'Nothing yet');
+            line.setAttribute('aria-valuenow', Math.round(Math.min(100, Math.max(0, across(read)))));
+            line.setAttribute('aria-valuetext', any ? `${stretch ? `Peak from ${words(stretch)}` : hms(new Date(read))}: ${said.length > 1 ? `In ${said[0]}, Out ${said[1]}` : said[0]}` : 'Nothing yet');
         }
     };
 
     const mark = (when) => {
-        const next = when === null || !history.length ? null : near(when).t;
+        const next = when === null || !moments().length ? null : near(when);
         if (next === moment) return;
         moment = next;
         draw();
@@ -590,7 +767,7 @@ const makeFigures = (root, log, { uuid, cpuLimit, offline }) => {
         chosen = stretch;
         draw();
     };
-    /** The stretch dragged over fills all three figures, and the log goes to its lines. */
+    /** The stretch dragged over fills them all, and the log goes to its lines. */
     const zoomIn = () => {
         if (!chosen) return;
         zoom = sorted(chosen);
@@ -622,7 +799,7 @@ const makeFigures = (root, log, { uuid, cpuLimit, offline }) => {
             const box = line.getBoundingClientRect();
             const share = Math.min(1, Math.max(0, (event.clientX - box.left) / box.width));
             const [first, final] = range();
-            return history.length ? near(first + share * (final - first)).t : first;
+            return moments().length ? near(first + share * (final - first)) : first;
         };
         const between = () => (dragged = drag(...held.values()) || dragged);
         const follow = (event) => {
@@ -695,9 +872,9 @@ const makeFigures = (root, log, { uuid, cpuLimit, offline }) => {
                 End: final,
             }[event.key];
             if (to !== undefined) {
-                if (!history.length) return;
+                if (!moments().length) return;
                 // With Shift, a stretch from where it was first held, which Enter zooms in on.
-                const when = near(Math.min(final, Math.max(first, to))).t;
+                const when = near(Math.min(final, Math.max(first, to)));
                 if (!event.shiftKey) began = null;
                 else began ??= at;
                 drag(event.shiftKey ? began : when, when);
@@ -751,6 +928,7 @@ const makeFigures = (root, log, { uuid, cpuLimit, offline }) => {
     return {
         state: (state) => {
             stopped = state === 'offline';
+            ticks?.power(state);
             draw();
         },
         /** A sample as Wings sends it, every second or so. It counts traffic in bytes since the start: shown is what came since the last. */
@@ -774,15 +952,20 @@ const makeFigures = (root, log, { uuid, cpuLimit, offline }) => {
             // Those zoomed in on stay while they are, though they pass five minutes.
             const oldest = Math.min(one.t - KEPT, zoom ? zoom[0] - LEAST : Infinity, chosen ? Math.min(...chosen) - LEAST : Infinity);
             history = history.filter((sample) => sample.t > oldest);
+            ticks?.forget(oldest);
             last = one;
             try {
                 sessionStorage.setItem(key, JSON.stringify(history));
             } catch {}
-            if (typeof stats.state === 'string') stopped = stats.state === 'offline';
+            if (typeof stats.state === 'string') {
+                stopped = stats.state === 'offline';
+                ticks?.power(stats.state);
+            }
             if (Number(stats.disk_bytes)) drawDisk(Number(stats.disk_bytes));
             draw();
         },
         leave: () => {
+            ticks?.leave();
             document.removeEventListener('pointerdown', elsewhere);
             document.removeEventListener('keydown', escape);
         },

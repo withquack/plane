@@ -568,12 +568,11 @@
         color: #f4f4f4;
     }
 
-    /* One that stands by itself has 24px to press on its 20px line. */
-    & > .lv-link {
+    /* One that stands by itself has 24px to press on its 20px line, on however many lines it is. */
+    & .lv-link:not(.lv-copy-link) {
         display: inline-flex;
-        align-items: center;
-        min-height: 1.5rem;
         margin-block: -0.125rem;
+        padding-block: 0.125rem;
     }
 }
 
@@ -1464,7 +1463,10 @@ select.lv-field {
         flex-direction: row;
         padding-block: 0.5rem calc(0.5rem - 1px);
 
+        /* However long what stands beside it is, it stays on one line, and is over two only where a name in it is long. */
         & > .lv-btn {
+            flex-shrink: 0;
+            max-width: 50%;
             margin-top: 0.25rem;
         }
     }
@@ -1693,7 +1695,9 @@ select.lv-field {
 }
 
 /* What the server uses: four tiles, 132px tall, their line 40px; two to a row below 1056px. Until 1536px Network, which
-   has two values, has more of the row, so they keep to one line. */
+   has two values, has more of the row, so they keep to one line. With Tick time they are five: it has a phone's whole row;
+   from 672px it, Processor and Memory stand over the other two; and from 1056px they are one row as well, so they never take
+   more of the window from the log than four do. */
 .lv-figures {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1755,7 +1759,7 @@ select.lv-field {
 }
 
 @container (min-width: 19.5rem) {
-    .lv-figure-during {
+    .lv-figure-during:not(:empty) {
         display: inline;
     }
 }
@@ -1880,6 +1884,53 @@ select.lv-field {
     }
 }
 
+/* Five of them. Their values are 14px until there is room for 16px, and 16px until there is for 20px, which the longest,
+   "Paused while empty", has from 1360px. */
+.lv-figures:has(> [data-figure="ticks"]:not([hidden])) {
+    & > :first-child {
+        grid-column: span 2;
+    }
+
+    @media (min-width: 42rem) {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+
+        & > figure {
+            grid-column: span 2;
+        }
+
+        & > [data-figure="network"],
+        & > [data-figure="disk"] {
+            grid-column: span 3;
+        }
+    }
+
+    @media (min-width: 66rem) {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.65fr) minmax(0, 1fr);
+
+        & > figure:nth-child(n) {
+            grid-column: auto;
+        }
+    }
+
+    @media (min-width: 66rem) and (max-width: 71.99rem) {
+        & .lv-figure-now {
+            font-size: 0.875rem;
+            letter-spacing: 0.16px;
+        }
+    }
+
+    @media (min-width: 82rem) and (max-width: 84.99rem) {
+        & .lv-figure-now {
+            font-size: 1rem;
+        }
+    }
+}
+
+/* A tick that takes longer than it has: its number is red, as its line is there. */
+.lv-figure-over [data-value] {
+    color: #ff8389;
+}
+
 .lv-figure-line {
     position: relative;
     height: 2.5rem;
@@ -1907,6 +1958,11 @@ select.lv-field {
     & line {
         stroke: #525252;
         stroke-width: 1px;
+    }
+
+    /* What a tick has, on whole pixels, as it runs through the tile's middle. */
+    & .lv-figure-limit {
+        shape-rendering: crispEdges;
     }
 
     & polyline {
@@ -1964,6 +2020,10 @@ select.lv-field {
 
         &.lv-figure-out {
             background: #ee5396;
+        }
+
+        .lv-figure-over & {
+            background: #fa4d56;
         }
     }
 }

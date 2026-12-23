@@ -192,6 +192,7 @@ try {
     $results['from there on it is almost full'] = $says(32.41) === ['little', '32.4 of 36 GiB'];
     $results['which is never said to be all of it while some is left'] = $says(35.99) === ['little', '35.9 of 36 GiB'] && $says(36) === ['little', '35.9 of 36 GiB'];
     $results['and past the end of it, it is no more than there is'] = $says(36.4) === ['none', '36 of 36 GiB'];
+    $results['less than one of those is told in the next smaller'] = Storage::said($uses($server, 214 * MIB)) === '214 MiB of 36 GiB' ?: Storage::said($server);
     $small = $serverOf('Smol Pond', ['disk' => 500]);
     $results['a small one is told in MiB'] = Storage::said($uses($small, 460.3 * MIB)) === '460.3 of 500 MiB' ?: Storage::said($small);
     $endless = $serverOf('No End', ['disk' => 0]);
@@ -269,7 +270,7 @@ try {
     $page = $files($owner, $server);
     $page->page->call('remove', '/', 'old.zip');
     $told = $page->page->effects['returns'][0];
-    $results['something deleted from it, Files has what is in use now'] = [$told['disk'], $told['storage']] === ['32 GiB of 36 GiB in use.', ['room' => '', 'said' => '32 of 36 GiB', 'down' => false, 'starts' => false]] ?: json_encode($told);
+    $results['something deleted from it, Files has what is in use now'] = [$told['disk'], $told['storage']] === ['32 of 36 GiB in use.', ['room' => '', 'said' => '32 of 36 GiB', 'down' => false, 'starts' => false]] ?: json_encode($told);
     $page->page->assertNotDispatched('livery-mends')->assertNotDispatched('livery-changed');
 
     /* Full, and stopped for it ---------------------------------------------------------------------------------------------- */

@@ -25,6 +25,9 @@
                                 @if ($row['needs'])
                                     <span class="lv-secondary">Needs a {{ $row['needs'] }} login</span>
                                 @endif
+                                @if ($row['slow'])
+                                    <span class="lv-secondary">Can't keep up</span>
+                                @endif
                                 @if ($row['almost'])
                                     <span class="lv-secondary">Storage is almost full</span>
                                 @endif

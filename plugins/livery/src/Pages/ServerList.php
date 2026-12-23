@@ -18,6 +18,7 @@ use QuackHost\Livery\Players;
 use QuackHost\Livery\Power;
 use QuackHost\Livery\Standing;
 use QuackHost\Livery\Storage;
+use QuackHost\Livery\Ticks;
 use QuackHost\Livery\Version;
 use QuackHost\Livery\Whose;
 
@@ -105,6 +106,7 @@ class ServerList extends ListServers
                 'owner' => $names[$server->owner_id] ?? null,
                 'asking' => $players['asking'],
                 'needs' => Login::of($server, $status)?->to,
+                'slow' => $runs && Ticks::slow($server),
                 'almost' => $status !== ContainerStatus::Missing && !$server->isInConflictState() && Storage::room($server) === 'little',
                 'address' => $ended ? null : Game::address($server),
                 'port' => $ended ? null : Game::port($server),

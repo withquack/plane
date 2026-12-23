@@ -27,6 +27,7 @@ use QuackHost\Livery\Power;
 use QuackHost\Livery\SetUpAgain;
 use QuackHost\Livery\Standing;
 use QuackHost\Livery\Storage;
+use QuackHost\Livery\Ticks;
 
 /**
  * The head of a server's screens, as the drawing's (drawings/plane, components/server-head.astro in design): what it
@@ -35,14 +36,17 @@ use QuackHost\Livery\Storage;
  *
  * The button to press is the one in orange: a stopped server's is Start, and a running one has none, as neither Restart
  * nor Stop is the thing to do. Where something is known to be in the way of its start, what puts that right is, and Start
- * is outlined until it is (Fix): each screen but the console, and the one it is put right on, has the way to it, and to
- * Files where its storage is almost full, which hasn't stopped it yet, so nothing else there would tell (Storage). While it
+ * is outlined until it is (Fix): each screen but the console, and the one it is put right on, has the way to it. While it
  * stops, Stop becomes Force stop, which asks first, in a band under the head, as it stands where Stop stood and ends the
  * server without saving: what goes, by the game's own saves, and what stays, then why a stop takes time, as waiting costs
  * nothing, and, in a restart, that the server starts again after. Staff who may not start and stop it see no buttons.
  *
- * While it runs it says how many are on, last on its line, so nothing moves as it comes. A new server's line says that it
- * was never started, and on every screen but the console, whose foot has it, what its first Start accepts (Eula).
+ * What is wrong with one that runs all the same is said there too, as nothing else on those screens would tell: that its
+ * storage is almost full, with the way to Files (Storage), and that it can't keep up, with the way to its console (Ticks).
+ *
+ * While it runs it says how many are on, whose place is kept until that is known, so nothing moves as it comes. A new
+ * server's line says that it was never started, and on every screen but the console, whose foot has it, what its first Start
+ * accepts (Eula).
  *
  * A start that waits for a login to its game's maker (Login) says so there, and leads to the console, where it is given:
  * whoever pressed Start on Files would otherwise see a start that never ends. Stop ends it at once, as nothing is open yet.
@@ -254,6 +258,8 @@ class ServerHead extends Component
         $this->power('start', SubuserPermission::ControlStart, ContainerStatus::Starting);
     }
 
+    /** By its button, or by what turned off what held the server back (KeepsUp). */
+    #[On('livery-restart')]
     public function restart(): void
     {
         $this->power('restart', SubuserPermission::ControlRestart, ContainerStatus::Stopping);
@@ -365,6 +371,8 @@ class ServerHead extends Component
     {
         report($exception);
         $this->fault = "The machine {$this->server->name} runs on didn't answer, so nothing changed. Try again in a minute.";
+        // What led to the press goes on, if the server does.
+        $this->dispatch('console-status');
     }
 
     /** A start its machine didn't begin, as it doesn't while the server's files take more than its storage: that is why, where Start was pressed. */
@@ -440,6 +448,7 @@ class ServerHead extends Component
             'main' => $busy || !$status->isStartable() || !(Fix::stands($this->server) || Login::refused($this->server)),
             'lead' => $free && !$busy && !$standing && $status->isStartable() ? $this->lead() : [],
             'almost' => $free && !$standing && !in_array($this->screen(), ['console', 'files'], true) && Storage::room($this->server) === 'little' ? Storage::files($this->server, user()) : null,
+            'slow' => $free && !$this->onConsole && $status === ContainerStatus::Running && Ticks::slow($this->server),
             'lost' => $lost,
             'wait' => $wait . ($this->restarts ? ' The restart then goes on, so the server starts again by itself.' : ''),
             'game' => Game::name($this->server),

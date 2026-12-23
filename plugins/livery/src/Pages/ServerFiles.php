@@ -451,7 +451,7 @@ class ServerFiles extends ListFiles
 
     /* What they are made of ---------------------------------------------------------------------------------------- */
 
-    /** "19.2 GiB of 20 GiB in use.", or '' when its machine hasn't said. */
+    /** "19.2 of 20 GiB in use.", as what is said of a full one has it, or '' when its machine hasn't said. */
     private function inUse(): string
     {
         $server = $this->server();
@@ -459,7 +459,7 @@ class ServerFiles extends ListFiles
 
         return match (true) {
             $used === 0 => '',
-            $server->disk > 0 => self::bytes($used) . ' of ' . self::bytes($server->disk * 1024 * 1024) . ' in use.',
+            $server->disk > 0 => Storage::said($server) . ' in use.',
             default => self::bytes($used) . ' in use.',
         };
     }
