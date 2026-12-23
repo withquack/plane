@@ -57,6 +57,9 @@ class LiveryTheme implements HasTheme
 
             // What would land in the notifications list shows as a toast while it happens; the bell had nothing to add.
             ->databaseNotifications(false)
+            // What nothing answered is said where it was pressed (unanswered.js), not in the corner, by a notice that asks
+            // the same panel to draw it.
+            ->errorNotifications(false)
             // The goose and the name, written into the page, so they are there from the first frame.
             ->brandLogo(fn () => new HtmlString(view('livery::brand')->render()))
             ->brandLogoHeight('2.25rem')
@@ -93,7 +96,7 @@ class LiveryTheme implements HasTheme
             'to_serverList' => Action::make('to_serverList')->hidden(),
             'client_portal' => Action::make('client_portal')
                 ->label($item('Client Portal', 'Orders, invoices and sizes', 'C'))
-                ->url('https://client.quack.host')
+                ->url(fn () => Portal::url())
                 ->sort(-4),
             'account' => Action::make('account')
                 ->label($item('Account', 'Your name, API keys and activity'))
@@ -247,8 +250,11 @@ class LiveryTheme implements HasTheme
             // parts as Alpine starts, so one first brought in by a change of page (the list of servers to a server) came
             // too late, and uploading and dropping files did nothing until a reload. Where the focus is (focus.js), what
             // keeps a number with what it counts (kept.js), and what is said while an answer is waited for (meanwhile.js), are
-            // every page's too, and name parts of their own.
-            PanelsRenderHook::HEAD_END => fn () => view('livery::night')->render() . (Filament::auth()->check() ? app(Vite::class)(['resources/js/file-uploader.js', 'plugins/livery/resources/js/focus.js', 'plugins/livery/resources/js/kept.js', 'plugins/livery/resources/js/meanwhile.js'])->toHtml() : ''),
+            // every page's too, and name parts of their own. What isn't answered is said on the login page as well.
+            PanelsRenderHook::HEAD_END => fn () => view('livery::night')->render() . app(Vite::class)([
+                'plugins/livery/resources/js/unanswered.js',
+                ...(Filament::auth()->check() ? ['resources/js/file-uploader.js', 'plugins/livery/resources/js/focus.js', 'plugins/livery/resources/js/kept.js', 'plugins/livery/resources/js/meanwhile.js'] : []),
+            ])->toHtml(),
             PanelsRenderHook::BODY_END => fn () => view('livery::keys')->render() . view('livery::confirm')->render() . view('livery::fresh')->render() . (app()->isLocal() ? '' : view('livery::warm')->render()),
             PanelsRenderHook::CONTENT_BEFORE => fn () => Filament::auth()->check() && Filament::getCurrentPanel()?->getId() === 'admin' ? Livewire::mount('livery-corner') : '',
             PanelsRenderHook::CONTENT_START => fn () => Filament::getCurrentPanel()?->getId() === 'server' && ($server = Filament::getTenant())

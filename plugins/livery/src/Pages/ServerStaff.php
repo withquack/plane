@@ -19,6 +19,7 @@ use Illuminate\Support\Str;
 use Livewire\Attributes\Locked;
 use QuackHost\Livery\Invite;
 use QuackHost\Livery\People;
+use QuackHost\Livery\Portal;
 use QuackHost\Livery\Power;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 
@@ -206,6 +207,8 @@ class ServerStaff extends ListSubusers
             // Nobody gives what they don't have: those a member of staff lacks are not theirs to tick.
             'mayGive' => array_filter(self::permissions(), fn (array $one) => collect($one['of'])->every(fn (string $permission) => user()?->can($permission, $server))),
             'members' => $members,
+            // Theirs to pay for, so theirs alone to hand over.
+            'handOver' => $server->owner_id === user()?->id ? Portal::handOver($server) : null,
             'mayChange' => $can(SubuserPermission::UserUpdate),
             'mayRemove' => $can(SubuserPermission::UserDelete),
             'mayInvite' => $can(SubuserPermission::UserCreate),

@@ -33,7 +33,7 @@
         @vite('plugins/livery/resources/js/files.js')
     @endassets
 
-    <div class="lv-files" x-data="liveryFiles" wire:ignore x-on:keydown.window.ctrl.s.prevent="save()" x-on:keydown.window.meta.s.prevent="save()" x-on:livery-power.window="powered()" x-on:livery-settled.window="settled($event.detail)">
+    <div class="lv-files" x-data="liveryFiles" wire:ignore data-answers x-on:keydown.window.ctrl.s.prevent="save()" x-on:keydown.window.meta.s.prevent="save()" x-on:livery-power.window="powered()" x-on:livery-settled.window="settled($event.detail)">
         <script type="application/json" data-files>@json($data)</script>
 
         {{-- The folder --}}

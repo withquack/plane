@@ -201,7 +201,7 @@
                         @if ($server->external_id)
                             <p class="lv-secondary">A size is changed in the Client Portal. The server restarts once to take the new size.</p>
                             <div>
-                                <a href="https://client.quack.host" class="lv-btn lv-btn-second lv-btn-leaves">Change size
+                                <a href="{{ \QuackHost\Livery\Portal::size($server) }}" class="lv-btn lv-btn-second lv-btn-leaves">Change size
                                     {{ \QuackHost\Livery\Icon::of('arrow') }}
                                 </a>
                             </div>

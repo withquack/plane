@@ -86,7 +86,8 @@
         letter-spacing: 0;
     }
 
-    .lv-helper {
+    .lv-helper,
+    .lv-panel-line {
         font-size: 0.875rem;
         line-height: 1.25rem;
         letter-spacing: 0.16px;

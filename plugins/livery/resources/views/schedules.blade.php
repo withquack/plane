@@ -26,7 +26,7 @@
         @vite('plugins/livery/resources/js/schedules.js')
     @endassets
 
-    <div class="lv-screen lv-schedules" x-data="liverySchedules" x-opened="{ depth: chosen ? 1 : 0, back: () => close() }" wire:ignore>
+    <div class="lv-screen lv-schedules" x-data="liverySchedules" x-opened="{ depth: chosen ? 1 : 0, back: () => close() }" wire:ignore data-answers>
         <script type="application/json" data-schedules>@json($data)</script>
 
         {{-- Every schedule --}}

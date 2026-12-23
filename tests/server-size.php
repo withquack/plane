@@ -38,7 +38,7 @@ $results = [];
 try {
     $ordered = $page('1207');
     $results['a server from an order opens'] = $ordered->getStatusCode() === 200;
-    $results['and changes size in the Client Portal'] = $legend($ordered->getContent()) === ['https://client.quack.host', 'Change size'];
+    $results['and changes size in the Client Portal'] = $legend($ordered->getContent()) === [config('livery.portal_url') . '/services/1207/upgrade', 'Change size'];
     $byHand = $page(null);
     $results['a server made by hand opens'] = $byHand->getStatusCode() === 200;
     $results['and has its owner write to us, naming it'] = $legend($byHand->getContent()) === ['mailto:howdy@quack.host?subject=' . rawurlencode("Change the size of $server->name"), 'Write to us to change its size'];

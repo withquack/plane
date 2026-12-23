@@ -8,6 +8,7 @@
  * that runs it counts it.
  */
 import './opened.js';
+import { saysOf } from './silent.js';
 
 const DAY = 24 * 60;
 
@@ -65,7 +66,7 @@ const kept = ({ name, on, every, n, days, day, cron, onlyRunning, ...draft }) =>
 
 const schedules = () => {
     // What Alpine need not watch, as none of it is drawn by it.
-    const quietly = { timer: 0, asking: 0, turn: 0, off: new AbortController(), pending: null, clocked: {}, was: 'day', opened: '', counted: '', keys: 0 };
+    const quietly = { timer: 0, asking: 0, turn: 0, off: new AbortController(), pending: null, leaving: false, clocked: {}, was: 'day', opened: '', counted: '', keys: 0 };
 
     return {
         list: [],
@@ -94,7 +95,23 @@ const schedules = () => {
             if (beside() && this.list.length) this.open(this.list[0]);
             this.$watch('when()', (when) => this.count(when));
             this.wake();
-            document.addEventListener('visibilitychange', () => document.hidden || this.refresh(), { signal: quietly.off.signal });
+            const { signal } = quietly.off;
+            document.addEventListener('visibilitychange', () => document.hidden || this.refresh(), { signal });
+            // A link leads elsewhere too; and what closes the page or loads it again has the browser ask.
+            window.addEventListener('beforeunload', (event) => this.dirty() && !quietly.leaving && event.preventDefault(), { signal });
+            document.addEventListener(
+                'livewire:navigate',
+                (event) => {
+                    if (!this.dirty() || quietly.leaving) return;
+                    event.preventDefault();
+                    const { url } = event.detail;
+                    this.leave(() => {
+                        quietly.leaving = true;
+                        window.Livewire.navigate(url.href ?? url);
+                    });
+                },
+                { signal },
+            );
         },
 
         destroy() {
@@ -112,7 +129,7 @@ const schedules = () => {
             try {
                 return await call();
             } catch (error) {
-                this.answer = refused(error?.status === 403 ? 'You may not do that here any more. Load the page again.' : 'QuackPlane didn’t answer. Try again.');
+                this.answer = refused(saysOf(error?.status, this.dirty()));
                 return null;
             } finally {
                 clearTimeout(slow);

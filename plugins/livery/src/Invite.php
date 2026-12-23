@@ -116,6 +116,13 @@ final class Invite extends Model
             ->each(fn (self $invite) => $invite->setRelation('server', $server))->filter->good()->values();
     }
 
+    /** Those that wait for someone whose server it is now: over, and their links lead to the server. */
+    public static function needless(Server $server, User $owner): void
+    {
+        self::query()->where('server_id', $server->id)->where('email', Str::lower($owner->email))->whereNull('ended_at')
+            ->update(['ended_at' => now(), 'taken_by' => $owner->id]);
+    }
+
     /** The one a token opens, for as long as it is kept. */
     public static function at(string $token): ?self
     {

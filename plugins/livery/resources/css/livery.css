@@ -2623,6 +2623,29 @@ select.fi-select-input,
     white-space: nowrap;
 }
 
+/* ---- No answer ---------------------------------------------------------------------------------------------------
+ * What is said under what was pressed, where QuackPlane doesn't answer (js/unanswered.js): red words on Layer 02, over the
+ * page like a menu, so nothing in it moves, and under the bar along the top. */
+
+.lv-unanswered {
+    position: absolute;
+    z-index: 20;
+    max-width: min(22rem, calc(100vw - 2rem));
+    padding: 0.5rem 1rem;
+    background: #393939;
+    box-shadow: 0 2px 6px rgb(0 0 0 / 0.3);
+    color: #ff8389;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    letter-spacing: 0.16px;
+    text-wrap: pretty;
+
+    /* Over the panel's own window, where it was pressed in one. */
+    &.lv-unanswered-over {
+        z-index: 50;
+    }
+}
+
 /* ---- Toasts ------------------------------------------------------------------------------------------------------
  * Carbon's: at the bottom right, a flat card on Layer 02, 22rem wide, its kind a 3px edge on the left (green done,
  * red failed, yellow warning, blue to know), the title in regular weight over the body in gray; no round picture. */

@@ -21,7 +21,7 @@
                 const menu = document.querySelector('.lv-account')?.closest('.fi-dropdown');
                 if (menu && window.Alpine) window.Alpine.$data(menu).toggle(event);
             },
-            c: () => (window.location.href = 'https://client.quack.host'),
+            c: () => (window.location.href = @js(\QuackHost\Livery\Portal::url())),
             q: () => (window.location.href = @js(\Filament\Facades\Filament::getPanel('app')->getUrl())),
         }[event.key.toLowerCase()];
         const screen = /^[1-9]$/.test(event.key) ? document.querySelector(`.lv-screens [data-screen-key="${event.key}"]`) : null;

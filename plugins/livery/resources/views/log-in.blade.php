@@ -13,7 +13,7 @@
         </svg>
     </button>
     <div id="lv-login-menu" class="lv-login-menu" x-show="open" x-cloak>
-        <a href="https://client.quack.host">@include('livery::menu-item', ['name' => 'Client Portal', 'does' => 'Orders and invoices', 'key' => 'C'])</a>
+        <a href="{{ \QuackHost\Livery\Portal::url() }}">@include('livery::menu-item', ['name' => 'Client Portal', 'does' => 'Orders and invoices', 'key' => 'C'])</a>
         <a href="{{ url('/') }}">@include('livery::menu-item', ['name' => 'QuackPlane', 'does' => 'Run your server', 'key' => 'Q'])</a>
     </div>
 </div>

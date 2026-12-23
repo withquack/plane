@@ -117,6 +117,7 @@ return [
                 ],
                 // Subusers are the people a server is shared with (Users). Each is on the staff once they take up an invite,
                 // by the first three (Invite); the fourth is of one added by the API, and of those added before invites waited.
+                'owner' => ['change' => 'Took over the server from <b>:from</b>'],
                 'subuser' => [
                     'invite' => 'Invited <b>:email</b>',
                     'cancel' => 'Canceled the invite to <b>:email</b>',

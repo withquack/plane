@@ -16,6 +16,7 @@
  */
 
 import { cover } from './opened.js';
+import { saysOf } from './silent.js';
 
 /** Below this an open file takes the folder's place. */
 const wide = matchMedia('(width >= 66rem)');
@@ -206,11 +207,11 @@ const files = () => {
             const mine = () => lane.turn === turn;
             Object.assign(lane, { busy: true, says: '' });
             const timers = [setTimeout(() => mine() && (lane.says = doing), 1000)];
-            if (!long) timers.push(setTimeout(() => mine() && Object.assign(lane, { busy: false, says: 'No answer yet. Try again.' }), 10000));
+            if (!long) timers.push(setTimeout(() => mine() && Object.assign(lane, { busy: false, says: saysOf() }), 10000));
             try {
                 return { ...(await call()), late: !mine() };
             } catch (error) {
-                return { trouble: error?.status === 403 ? 'You may not do that here any more. Load the page again.' : 'QuackPlane didn’t answer. Try again.', late: !mine() };
+                return { trouble: saysOf(error?.status, this.dirty()), late: !mine() };
             } finally {
                 timers.forEach(clearTimeout);
                 if (mine()) Object.assign(lane, { busy: false, says: '' });

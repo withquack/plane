@@ -96,6 +96,7 @@ use QuackHost\Livery\ProviderAccount;
 use QuackHost\Livery\SingleLogout;
 use QuackHost\Livery\StaleCallback;
 use QuackHost\Livery\Standing;
+use QuackHost\Livery\TakenOver;
 use QuackHost\Livery\UnknownProvider;
 use QuackHost\Livery\Whose;
 use QuackHost\Livery\Words;
@@ -302,6 +303,9 @@ class LiveryProvider extends ServiceProvider
 
         // An invite that is over goes a month later (Invite).
         $this->callAfterResolving(Scheduling::class, fn (Scheduling $scheduling) => $scheduling->call(Invite::forget(...))->daily());
+
+        // A server that is somebody else's from now on: off its staff with whoever has it, and into Activity (TakenOver).
+        TakenOver::boot();
 
         // Setting a server up again goes on as Wings says each step is done, without the page (SetUpAgain, InstallNotice).
         SetUpAgain::boot();

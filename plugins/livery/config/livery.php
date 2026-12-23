@@ -12,6 +12,11 @@ return [
     // in every account menu (ProviderPins). Without it, the panel keeps PINs of its own.
     'support_pin_url' => env('LIVERY_SUPPORT_PIN_URL'),
 
+    // The Client Portal, where servers are ordered and their size is changed (Portal). And whether a server can be handed over
+    // there to someone on its staff: without it, nothing here says that it can.
+    'portal_url' => env('LIVERY_PORTAL_URL', 'https://client.quack.host'),
+    'portal_hands_over' => (bool) env('LIVERY_PORTAL_HANDS_OVER', false),
+
     // Which company a page and an email are from, as the last line of each: its name, number, register and place, as Norway
     // has one say them on its websites and in its letters (foretaksregisterloven § 7-2). Without it, neither has the line. On
     // a page the name leads to where its address, email and telephone number are.

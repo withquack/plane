@@ -69,6 +69,6 @@
                 </li>
             @endforeach
         </ul>
-        <p class="lv-servers-foot">Servers are ordered in the <a class="lv-link" href="https://client.quack.host">Client Portal</a>.</p>
+        <p class="lv-servers-foot">Servers are ordered in the <a class="lv-link" href="{{ \QuackHost\Livery\Portal::url() }}">Client Portal</a>.</p>
     @endif
 </x-filament-panels::page>

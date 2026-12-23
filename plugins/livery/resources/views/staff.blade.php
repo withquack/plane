@@ -73,6 +73,9 @@
                     @endif
                 </div>
             @endforeach
+            @if ($handOver)
+                <p class="lv-panel-line lv-panel-end">You can <a class="lv-link" href="{{ $handOver }}">hand the server over</a> to anyone on its staff, in the Client Portal: it runs on as it is, and they pay for it from its next renewal.</p>
+            @endif
         </section>
 
         <div @class(['lv-screen', 'lv-screen-two lv-staff-two' => $mayInvite])>

@@ -8,6 +8,8 @@
  * over it. What was asked for may be done all the same, with only its answer lost, so a method that can't be done twice
  * says what it finds when it is pressed for again.
  */
+import { saysOf } from './silent.js';
+
 const SPEAKS = 1000;
 const GIVES_UP = 10000;
 
@@ -16,7 +18,7 @@ const meanwhile = (el, { value: method, expression }, { evaluate, cleanup }) => 
         el.textContent = words;
         el.classList.toggle('lv-wrong', wrong);
     };
-    const silence = () => say('No answer from QuackPlane yet. Try again.', true);
+    const refuse = ({ response } = {}) => say(saysOf(response?.status), true);
 
     const stop = evaluate('$wire').$interceptMessage(({ message, onError, onFailure, onFinish, onSkipped }) => {
         if (![...message.actions].some(({ name }) => name.toLowerCase() === method.toLowerCase())) return;
@@ -27,15 +29,15 @@ const meanwhile = (el, { value: method, expression }, { evaluate, cleanup }) => 
             setTimeout(() => say(words), SPEAKS),
             setTimeout(() => {
                 message.cancel();
-                silence();
+                refuse();
             }, GIVES_UP),
         ];
         const over = () => waits.forEach((wait) => clearTimeout(wait));
         onFinish(over);
         onSkipped(over);
-        // The panel is out of reach, as while it is put out anew.
-        onFailure(silence);
-        onError(silence);
+        // The panel is out of reach, as while it is put out anew, or turned it away.
+        onFailure(() => refuse());
+        onError(refuse);
     });
     cleanup(stop);
 };

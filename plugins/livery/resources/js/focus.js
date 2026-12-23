@@ -214,6 +214,15 @@ document.addEventListener(
     true,
 );
 
+/** By key, a link to another of our pages is pressed without a click: Livewire takes the key itself. */
+document.addEventListener(
+    'keydown',
+    ({ key, target }) => {
+        if (key === 'Enter' && target instanceof HTMLAnchorElement) pressed = spotOf(target);
+    },
+    true,
+);
+
 /** Enter held down would go on to press what has the focus by then. In a text it writes lines. */
 document.addEventListener('keydown', (event) => {
     const { target } = event;
