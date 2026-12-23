@@ -3,15 +3,18 @@
      itself, for the log to say, or before the rest here where the log doesn't. One that has never run says here as well
      what its first start accepts (Eula). --}}
 @php
-    $why = $fix ? trim(($fix->logged ? '' : "$fix->cause ") . $fix->why) : '';
-    $eula = $accepts ? new \Illuminate\Support\HtmlString(' Starting it the first time accepts the <a href="' . \QuackHost\Livery\Eula::URL . '" class="lv-link">Minecraft EULA</a>.') : '';
+    use Illuminate\Support\HtmlString;
+
+    // Its words may lead to a guide.
+    $why = new HtmlString($fix ? trim(($fix->logged ? '' : e("$fix->cause ")) . e($fix->why)) : '');
+    $eula = $accepts ? new HtmlString(' Starting it the first time accepts the <a href="' . \QuackHost\Livery\Eula::URL . '" class="lv-link">Minecraft EULA</a>.') : '';
 @endphp
 <div class="lv-mending" data-of="{{ $fix?->of }}" data-cause="{{ $fix?->logged ? $fix->cause : '' }}">
     @if ($act)
         <div @class(['lv-mend', 'lv-mend-short' => $fix?->short && $fault === ''])>
             @if ($fault !== '')
                 <p class="lv-wrong" role="alert">{{ $fault }}</p>
-            @elseif ($why !== '')
+            @elseif ($why->isNotEmpty())
                 <p>{{ $why }}{{ $eula }}</p>
             @endif
             <span class="lv-buttons">
@@ -28,7 +31,7 @@
             </span>
         </div>
     @else
-        <p>{{ $looking ? 'The server crashed. QuackPlane is looking for why.' : ($why !== '' ? $why : $else) }}{{ $eula }}</p>
+        <p>{{ $looking ? 'The server crashed. QuackPlane is looking for why.' : ($why->isNotEmpty() ? $why : $else) }}{{ $eula }}</p>
     @endif
 
     {{-- An element of its own, as Livewire only pauses a poll taken off one. --}}
