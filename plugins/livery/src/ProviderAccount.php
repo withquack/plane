@@ -16,6 +16,7 @@ use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Events\RouteMatched;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
@@ -187,6 +188,7 @@ final class ProviderAccount
         $keys = ApiKey::query()->where('user_id', $user->id)->get()->concat($user->sshKeys()->get())->concat($user->passkeys()->get());
         $keys->each->delete();
         app(UserUpdateService::class)->handle($user, ['password' => Str::random(30), 'oauth' => array_intersect_key($user->oauth, [$provider => true])]);
+        DB::table('livery_sftp')->where('user_id', $user->id)->delete();
         Log::notice("livery: user {$user->id} took their account back, so its SFTP password and {$keys->count()} keys are gone");
     }
 

@@ -225,7 +225,7 @@
                             <dt>Username</dt>
                             <dd><span class="lv-mono">{{ $sftp[1] }}</span> @include('livery::copy-link', ['text' => $sftp[1], 'what' => 'the SFTP username'])</dd>
                             <dt>Password</dt>
-                            <dd>{{ ServerSettings::ownPassword() ? 'One for SFTP alone, set here' : 'The one you log in to QuackPlane with' }}</dd>
+                            <dd role="status">{{ ServerSettings::ownPassword() ? ServerSettings::passwordSet() : 'The one you log in to QuackPlane with' }}</dd>
                         </dl>
                         @if (ServerSettings::ownPassword() && $settingPassword)
                             <form novalidate wire:submit="setPassword" wire:key="sftp-form" x-question>
@@ -235,12 +235,11 @@
                                     <button type="submit" class="lv-btn lv-btn-main" wire:loading.attr="aria-disabled" wire:target="setPassword">Set</button>
                                     <button type="button" class="lv-btn lv-btn-quiet" wire:click="keepPassword">Cancel</button>
                                 </div>
-                                <p id="sftp-hint" @class(['lv-hint', 'lv-wrong' => $fault('password')])>{{ $fault('password') ?: 'At least 12 characters, of any kind. Setting it logs you out of QuackPlane in your other browsers.' }}</p>
+                                <p id="sftp-hint" @class(['lv-hint', 'lv-wrong' => $fault('password')])>{{ $fault('password') ?: 'At least 12 characters, of any kind. It is the same on every server you reach.' }}</p>
                             </form>
                         @elseif (ServerSettings::ownPassword())
-                            <div class="lv-act" wire:key="sftp-act">
+                            <div wire:key="sftp-act">
                                 <button type="button" class="lv-btn lv-btn-second" wire:click="askPassword">Set a password</button>
-                                <p role="status" class="lv-answer">{{ $answer('sftp')[0] }}</p>
                             </div>
                         @endif
                     </div>

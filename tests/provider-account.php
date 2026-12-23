@@ -192,12 +192,14 @@ try {
         $whose->fresh()->update(['oauth' => [...($whose->fresh()->oauth ?? []), 'discord' => "discord-$whose->id"]]);
     }
     $opens = fn (User $whose) => Hash::check('honk honk honk', $whose->fresh()->password);
+    DB::table('livery_sftp')->insert([['user_id' => $user->id, 'at' => now()], ['user_id' => $other->id, 'at' => now()]]);
     $post($jwt($token(['email' => "later-$mark@example.com"])));
     $results['a change that is only a change leaves the SFTP password, the keys and the rest'] = $opens($user) && $keysOf($user) === [2, 1, 1, 2];
     $back = $token(['email' => "back-$mark@example.com", 'taken_back' => time() - 3600]);
     $status = $post($jwt($back))->getStatusCode();
     $results['one taken back from somebody else has the new address, and no SFTP password, API key, SSH key or passkey any more'] = $status === 200 && $now() === "back-$mark@example.com"
         && !$opens($user) && array_slice($keysOf($user), 0, 3) === [0, 0, 0];
+    $results['Settings says of its SFTP password that there is none, and of nobody else\'s'] = DB::table('livery_sftp')->whereIn('user_id', [$user->id, $other->id])->pluck('user_id')->all() === [$other->id];
     $results['nor is it logged in to with any other provider, only with this one'] = $user->fresh()->oauth === [$provider => $sub];
     Bus::assertDispatched(RevokeSftpAccessJob::class, fn ($job) => $job->user === $user->uuid);
     $results['what they own and are staff on stays, and nobody else loses a key'] = $own->fresh() && Subuser::where('user_id', $user->id)->count() === 1 && $opens($other) && $keysOf($other) === [2, 1, 1, 2];

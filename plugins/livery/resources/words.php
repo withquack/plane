@@ -35,6 +35,7 @@ return [
                     'create' => 'Added SSH key <b>:fingerprint</b>',
                     'delete' => 'Removed SSH key <b>:fingerprint</b>',
                 ],
+                'sftp-password' => 'Set an SFTP password',
                 'two-factor' => [
                     'create' => 'Turned two-factor authentication on',
                     'delete' => 'Turned two-factor authentication off',

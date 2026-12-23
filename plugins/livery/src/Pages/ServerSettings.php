@@ -15,17 +15,20 @@ use App\Models\EggVariable;
 use App\Models\Server;
 use App\Models\ServerVariable;
 use App\Services\Databases\DatabaseManagementService;
+use App\Services\Users\UserUpdateService;
 use Closure;
 use Filament\Facades\Filament;
 use Filament\Schemas\Schema;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 use Livewire\Attributes\Locked;
+use QuackHost\Livery\Email;
 use QuackHost\Livery\LiveryTheme;
 use QuackHost\Livery\Network;
 use QuackHost\Livery\NewServer;
+use QuackHost\Livery\Power;
 use QuackHost\Livery\SetUpAgain;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 use Throwable;
@@ -443,7 +446,6 @@ class ServerSettings extends Settings
     public function askPassword(): void
     {
         $this->allow(SubuserPermission::FileSftp);
-        $this->said['sftp'] = ['', false];
         $this->faults['password'] = '';
         $this->settingPassword = true;
     }
@@ -458,7 +460,8 @@ class ServerSettings extends Settings
     /**
      * A password for SFTP alone, so an FTP program never holds the password to the account that pays for the server. It
      * is the one Pelican keeps for the person, which opens nothing else where everyone logs in at the account provider;
-     * where the panel has its own log-in, it is changed on the account instead, and this is not offered.
+     * where the panel has its own log-in, it is changed on the account instead, and this is not offered. Whoever it is for is
+     * told by email: somebody who got at their QuackPlane alone would have the files of every server of theirs by it.
      */
     public function setPassword(): void
     {
@@ -472,11 +475,14 @@ class ServerSettings extends Settings
             default => '',
         };
         if ($this->faults['password'] !== '') {
+            $this->dispatch('livery-go-to', id: 'sftp-password');
+
             return;
         }
 
-        $user = Filament::auth()->user();
-        $user->forceFill(['password' => Hash::make($this->password)])->saveOrFail();
+        // Pelican ends what is open with the one before it, as an SFTP program stays in with it otherwise.
+        $user = app(UserUpdateService::class)->handle(Filament::auth()->user(), ['password' => $this->password]);
+        DB::table('livery_sftp')->updateOrInsert(['user_id' => $user->id], ['at' => now()]);
         // This browser stays logged in: Laravel logs out a session that was made with another password than the account's,
         // which the session keeps a hash of.
         $guard = Filament::auth();
@@ -484,9 +490,20 @@ class ServerSettings extends Settings
             ? $guard->hashPasswordForCookie($user->getAuthPassword())
             : $user->getAuthPassword());
         Activity::event('user:sftp-password')->subject($user)->log();
+        Email::to($user, 'An SFTP password was set for your QuackHost account', [
+            'An SFTP password was set on ' . Email::moment($user, now()) . '. It opens the files of every server you may manage files on, and nothing else. One you had before it no longer works.',
+            "If it was not you, set another, which ends this one, and change your account's password: " . Settings::getUrl(panel: 'server', tenant: $this->getRecord()) . '#sftp',
+        ]);
         $this->password = '';
         $this->settingPassword = false;
-        $this->say('sftp', "Set at {$this->now()}. It is the same for every server you reach.");
+    }
+
+    /** What is said of the reader's: when they set it, on whichever server that was. */
+    public static function passwordSet(): string
+    {
+        $at = DB::table('livery_sftp')->where('user_id', user()?->id)->value('at');
+
+        return $at === null ? 'Not set yet' : 'Set ' . Power::when(Carbon::parse($at), 'today at ');
     }
 
     /** Whether SFTP's password is one of its own: where nobody logs in to the panel with a password. */
