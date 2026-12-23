@@ -8,6 +8,7 @@
 @use('QuackHost\Livery\Pages\ApiKeys')
 @php($over = $said[0] !== '' && $said[1] === null)
 <x-filament-panels::page>
+    @include('livery::still')
     <div
         class="lv-screen lv-keys"
         wire:poll.visible.15s

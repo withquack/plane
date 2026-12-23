@@ -8,17 +8,20 @@
  * over it. What was asked for may be done all the same, with only its answer lost, so a method that can't be done twice
  * says what it finds when it is pressed for again.
  */
-import { saysOf } from './silent.js';
+import { sayIn } from './silent.js';
 
 const SPEAKS = 1000;
 const GIVES_UP = 10000;
 
 const meanwhile = (el, { value: method, expression }, { evaluate, cleanup }) => {
-    const say = (words, wrong = false) => {
+    const say = (words) => {
         el.textContent = words;
-        el.classList.toggle('lv-wrong', wrong);
+        el.classList.remove('lv-wrong');
     };
-    const refuse = ({ response } = {}) => say(saysOf(response?.status), true);
+    const refuse = ({ response } = {}) => {
+        sayIn(el, response?.status);
+        el.classList.add('lv-wrong');
+    };
 
     const stop = evaluate('$wire').$interceptMessage(({ message, onError, onFailure, onFinish, onSkipped }) => {
         if (![...message.actions].some(({ name }) => name.toLowerCase() === method.toLowerCase())) return;

@@ -39,7 +39,10 @@
             const at = fetched.get(window.location.href);
             fetched.delete(window.location.href);
             const age = at ? Date.now() - at : 0;
-            if (restored || (age > 2000 && age < 30000)) refresh();
+            const ahead = !restored && age > 2000 && age < 30000;
+            // Until then, what is on it is from when it was fetched (resources/js/still.js); one that was left says so itself.
+            if (ahead) document.body.dataset.heard = at;
+            if (restored || ahead) refresh();
             restored = false;
         });
 

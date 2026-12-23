@@ -31,7 +31,9 @@
     log says, what puts it right stands where commands went (Livewire\Mending), and the log says why.
 
     A machine sends the log of a server that runs, and of no other, so the last log of one that is down is drawn into the
-    page. A suspended server's keeps no connection open at all, so QuackPlane's lines on why it is suspended come after it.
+    page. Where nothing comes from it any more, as the reader has no connection, that stands first at the log's foot, with since
+    when, what it means for the server, which is nothing, and that the log goes on by itself.
+    A suspended server's keeps no connection open at all, so QuackPlane's lines on why it is suspended come after it.
     One that has ended says so there, and where commands went it says where to download
     what is left, and until when; nothing runs on it, so it has no figures (Standing).
 --}}
@@ -120,7 +122,7 @@
         $server->transfer !== null => 'The server is being moved to another machine.',
         $server->isInConflictState() => 'The server takes no commands right now.',
         $status === ContainerStatus::Stopping => 'The server is stopping.',
-        $status === ContainerStatus::Missing => "The machine the server runs on doesn't answer right now.",
+        $status === ContainerStatus::Missing => "Commands go in once the server's machine answers.",
         Power::crashed($server, $status) !== null => 'The server crashed, so it takes no commands.',
         default => 'The server is stopped, so it takes no commands.',
     };
@@ -145,6 +147,18 @@
                     {{-- Back to the log's foot: past lines that came meanwhile, or from a moment a figure led to. --}}
                     <button type="button" class="lv-btn lv-btn-sm lv-btn-main lv-log-newest" hidden wire:ignore>Newest lines</button>
                 </div>
+
+                @unless ($standing)
+                    {{-- Its words are the script's, as nothing else is there to have them then. --}}
+                    <div role="status" wire:ignore>
+                        <div class="lv-log-foot" data-still hidden>
+                            <div>
+                                <p></p>
+                                <p class="lv-secondary"><span></span>@if ($where = config('livery.status_url'))<span data-fault> <a href="{{ $where }}" class="lv-link">Service Status</a> says whether the fault is ours.</span>@endif</p>
+                            </div>
+                        </div>
+                    </div>
+                @endunless
 
                 @if ($ticks && ! $standing)
                     @livewire('livery-keeps-up', ['server' => $server], key('keeps-up'))
@@ -332,7 +346,7 @@
             @endforeach
             <figure data-figure="disk">
                 <figcaption>
-                    <span class="lv-figure-name"><span class="lv-figure-title">Disk</span></span>
+                    <span class="lv-figure-name"><span class="lv-figure-title">Disk</span> <span class="lv-figure-when"></span></span>
                     <span class="lv-figure-now"><span data-value>…</span></span>
                 </figcaption>
                 <div class="lv-figure-bar"><span><span></span></span></div>
@@ -353,6 +367,7 @@
                 ticks: @js($standing ? null : ($ticks['address'] ?? null)),
                 offline: @js($standing !== null || ($server->status === null && $status->isOffline())),
                 running: @js(! $standing && $status === ContainerStatus::Running),
+                logs: @js(user()?->can(SubuserPermission::FileRead, $server) && user()->can(SubuserPermission::FileReadContent, $server) ? config("livery.games.{$server->egg->uuid}.logs") : null),
                 started: @js(! $standing && ($now['uptime'] ?? 0) > 0 ? (int) now()->subMillis((int) $now['uptime'])->valueOf() : null),
                 last: @js($last ?: null),
                 standing: @js($standing ? ['log' => Standing::lastLog($server), 'says' => $standing->log] : null),

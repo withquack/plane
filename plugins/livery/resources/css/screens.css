@@ -336,6 +336,26 @@
     }
 }
 
+/* That nothing answers a list, and since when, in the 32px between its title and the list, so nothing moves for it unless it
+   takes two lines (still.blade.php). It is there before it speaks, with no room of its own. */
+.fi-page-content:has(> .lv-still) {
+    display: flex;
+    flex-direction: column;
+}
+
+.fi-page-content > .lv-still {
+    margin-block: -1.75rem -0.5rem;
+    color: #c6c6c6;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    letter-spacing: 0.16px;
+    text-wrap: pretty;
+
+    &:empty {
+        margin-block: 0 -1rem;
+    }
+}
+
 .lv-servers,
 .lv-servers-foot {
     font-size: 0.875rem;
@@ -596,9 +616,13 @@
         color: #f4f4f4;
     }
 
-    /* What this tab sends up is said by its script, while it does. */
+    /* What this tab sends up is said by its script, while it does, and so is that nothing answers the page, which has to be there before it speaks. */
     & > a:empty {
         display: none !important;
+    }
+
+    & > .lv-still:empty {
+        position: absolute;
     }
 
     /* One that stands by itself has 24px to press on its 20px line, on however many lines it is. */

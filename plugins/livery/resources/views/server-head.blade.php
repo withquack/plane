@@ -51,6 +51,11 @@
             @foreach ($sends as $from => $url)
                 <a {{ \Filament\Support\generate_href_html($url) }} class="lv-link" wire:key="sends-{{ $from }}" wire:ignore x-data x-text="$store.liverySends.head('{{ $from }}', '{{ $server->uuid }}')"></a>
             @endforeach
+            {{-- That nothing answers the page, and since when: all that is on it is from then (resources/js/still.js). The console says it
+                 under its log, unless that has nothing more to come. --}}
+            @if (! $onConsole || $standing !== '')
+                <span class="lv-still" role="status" wire:key="still" wire:ignore x-data x-text="$store.liveryStill?.says()"></span>
+            @endif
         </p>
     </div>
 
@@ -100,5 +105,7 @@
          server's owner pays in another window, so it is asked as they come back to this one, too. --}}
     @if ($look)
         <span wire:key="look-{{ $look }}" wire:poll.{{ $look }}="look" @if ($standing !== '') x-data x-on:visibilitychange.document="document.hidden || $wire.look()" @endif hidden></span>
+    @elseif ($rests)
+        <span wire:key="rests" wire:poll.15s="glance" hidden></span>
     @endif
 </header>

@@ -22,6 +22,9 @@ return [
     'portal_url' => env('LIVERY_PORTAL_URL', 'https://client.quack.host'),
     'portal_hands_over' => (bool) env('LIVERY_PORTAL_HANDS_OVER', false),
 
+    // Where it is told whether something of ours is down, which a server's console leads to while nothing answers it.
+    'status_url' => env('LIVERY_STATUS_URL', 'https://status.quack.host'),
+
     // Which company a page and an email are from, as the last line of each: its name, number, register and place, as Norway
     // has one say them on its websites and in its letters (foretaksregisterloven § 7-2). Without it, neither has the line. On
     // a page the name leads to where its address, email and telephone number are.
@@ -36,14 +39,15 @@ return [
     // ticks, Valheim's 1800 seconds); left out where the game gives no figure we are sure of. And, where the game's maker
     // wants whoever runs a server logged in before anyone can join it (Login.php), the page for that, up to the code the
     // server's log gives, the file the server keeps the login in, and how many days each start renews it for. And what of
-    // its files, beside what its start command runs, is its own software, which it can't start without (starts). An egg not
+    // its files, beside what its start command runs, is its own software, which it can't start without (starts). And the
+    // folder it keeps its logs in, where it keeps any, for what its console had no connection for (logs). An egg not
     // named here goes by its own name, with its port in its address, and has files but no world we know of.
     'games' => [
         // Paper, Fabric, NeoForge and Forge. Paper puts its libraries there again at each start; Fabric's jar starts Minecraft's.
-        '5da37ef6-58da-4169-90a6-e683e1721247' => ['name' => 'Minecraft: Java Edition', 'port' => 25565, 'says' => 'own', 'saves' => 5],
-        '78b02ebb-fec8-49c5-943c-ca4aa117b693' => ['name' => 'Minecraft: Java Edition', 'port' => 25565, 'says' => 'own', 'saves' => 5, 'starts' => ['minecraft-server.jar', 'libraries']],
-        '28e62947-18cc-4f5e-8b49-8dac9476bda9' => ['name' => 'Minecraft: Java Edition', 'port' => 25565, 'says' => 'own', 'saves' => 5, 'starts' => ['libraries']],
-        '1a8f6e1b-03d6-4db0-b9ef-f989c7a0cfcd' => ['name' => 'Minecraft: Java Edition', 'port' => 25565, 'says' => 'own', 'saves' => 5, 'starts' => ['libraries']],
+        '5da37ef6-58da-4169-90a6-e683e1721247' => ['name' => 'Minecraft: Java Edition', 'port' => 25565, 'says' => 'own', 'saves' => 5, 'logs' => 'logs'],
+        '78b02ebb-fec8-49c5-943c-ca4aa117b693' => ['name' => 'Minecraft: Java Edition', 'port' => 25565, 'says' => 'own', 'saves' => 5, 'logs' => 'logs', 'starts' => ['minecraft-server.jar', 'libraries']],
+        '28e62947-18cc-4f5e-8b49-8dac9476bda9' => ['name' => 'Minecraft: Java Edition', 'port' => 25565, 'says' => 'own', 'saves' => 5, 'logs' => 'logs', 'starts' => ['libraries']],
+        '1a8f6e1b-03d6-4db0-b9ef-f989c7a0cfcd' => ['name' => 'Minecraft: Java Edition', 'port' => 25565, 'says' => 'own', 'saves' => 5, 'logs' => 'logs', 'starts' => ['libraries']],
         'a03036b8-8c1b-4c8a-80be-018baad3dcaf' => ['name' => 'Minecraft: Bedrock Edition', 'port' => 19132, 'says' => 'apart'],
         'e83700ed-d145-454a-add1-230e027c72ee' => ['name' => 'Terraria', 'port' => 7777, 'says' => 'own'],
         '6dfb0986-d542-47a4-aea6-c89255926d64' => ['name' => 'Hytale', 'port' => 5520, 'says' => 'with', 'login' => [

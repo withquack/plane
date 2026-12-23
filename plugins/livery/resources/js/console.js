@@ -19,6 +19,11 @@
  * page. A suspended server has no connection at all, and neither has one that has ended. A new server has no log until it
  * is first started: QuackPlane says in it how it was set up.
  *
+ * Where nothing comes from its machine any more, as the reader has no connection, the log says so right under its last line,
+ * and since when, and the figures have that time across from their names (makeConnection). It goes on by itself; and where
+ * its machine no longer has all that was written meanwhile, a line says which part isn't here, and where it is. A command
+ * given then isn't sent later, as whoever gave it has read that it wasn't: it is still in the line, to be sent again.
+ *
  * A server that goes down by itself is started again once by its machine, which says so in words for whoever runs the
  * machine. QuackPlane says it in its own, in their place, and under the log's last line why the server crashed, or got no
  * further than its login, where that is known. Of one that runs again since it says why right under where that was said, or,
@@ -26,6 +31,10 @@
  * And under a start that Paper made without some of the plugins it says which and why, as Paper's own words of that are far
  * up in the log, for whoever made them.
  */
+import { hms, pad } from './says.js';
+import { saysOf } from './silent.js';
+import { giveUp, isThere } from './still.js';
+import { under } from './unanswered.js';
 
 /** How many lines are kept: more than anyone scrolls through, and few enough to stay quick. */
 const LINES = 3000;
@@ -66,6 +75,13 @@ const BESIDE = [/[-_ ]+v?\d[\w.+-]*$/i, /[-_ +]+mc\d[\w.+-]*$/i, /[-_ ]+(bukkit|
 const RUNS = 1000;
 /** What Wings closes the connection to a suspended server with. */
 const SUSPENDED = 4409;
+/** How long its machine may leave without a word what it is asked for, and each try to reach it may take, in milliseconds. */
+const SILENT = 10000;
+/** How long nothing comes before it is asked for something, and how soon it is tried again at first. */
+const QUIET = 5000;
+const SOON = 2000;
+/** How many of its last lines it sends. */
+const SENT = 150;
 /** How long after it is asked for the log is there, in milliseconds. */
 const THERE = 1500;
 /** What the script of a game that wants a login writes as it asks for one, and as that comes to something (Login.php). */
@@ -138,8 +154,6 @@ const GEYSER = /^\[\d\d:\d\d:\d\d(?:(?: INFO\]:|\] \[[^\]]*\/INFO\]:) (?:\[Geyse
 const GEYSER_BEFORE = 30;
 
 const plain = (words) => words.replace(MOVES, '').replace(COLOR, '').replace(UNSEEN, '');
-const pad = (number) => String(number).padStart(2, '0');
-const hms = (at) => `${pad(at.getHours())}:${pad(at.getMinutes())}:${pad(at.getSeconds())}`;
 
 /** A color mixed by a server for a light page or a gray terminal, made light enough to read on black. */
 const readable = (red, green, blue) => {
@@ -413,6 +427,7 @@ const makeLog = (root, clock) => {
             const moved = line.stamp && (came ? clock.hear(line.stamp) : clock.guess([...withStamps(), line]));
             add(line);
             if (moved) withStamps().forEach((one) => setTime(one, clock));
+            return line;
         },
         /** One of QuackPlane's own: what happened to the server, just now, or before the page was opened, as its words say. */
         own: (words, wrong = false, before = false) => {
@@ -421,8 +436,8 @@ const makeLog = (root, clock) => {
             add(line);
             return line;
         },
-        /** One of its own of an earlier moment, where it belongs: under a line of the log's, unless that is gone, or over all of
-            them. What is read stays where it is. */
+        /** One of its own of an earlier moment, or of a stretch, where it belongs: under a line of the log's, unless that is gone,
+            or over all of them. What is read stays where it is. */
         put: (words, at, under = null) => {
             clearTimeout(timer);
             flush();
@@ -431,7 +446,7 @@ const makeLog = (root, clock) => {
             const read = follow || !log.scrollTop ? null : [...log.children].find((line) => line.offsetTop + line.offsetHeight > log.scrollTop);
             const was = read?.getBoundingClientRect().top;
             const line = element('p', 'plane', words);
-            line.dataset.at = at;
+            if (at) line.dataset.at = at;
             log.insertBefore(line, under ? under.nextSibling : log.firstChild);
             if (follow) log.scrollTop = log.scrollHeight;
             else if (read) log.scrollTop += read.getBoundingClientRect().top - was;
@@ -523,7 +538,7 @@ const inUse = (used, limit) => {
  * How long each tick of the game takes, for its tile and beside it whether the server keeps up: its machine says both, at an
  * address the panel signs for this page and for some minutes (Ticker). A number is of the five seconds before it, and is what
  * any moment of those has, so what is pointed at is always one that was told. Where none was, none was made: the world rested,
- * or the server was down.
+ * or the server was down. Once it isn't heard any more, the last number stays, and says from when it is.
  */
 const makeTicks = (root, tile, { ticks: address, running, started }, changed) => {
     /** Each number, over the time it is of. */
@@ -535,9 +550,12 @@ const makeTicks = (root, tile, { ticks: address, running, started }, changed) =>
     const began = Date.now();
     let slow;
     let source = null;
-    /** Since when it is followed at this address, and since when nothing is heard there, as its connection is lost. */
+    /** Since when it is followed at this address, and since when nothing is heard there, as its connection is lost, or as all of the page's is. */
     let opened = 0;
     let lost = 0;
+    let stands = 0;
+    /** When its state last changed: a number of before that isn't of now. */
+    let turned = 0;
     let asks = 0;
     let wait = 0;
 
@@ -545,12 +563,19 @@ const makeTicks = (root, tile, { ticks: address, running, started }, changed) =>
         const last = spans.at(-1)?.to ?? 0;
         spans.push({ from: to - last < 2 * EACH ? last : to - EACH, to, ms });
     };
-    /** Now: the last number, for as long as the next can't have been told, or none while no tick is made. */
+    /**
+     * Now: the last number, for as long as the next can't have been told, or none while no tick is made. While it isn't heard,
+     * the last there was, and when that was so.
+     */
     const now = () => {
-        if (runs && RESTS[state]) return lost && Date.now() - lost > 2 * EACH ? {} : { ticks: 0, rests: RESTS[state] };
-        if (!runs || state === 'down' || state === 'starting') return { ticks: 0 };
         const last = spans.at(-1);
-        return last && Date.now() - last.to < 2 * EACH ? { ticks: last.ms } : {};
+        const from = stands || (lost && Date.now() - lost > 2 * EACH ? lost : 0);
+        const since = from ? { from } : {};
+        if (runs && RESTS[state]) return { ticks: 0, rests: RESTS[state], ...since };
+        if (!runs || state === 'down' || state === 'starting') return { ticks: 0, ...since };
+        if (!last || last.to < turned) return {};
+        if (from) return { ticks: last.ms, from: stands || last.to };
+        return Date.now() - last.to < 4 * EACH ? { ticks: last.ms } : {};
     };
     const shows = () => {
         if (!address || ['up', 'paused', 'frozen'].includes(state)) return true;
@@ -582,7 +607,7 @@ const makeTicks = (root, tile, { ticks: address, running, started }, changed) =>
         }
         if (said.takes !== undefined) add(Date.now(), said.takes);
         of = said.of ?? of;
-        state = said.state ?? state;
+        if (said.state && said.state !== state) [state, turned] = [said.state, ['', 'none'].includes(state) ? 0 : Date.now()];
         if (said.samples || said.slow !== undefined) tellSlow(said.slow ?? null);
         // Its address runs out in some seconds: the panel has another, for whoever still may. One that ran out so soon would again.
         if (said.ends !== undefined && Date.now() - opened > 60000) ask();
@@ -618,6 +643,10 @@ const makeTicks = (root, tile, { ticks: address, running, started }, changed) =>
         /** How the server is, as Wings has it. */
         power: (power) => {
             runs = power === 'running' ? runs || Date.now() : 0;
+        },
+        /** Nothing reaches the page since then, or again (0). */
+        still: (since) => {
+            stands = since;
         },
         /** At a moment: nothing where it isn't known. */
         at: (when) => {
@@ -667,13 +696,15 @@ const makeFigures = (root, log, about) => {
     const { uuid, cpuLimit, offline } = about;
     const tiles = root.querySelector('.lv-figures');
     // Nothing runs on a server that has ended, so it has none.
-    if (!tiles) return { state: () => {}, push: () => {}, leave: () => {} };
+    if (!tiles) return { state: () => {}, still: () => {}, push: () => {}, leave: () => {} };
     const limits = { memory: Number(tiles.dataset.memory) || 0, disk: Number(tiles.dataset.disk) || 0 };
     // Each sample is kept for five minutes, in this tab, so a line carries on from page to page.
     const key = `livery.figures.${uuid}`;
     let history = [];
     let last = null;
     let stopped = offline;
+    /** Since when nothing comes, or 0: what is shown is from then. */
+    let stands = 0;
     /** The moment pointed at, as its sample's time, and the one last pressed, whose lines stay lit. */
     let moment = null;
     let kept = null;
@@ -742,6 +773,8 @@ const makeFigures = (root, log, about) => {
         const then = moment === null || !any ? null : known(near(moment));
         const stretch = told();
         const now = { ...(stopped ? NOTHING : history.at(-1)), ...ticks?.now() };
+        /** Across from a name, when what is under it was so, where that isn't now. */
+        const from = (name) => (zoom || stretch ? 0 : name === 'ticks' ? now.from : stands);
         if (tick) tick.hidden = !ticks.shows();
         const lines = stretch && (chosen || kept === null) ? log.at(...stretch) : log.at(then ? then.t : kept);
         const written = !chosen && then !== null && lines.length > 0;
@@ -774,7 +807,8 @@ const makeFigures = (root, log, about) => {
             // Red as its line is there: a tick that took longer than it has.
             tile.classList.toggle('lv-figure-over', figure.name === 'ticks' && Math.round(shown.ticks) > ticks.of());
             peak.hidden = !stretch;
-            when.textContent = then && !chosen ? hms(new Date(then.t)) : '';
+            const since = then && !chosen ? then.t : from(figure.name);
+            when.textContent = since ? hms(new Date(since)) : '';
             when.classList.toggle('lv-link', written);
             during.textContent = stretch ? words(stretch) : '';
             out.hidden = !zoom || chosen !== null;
@@ -960,11 +994,11 @@ const makeFigures = (root, log, about) => {
     document.addEventListener('pointerdown', elsewhere);
     document.addEventListener('keydown', escape);
 
+    const disk = tiles.querySelector('[data-figure="disk"]');
     const drawDisk = (used) => {
-        const tile = tiles.querySelector('[data-figure="disk"]');
         const share = limits.disk ? Math.min(100, (used / limits.disk) * 100) : 0;
-        tile.querySelector('[data-value]').textContent = ofLimit(used, limits.disk);
-        const bar = tile.querySelector('.lv-figure-bar > span > span');
+        disk.querySelector('[data-value]').textContent = ofLimit(used, limits.disk);
+        const bar = disk.querySelector('.lv-figure-bar > span > span');
         bar.style.width = `${share}%`;
         bar.className = share >= 90 ? 'lv-figure-full' : share >= 70 ? 'lv-figure-soon' : '';
         // From where it turns red, what comes of that is said at the log's foot, until the server is stopped for it.
@@ -986,13 +1020,25 @@ const makeFigures = (root, log, about) => {
             ticks?.power(state);
             draw();
         },
+        /** Nothing comes since then, or it does again (0): what is there stays, with that time. */
+        still: (since) => {
+            stands = since;
+            ticks?.still(since);
+            disk.querySelector('.lv-figure-when').textContent = since ? hms(new Date(since)) : '';
+            draw();
+        },
         /** A sample as Wings sends it, every second or so. It counts traffic in bytes since the start: shown is what came since the last. */
-        push: (frame) => {
+        push: (frame, asked = false) => {
             let stats = null;
             try {
                 stats = typeof frame === 'string' ? JSON.parse(frame) : frame;
             } catch {}
             if (!stats || typeof stats !== 'object') return;
+            // Of one that is down it was only asked whether its machine is there: nothing runs, but its files may have changed.
+            if (asked && stats.state === 'offline') {
+                if (Number(stats.disk_bytes)) drawDisk(Number(stats.disk_bytes));
+                return;
+            }
             const one = { t: Date.now(), rx: Number(stats.network?.rx_bytes) || 0, tx: Number(stats.network?.tx_bytes) || 0 };
             const seconds = last && one.t - last.t < 10000 ? (one.t - last.t) / 1000 : 0;
             const rate = (counter, name) => (seconds ? (Math.max(0, one[counter] - last[counter]) * 8) / seconds : (history.at(-1)?.[name] ?? 0));
@@ -1029,6 +1075,7 @@ const makeFigures = (root, log, about) => {
 
 /* Commands ------------------------------------------------------------------------------------------------------------ */
 
+/** `send(command, pressed, { went, lost })` says for itself, under what was pressed, that a command isn't sent. */
 const makePrompt = (root, uuid, send) => {
     const input = root.querySelector('#send-command');
     if (!input) return;
@@ -1037,6 +1084,8 @@ const makePrompt = (root, uuid, send) => {
     let commands = [];
     let at = -1;
     let typing = '';
+    /** One waits for the connection. */
+    let waits = false;
     try {
         commands = JSON.parse(sessionStorage.getItem(key) ?? '[]');
     } catch {}
@@ -1052,23 +1101,36 @@ const makePrompt = (root, uuid, send) => {
         at = Math.min(at + 1, commands.length - 1);
         show(commands[at]);
     };
-    const go = () => {
-        // One typed with the slash a player types works too.
-        const command = input.value.trim().replace(/^\//, '');
-        if (!command || input.readOnly) return;
-        send(command);
-        if (commands[0] !== command) {
-            commands = [command, ...commands].slice(0, 50);
-            try {
-                sessionStorage.setItem(key, JSON.stringify(commands));
-            } catch {}
-        }
-        at = -1;
-        typing = '';
-        input.value = '';
-        before.hidden = !commands.length;
-    };
     const button = root.querySelector('#send-command-button');
+    const go = () => {
+        const written = input.value;
+        // One typed with the slash a player types works too.
+        const command = written.trim().replace(/^\//, '');
+        if (!command || input.readOnly || waits) return;
+        waits = true;
+        send(command, button, {
+            went: () => {
+                waits = false;
+                if (commands[0] !== command) {
+                    commands = [command, ...commands].slice(0, 50);
+                    try {
+                        sessionStorage.setItem(key, JSON.stringify(commands));
+                    } catch {}
+                }
+                before.hidden = !commands.length;
+                // Written on while it waited, it stays.
+                if (input.value !== written) return;
+                at = -1;
+                typing = '';
+                input.value = '';
+            },
+            // It stays in the line, or is there again where it was sent and nothing came back, unless the next is by now.
+            lost: () => {
+                waits = false;
+                if (!input.value) show(written);
+            },
+        });
+    };
     // Neither takes a phone's keyboard away, which it would with the focus.
     for (const one of [button, before]) one.addEventListener('pointerdown', (event) => event.preventDefault());
     for (const one of [button, before]) one.addEventListener('mousedown', (event) => event.preventDefault());
@@ -1099,13 +1161,11 @@ const makeOffer = (root, send, lines) => {
     if (!strip) return () => {};
     const letIn = strip.querySelector('[data-let]');
     let letsIn = '';
-    const answer = (command) => {
-        if (command) send(command);
-        strip.hidden = true;
-    };
-    letIn.addEventListener('click', () => answer(letsIn));
-    strip.querySelector('[data-off]').addEventListener('click', () => answer('whitelist off'));
-    strip.querySelector('[data-no]').addEventListener('click', () => answer());
+    const shows = (is) => () => (strip.hidden = !is);
+    const answer = { went: shows(false), lost: shows(true) };
+    letIn.addEventListener('click', () => send(letsIn, letIn, answer));
+    strip.querySelector('[data-off]').addEventListener('click', ({ currentTarget }) => send('whitelist off', currentTarget, answer));
+    strip.querySelector('[data-no]').addEventListener('click', answer.went);
     return (line) => {
         const name = plain(line).match(/(?:^|\s)(\.?\w{1,32})(?: \([^)]*\))? lost connection: you are not white-?listed/i)?.[1] ?? '';
         const gamertag = name ? name.match(/^\.(.+)/)?.[1].replaceAll('_', ' ') : lines().map((one) => plain(one).match(GEYSER)?.[1]).findLast(Boolean);
@@ -1173,6 +1233,189 @@ const makeWithout = (tell) => {
     };
 };
 
+/* The connection ------------------------------------------------------------------------------------------------------- */
+
+/**
+ * The one to the server's machine. QuackPlane signs for it, so both have to be there for it, and so has the reader's own.
+ *
+ * It is opened for as long as the page is, however often it is lost: again after two seconds, and once the page has said that
+ * nothing comes, every ten; and at once as the browser is back online, as the page is looked at again, as when a laptop is
+ * opened, and as something is to be sent. Each try has ten seconds. One that is open may be dead all the same, as nothing
+ * tells the browser that: where nothing has come for some seconds its machine is asked for the figures, which it has of a
+ * server that is down as well, and one over which that isn't answered is opened anew. So is one whose key has run out, as
+ * while QuackPlane wasn't there to sign the next: its machine sends nothing over it any more but that.
+ *
+ * Ten seconds without a word back, or at once where the browser knows that it is offline, `stands` is told why, as far as that
+ * can be seen from here: 'offline'; 'none', as QuackPlane doesn't answer either; or 'machine', as that does; and since when.
+ * And '' as soon as something comes. What was to be sent by then is lost, and so is what was sent and had no word back.
+ * `look` is called where QuackPlane may know more: as the server is suspended, or for as long as its machine alone is silent.
+ */
+const makeConnection = (address, { signs, opens, hears, stands, look }) => {
+    const left = new AbortController();
+    const { signal } = left;
+    let socket = null;
+    /** Its machine has taken the key, so what comes is the server's. */
+    let signed = false;
+    /** When this try began; when something last came; and since when a word is waited for, or 0, and whether the figures were asked for. */
+    let began = 0;
+    let since = Date.now();
+    let asked = 0;
+    let asks = false;
+    let why = '';
+    let [looks, says, gives, retry] = [0, 0, 0, 0];
+    /** What is to be sent once it is open, and what was sent since something last came. */
+    const waiting = [];
+    const unheard = [];
+
+    const tell = (event, args = [null]) => socket?.readyState === WebSocket.OPEN && socket.send(JSON.stringify({ event, args }));
+    const lose = (those) => those.splice(0).forEach(({ lost }) => lost?.(why === 'machine' ? "No answer from the server's machine yet. Try again." : saysOf()));
+
+    const stand = (next) => {
+        // It came meanwhile.
+        if (!asked || signal.aborted) return;
+        const before = why;
+        why = navigator.onLine ? next : 'offline';
+        if (why !== before) stands(why, since);
+        lose(unheard);
+        lose(waiting);
+    };
+    /** A word is to come. Whether QuackPlane is there is asked before it is said that none has: if that hasn't answered by then either, it isn't. */
+    const waits = () => {
+        if (asked) return;
+        asked = Date.now();
+        let there = false;
+        looks = setTimeout(() => (there = isThere()), SILENT / 2);
+        says = setTimeout(async () => stand((await Promise.race([there, false])) ? 'machine' : 'none'), SILENT);
+    };
+    const came = () => {
+        since = Date.now();
+        asked = 0;
+        asks = false;
+        unheard.length = 0;
+        [looks, says].forEach((timer) => clearTimeout(timer));
+        if (!why) return;
+        why = '';
+        stands('', since);
+    };
+    const probe = () => {
+        asks = true;
+        waits();
+        tell('send stats');
+    };
+
+    const drop = () => {
+        const old = socket;
+        [socket, signed] = [null, false];
+        old?.close();
+        // What was sent over it since something last came has gone with it.
+        lose(unheard);
+    };
+    const connect = () => {
+        [gives, retry].forEach((timer) => clearTimeout(timer));
+        drop();
+        waits();
+        began = Date.now();
+        const mine = (socket = new WebSocket(address));
+        const lost = ({ code } = {}) => {
+            if (socket !== mine) return;
+            clearTimeout(gives);
+            drop();
+            waits();
+            if (code === SUSPENDED || why === 'machine') look();
+            retry = setTimeout(connect, why ? Math.max(SOON, SILENT - (Date.now() - began)) : SOON);
+            if (!why) return;
+            // Said already, so nothing waits for the next try; and it may be for another reason by now.
+            lose(waiting);
+            isThere().then((there) => stand(there ? 'machine' : 'none'));
+        };
+        gives = setTimeout(lost, SILENT);
+        mine.onclose = lost;
+        mine.onopen = () => socket === mine && signs();
+        mine.onmessage = ({ data }) => {
+            if (socket !== mine) return;
+            const { event, args } = JSON.parse(data);
+            if (event === 'jwt error' || event === 'token expired') return signed && connect();
+            if (event === 'token expiring') return signs();
+            if (event === 'auth success') {
+                const [again, before] = [signed, since];
+                signed = true;
+                clearTimeout(gives);
+                came();
+                // Said again each time its key is renewed.
+                if (again) return;
+                opens(before);
+                waiting.splice(0).forEach(go);
+                return;
+            }
+            if (!signed) return;
+            const answers = asks;
+            came();
+            hears(event, args?.[0], answers);
+        };
+    };
+    const go = (one) => {
+        tell(one.event, one.args);
+        unheard.push(one);
+        waits();
+        one.went?.();
+    };
+
+    const beat = setInterval(() => {
+        if (!signed) return;
+        if (asked && Date.now() - asked >= SILENT) connect();
+        else if (!asks && Date.now() - since >= QUIET) probe();
+    }, SOON / 2);
+    /** At once. What is still open may be long dead, so it has two seconds for a word. */
+    const lookNow = () => {
+        if (!signed || why) {
+            if (Date.now() - began > SOON) connect();
+        } else if (Date.now() - since >= QUIET) {
+            probe();
+            retry = setTimeout(() => asks && connect(), SOON);
+        }
+    };
+    window.addEventListener('online', lookNow, { signal });
+    document.addEventListener('visibilitychange', () => document.hidden || lookNow(), { signal });
+    window.addEventListener('offline', () => {
+        waits();
+        stand('offline');
+    }, { signal });
+
+    return {
+        connect,
+        tell,
+        /** Something that was pressed for: sent at once, or as soon as it is open, for ten seconds at most. `went` or `lost` is called, with what to say there. */
+        send: (event, args, { went, lost } = {}) => {
+            const one = { event, args, went, lost };
+            if (signed && !why) return go(one);
+            waiting.push(one);
+            waits();
+            if (!navigator.onLine) stand('offline');
+            else if (why && Date.now() - began > SOON) connect();
+        },
+        leave: () => {
+            left.abort();
+            clearInterval(beat);
+            [looks, says, gives, retry].forEach((timer) => clearTimeout(timer));
+            [waiting, unheard].forEach((those) => (those.length = 0));
+            drop();
+        },
+    };
+};
+
+/**
+ * What the log says at its foot while nothing comes from the server's machine (server-console.blade.php), by why and since
+ * when, and whether the server was up. Where nothing has come yet at all, it has no time.
+ */
+const standsStill = (why, since, up) => {
+    const at = since && hms(new Date(since));
+    if (why === 'offline') return at ? [`You're offline, so this log stops at ${at}.`, "That does nothing to the server. Its log goes on here by itself once you're back online."] : ["You're offline.", "The server's log comes here by itself once you're back online."];
+    const who = why === 'none' ? 'QuackPlane' : "the server's machine";
+    const once = why === 'none' ? 'once there is an answer' : 'once there is one';
+    if (!at) return [`No answer from ${who} yet.`, `What the server writes comes here by itself ${once}.`];
+    return [`No answer from ${who} since ${at}, so this log stops there.`, `${why === 'none' && up ? 'The server has a machine of its own, so it may well be up. Its log' : 'It'} goes on here by itself ${once}.`];
+};
+
 /* All of it ----------------------------------------------------------------------------------------------------------- */
 
 window.LiveryConsole = ($wire, about) => {
@@ -1180,11 +1423,7 @@ window.LiveryConsole = ($wire, about) => {
     const log = makeLog(root, makeClock(about.uuid, about.started, !!about.standing || !!about.last));
     const figures = makeFigures(root, log, { ...about, cpuLimit: () => Number($wire.$el.dataset.cpuLimit) });
 
-    let socket;
-    let tries = 0;
-    let retry = 0;
     let gone = false;
-    let signed = false;
     /** How the server is has been heard on this connection, so the next word of it is the next thing that happened. */
     let followed = false;
     /** A command stopped it, as its log says, in the game or not; it ends in order, as its log says too; it broke; and it wants its EULA accepted. */
@@ -1205,21 +1444,30 @@ window.LiveryConsole = ($wire, about) => {
     const recovered = root.querySelector('.lv-recovered');
     /** When this connection's log was asked for: what comes a moment later is the server's as it writes. */
     let opened = Infinity;
-    const waiting = [];
     let counting = 0;
     let asking = 0;
     let asksAgain = 0;
     let known = null;
     /** The last lines as they came, so those Wings sends again once a lost connection is back aren't drawn twice. */
     let recent = [];
+    /** Those, as long as it sends them, with how many it has sent, the first of them that isn't here, and since when nothing came and whether the server was up then. */
     let again = null;
+    let connection = null;
 
-    const tell = (event, args) => socket?.readyState === WebSocket.OPEN && socket.send(JSON.stringify({ event, args }));
-    // While it connects again, what was pressed waits until it has.
-    const ask = (event, args) => (signed && socket?.readyState === WebSocket.OPEN ? tell(event, args) : waiting.push([event, args]));
-    const send = (command) => {
+    /** Sends a command for what was pressed, which is out of use while that waits for the connection, and says under it where it isn't sent. */
+    const send = (command, pressed, { went, lost }) => {
+        const says = under(pressed);
+        let over = false;
+        const ends = (then, words = '') => {
+            over = true;
+            pressed.removeAttribute('aria-disabled');
+            then?.();
+            says(words);
+        };
         log.toFoot();
-        ask('send command', [command]);
+        says();
+        connection.send('send command', [command], { went: () => ends(went), lost: (words) => ends(lost, words) });
+        if (!over) pressed.setAttribute('aria-disabled', 'true');
     };
     const offer = makeOffer(root, send, () => recent.slice(-GEYSER_BEFORE));
     // As the start is watched, it is said first that the server runs.
@@ -1273,9 +1521,23 @@ window.LiveryConsole = ($wire, about) => {
         return true;
     };
 
+    /** What was written while nothing came from its machine, and that no longer has: which lines, up to the first there is again, and where they are. */
+    const misses = (to = null) => {
+        const until = to && hms(new Date(Number(to.dataset.at)));
+        again.whole = true;
+        log.put(
+            `The lines ${until ? `from ${again.since} to ${until}` : `after ${again.since}`} aren't here, as this page had no connection then${about.logs ? `: the folder ${about.logs}, on Files, has them` : ''}`,
+            null,
+            before,
+        );
+    };
+
     const came = (raw) => {
-        if (again && Date.now() < again.until && again.lines.get(raw) > 0) {
+        const sends = again !== null && Date.now() < again.until;
+        if (sends) again.sent += 1;
+        if (sends && again.lines.get(raw) > 0) {
             again.lines.set(raw, again.lines.get(raw) - 1);
+            again.whole = true;
             return;
         }
         recent.push(raw);
@@ -1284,7 +1546,12 @@ window.LiveryConsole = ($wire, about) => {
         const [, words] = written.match(MACHINE) ?? [];
         if (words && ofMachine(words)) return;
         const live = Date.now() > opened + 3000;
-        log.line(raw, live ? Date.now() : 0);
+        const line = log.line(raw, live ? Date.now() : 0);
+        // The first it sends isn't here yet, so there may be some before it, unless the log begins with that, as the server was down.
+        if (sends && !again.whole && line.stamp) {
+            again.first ??= line;
+            if (again.up || again.sent >= SENT) misses(again.first);
+        }
         without(written, live);
         const [told, by] = written.match(TOLD) ?? [];
         if (told) stopped = by && by !== 'Rcon' ? 'in the game' : 'by a command';
@@ -1321,6 +1588,10 @@ window.LiveryConsole = ($wire, about) => {
                 log.clear();
                 [recent, again, about.last] = [[], null, null];
             }
+            // It went down while nothing came, and its machine has the log of no server that is down.
+            if (!followed && state === 'offline' && again?.up && known !== 'stopping') misses();
+            // So all that comes from then on is new, as it is written, also what is as in the log before it.
+            if (state === 'offline') [again, opened] = [null, 0];
             // Down with no stop before it, as every stop asked for here is said to be stopping first: it crashed, or
             // someone in the game stopped it.
             const alone = followed && state === 'offline' && ['starting', 'running'].includes(known);
@@ -1358,44 +1629,48 @@ window.LiveryConsole = ($wire, about) => {
         'transfer status': (status) => status === 'failure' && log.own('The move to another machine failed', true),
         'daemon error': (words) => log.own(plain(words), true),
         stats: figures.push,
-        'auth success': () => {
-            tries = 0;
-            // Said again each time the key to the connection is renewed: the log is asked for once for each connection.
-            if (!signed) {
-                before = log.last();
-                again = recent.length ? { until: Date.now() + 3000, lines: recent.reduce((all, line) => all.set(line, (all.get(line) ?? 0) + 1), new Map()) } : null;
-                opened = Date.now();
-                tell('send logs', [null]);
-            }
-            signed = true;
-            waiting.splice(0).forEach(([event, args]) => tell(event, args));
-        },
-        'token expiring': () => $wire.dispatchSelf('token-request'),
-        'token expired': () => $wire.dispatchSelf('token-request'),
     };
 
-    const connect = () => {
-        socket = new WebSocket(about.socket);
-        socket.onopen = () => $wire.dispatchSelf('token-request');
-        socket.onmessage = (message) => {
-            const { event, args } = JSON.parse(message.data);
-            heard[event]?.(args?.[0]);
-        };
-        // Lost, it is opened again, and only said once that fails.
-        socket.onclose = ({ code }) => {
-            signed = false;
+    const foot = root.querySelector('[data-still]');
+    /** Whether anything has come yet at all. */
+    let reached = false;
+    /** The head asks how the server is, as QuackPlane has it: suspended, or out of its reach as well. */
+    const look = () => window.Livewire.dispatch('livery-look');
+    connection = about.standing ? null : makeConnection(about.socket, {
+        // QuackPlane signs for each. What that was asked for before and hasn't come would hold this back.
+        signs: () => {
+            giveUp([$wire.__instance], QUIET);
+            $wire.dispatchSelf('token-request');
+        },
+        opens: (since) => {
+            before = log.last();
+            again = recent.length ? {
+                until: Date.now() + 3000,
+                lines: recent.reduce((all, line) => all.set(line, (all.get(line) ?? 0) + 1), new Map()),
+                sent: 0,
+                whole: false,
+                since: hms(new Date(since)),
+                up: known !== null && known !== 'offline',
+            } : null;
+            opened = Date.now();
             followed = false;
-            if (gone) return;
-            // Its machine says that the server is suspended: the head sees whether the panel does, and has the page drawn anew.
-            if (code === SUSPENDED) window.Livewire.dispatch('livery-look');
-            if (tries >= 5) {
-                $wire.dispatchSelf('websocket-error');
-                return;
-            }
-            tries++;
-            retry = setTimeout(connect, 2000);
-        };
-    };
+            reached = true;
+            connection.tell('send logs');
+        },
+        hears: (event, data, answers) => heard[event]?.(data, answers),
+        stands: (why, since) => {
+            const [says, then] = why ? standsStill(why, reached && since, known === null ? about.running : ['starting', 'running'].includes(known)) : ['', ''];
+            const [first, second] = foot.querySelectorAll('p');
+            first.textContent = says;
+            second.firstElementChild.textContent = then;
+            // Whose fault it is, unless it is the reader's own connection that is gone.
+            second.querySelectorAll('[data-fault]').forEach((one) => (one.hidden = why === 'offline'));
+            foot.hidden = !why;
+            figures.still(why && reached ? since : 0);
+            if (why === 'machine') look();
+        },
+        look,
+    });
     let ready;
     if (about.began) {
         log.own(about.began, false, true);
@@ -1467,18 +1742,18 @@ window.LiveryConsole = ($wire, about) => {
         if (lines) lines.forEach((line) => log.line(line, 0));
         else log.own('The machine the server is on doesn\u2019t answer right now, so its last log isn\u2019t here', false, true);
         says.forEach((words) => log.own(words, false, true));
-    } else connect();
+    } else connection.connect();
 
-    $wire.on('sendAuthRequest', ({ token }) => tell('auth', [token]));
-    $wire.on('sendServerCommand', ({ command }) => ask('send command', [command]));
-    const deaf = window.Livewire.on('setServerState', ({ state, uuid }) => uuid === about.uuid && ask('set state', [state]));
+    $wire.on('sendAuthRequest', ({ token }) => connection?.tell('auth', [token]));
+    // Only Pelican's own page asks for these two, and has no place to say that they weren't sent.
+    $wire.on('sendServerCommand', ({ command }) => connection?.send('send command', [command]));
+    const deaf = window.Livewire.on('setServerState', ({ state, uuid }) => uuid === about.uuid && connection?.send('set state', [state]));
     // What a press in the server's head did beside what was pressed, such as accepting Minecraft's EULA.
     const mute = window.Livewire.on('livery-says', ({ words }) => log.own(words));
 
     // Another page is put in this one's place without unloading it, so the connection ends with the console.
     document.addEventListener('livewire:navigating', () => {
         gone = true;
-        clearTimeout(retry);
         clearTimeout(counting);
         clearTimeout(asking);
         clearTimeout(asksAgain);
@@ -1491,7 +1766,7 @@ window.LiveryConsole = ($wire, about) => {
         deaf();
         mute();
         figures.leave();
-        socket?.close();
+        connection?.leave();
     }, { once: true });
 
     /* The log, to copy or to save, as it is what support asks for. */
@@ -1508,11 +1783,12 @@ window.LiveryConsole = ($wire, about) => {
                 area.select();
                 const copied = document.execCommand('copy');
                 area.remove();
-                words.parentElement.focus({ preventScroll: true });
                 if (!copied) throw new Error('copy');
             })
             .then(() => 'Copied', () => 'Not copied')
             .then((said) => {
+                // The older way takes the focus along, and so does Pelican's stand-in for the clipboard over plain HTTP (its app.js).
+                words.parentElement.focus({ preventScroll: true });
                 words.textContent = said;
                 setTimeout(() => document.addEventListener('click', () => (words.textContent = 'Copy log'), { once: true }));
             });

@@ -61,7 +61,10 @@ use QuackHost\Livery\Whose;
  * is outlined.
  *
  * A press goes to Wings from here, on whichever screen it was made, and the state beside the name follows it: asked for
- * every two seconds while the server starts or stops, or told by the console's own connection where that is open.
+ * every two seconds while the server starts or stops, or told by the console's own connection where that is open. While
+ * nothing goes on it is asked for as often as the list of servers does, on every screen but the console, so one that
+ * crashed or that someone else stopped is seen there too; and where nothing answers, the line under the name says since
+ * when (resources/js/still.js).
  *
  * It also sees a server taken up by something longer: set up again (SetUpAgain) or restored. Pelican then refuses every
  * screen but the console, so whoever is on another is brought there, and so is the address of one (Standing). Settings
@@ -145,6 +148,14 @@ class ServerHead extends Component
     #[Locked]
     public bool $fell = false;
 
+    /** Whether it was up when last drawn while nothing went on, so the screen is told as well where that changed in between. */
+    #[Locked]
+    public ?bool $ran = null;
+
+    /** Whether its machine was out of reach when last drawn, so the console's own part is told, as no commands go in then. */
+    #[Locked]
+    public ?bool $away = null;
+
     public function mount(): void
     {
         $this->onConsole = request()->routeIs('filament.server.pages.console');
@@ -214,8 +225,14 @@ class ServerHead extends Component
     #[On('livery-look')]
     public function look(): void
     {
-        $this->server->refresh();
         $this->server->forgetStatus();
+        $this->glance();
+    }
+
+    /** Asked again while nothing goes on: the state is then some seconds old at most, as in the list of servers. */
+    public function glance(): void
+    {
+        $this->server->refresh();
         if ($this->fell) {
             $this->fell = false;
             $this->dispatch('livery-settled', running: false);
@@ -478,6 +495,20 @@ class ServerHead extends Component
             $this->fell = $status->isStartable();
             $this->dispatch('livery-settled', running: $status === ContainerStatus::Running);
         }
+        $away = $status === ContainerStatus::Missing;
+        $up = $status === ContainerStatus::Running;
+        if (!$busy && !$away) {
+            // It went down or came up between two looks: by itself, or as someone else had it. The console hears so as it happens.
+            if (!$this->settling && !$this->onConsole && $this->ran !== null && $this->ran !== $up) {
+                $this->fell = $status->isStartable();
+                $this->dispatch('livery-settled', running: $up);
+            }
+            $this->ran = $up;
+        }
+        if ($this->onConsole && $this->away !== null && $this->away !== $away) {
+            $this->dispatch('console-status');
+        }
+        $this->away = $away;
         $this->settling = $busy;
         $this->fell = $this->fell && !$busy;
         $this->held = $this->server->isInConflictState();
@@ -528,6 +559,8 @@ class ServerHead extends Component
                 $this->awaiting, in_array($this->server->status, [ServerState::Installing, ServerState::RestoringBackup], true) => '5s',
                 default => null,
             },
+            // The console hears of it from the server's machine itself, while that is there.
+            'rests' => !$this->onConsole || $away,
             'buttons' => $ended ? [] : array_filter([
                 'start' => $may(SubuserPermission::ControlStart) ? ['Start', $free && !$busy && $status->isStartable()] : null,
                 'restart' => $may(SubuserPermission::ControlRestart) ? ['Restart', $free && !$busy && $status === ContainerStatus::Running] : null,

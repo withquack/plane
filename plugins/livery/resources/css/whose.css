@@ -50,6 +50,10 @@
 }
 
 @media (max-width: 41.99rem) {
+    .fi-page-content > .lv-still:has(+ .lv-all):not(:empty) {
+        margin-top: -0.75rem;
+    }
+
     .fi-page:has(.lv-all) .fi-page-header-main-ctn {
         row-gap: 1rem;
     }

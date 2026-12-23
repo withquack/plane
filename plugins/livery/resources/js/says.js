@@ -17,3 +17,8 @@ export const counted = (count, one, many = `${one}s`) => `${count.toLocaleString
 export const listed = (all) => (all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : `${all[0] ?? ''}`);
 
 export const clock = () => new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+
+export const pad = (number) => String(number).padStart(2, '0');
+
+/** A moment to the second, "01:28:20", as the server's log has it. */
+export const hms = (at) => `${pad(at.getHours())}:${pad(at.getMinutes())}:${pad(at.getSeconds())}`;

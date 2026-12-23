@@ -2,6 +2,7 @@
      1056px a row is one line, 160px tall: the island, the name and its state, where it is and what it runs, and who is on;
      under that the words stand under the name with the island at their right. The whole row is the link. --}}
 <x-filament-panels::page>
+    @include('livery::still')
     @if ($notice)
         <section class="lv-notice" role="status">
             <h2>You're on the staff of {{ $notice['server'] }}</h2>

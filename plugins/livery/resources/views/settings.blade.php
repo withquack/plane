@@ -176,7 +176,7 @@
                                 </div>
                                 <button type="submit" class="lv-btn lv-btn-second" @if ($ports->count() >= $server->allocation_limit) aria-disabled="true" @endif wire:loading.attr="aria-disabled" wire:target="openPort">Open</button>
                             </div>
-                            <p id="port-hint" role="status" @class(['lv-hint', 'lv-wrong' => $fault('port') || $answer('ports')[1]])>{{ $fault('port') ?: ($answer('ports')[0] ?: 'A port takes traffic once the server has restarted.') }}</p>
+                            <p id="port-hint" role="status" data-answer @class(['lv-hint', 'lv-wrong' => $fault('port') || $answer('ports')[1]])>{{ $fault('port') ?: ($answer('ports')[0] ?: 'A port takes traffic once the server has restarted.') }}</p>
                         </form>
                     @endif
                 </section>
@@ -316,7 +316,7 @@
                                 <input id="database-name" class="lv-field lv-mono" wire:model="databaseName" autocomplete="off" spellcheck="false" aria-describedby="database-hint" aria-invalid="{{ $fault('database') ? 'true' : 'false' }}" />
                                 <button type="submit" class="lv-btn lv-btn-second" @if ($databases->count() >= $server->database_limit) aria-disabled="true" @endif wire:loading.attr="aria-disabled" wire:target="makeDatabase">Make</button>
                             </div>
-                            <p id="database-hint" role="status" @class(['lv-hint', 'lv-wrong' => $fault('database') || $answer('databases')[1]])>{{ $fault('database') ?: ($answer('databases')[0] ?: 'Its username and password are made with it, the password shown once.') }}</p>
+                            <p id="database-hint" role="status" data-answer @class(['lv-hint', 'lv-wrong' => $fault('database') || $answer('databases')[1]])>{{ $fault('database') ?: ($answer('databases')[0] ?: 'Its username and password are made with it, the password shown once.') }}</p>
                         </form>
                     @endif
                 </section>

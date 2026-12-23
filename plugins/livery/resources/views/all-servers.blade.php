@@ -3,6 +3,7 @@
      field is kept with the page in the browser's history, so Back from a server finds the list as it was left; it is in no
      address, as it may be a customer's. On a phone a server is two lines, its name and state over whose it is and where. --}}
 <x-filament-panels::page>
+    @include('livery::still')
     <section
         class="lv-screen lv-panel lv-all"
         aria-label="All servers"
