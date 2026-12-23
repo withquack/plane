@@ -21,6 +21,9 @@ final class Power
     /** @var ?Closure(Server): ?DateTimeInterface */
     private static ?Closure $crashes = null;
 
+    /** @var ?Closure(Server): ?array{0: DateTimeInterface, 1: string} */
+    private static ?Closure $stops = null;
+
     /** @var array<int, Closure(Server): ?array{0: ?DateTimeInterface, 1: string}> */
     private static array $does = [];
 
@@ -34,6 +37,17 @@ final class Power
     public static function crashesFrom(Closure $tell): void
     {
         self::$crashes = $tell;
+    }
+
+    /**
+     * When a server was stopped with no button of it pressed, and where, in words for its head's line, as its log has it: by
+     * a command "in the game". Its machine starts it again once, and leaves it down where that happens twice.
+     *
+     * @param Closure(Server): ?array{0: DateTimeInterface, 1: string} $tell
+     */
+    public static function stoppedFrom(Closure $tell): void
+    {
+        self::$stops = $tell;
     }
 
     /**
@@ -94,10 +108,9 @@ final class Power
      * "Up since 01:23", from how long Wings says it has run, with ", after a crash" where its machine started it again after
      * one, and until then "Crashed at 01:22, starting again" (Recovery); "Gus pressed Start at 01:29", on its way up or down;
      * "Crashed at 00:52"; "Stopped by Gus yesterday at 22:14", when the last thing anyone did to its power was to stop it,
-     * without a name where a schedule did, "Stopped at 01:49: nobody logged in to Hytale" (Login), and "Stopped at 01:29, as
-     * its storage is full" (Storage). A
-     * suspended server's or an ended one's own line (Standing), which its machine isn't asked for, and a new one's
-     * (NewServer). What holds it, or did last, where that is known (doneFrom), and when its set-up stopped. Nothing where
+     * without a name where a schedule did, "Stopped in the game at 01:30" (stoppedFrom), "Stopped at 01:49: nobody logged in
+     * to Hytale" (Login), and "Stopped at 01:29, as its storage is full" (Storage). A suspended server's or an ended one's own
+     * line (Standing), which its machine isn't asked for, and a new one's (NewServer). What holds it, or did last, where that is known (doneFrom), and when its set-up stopped. Nothing where
      * none is known.
      */
     public static function since(Server $server, ContainerStatus $status): ?string
@@ -155,6 +168,11 @@ final class Power
         $stopped = Storage::stopped($server);
         if ($stopped !== null && ($did === null || $stopped->greaterThan($at))) {
             return 'Stopped ' . self::when($stopped, 'at ') . ', as its storage ' . (Storage::full($server) === null ? 'was' : 'is') . ' full';
+        }
+
+        [$when, $where] = (self::$stops ? (self::$stops)($server) : null) ?? [null, null];
+        if ($when !== null && ($did === null || Carbon::instance($when)->greaterThan($at))) {
+            return "Stopped $where " . self::when($when, 'at ');
         }
 
         if ($did !== null) {
