@@ -66,7 +66,7 @@ const kept = ({ name, on, every, n, days, day, cron, onlyRunning, ...draft }) =>
 
 const schedules = () => {
     // What Alpine need not watch, as none of it is drawn by it.
-    const quietly = { timer: 0, asking: 0, turn: 0, off: new AbortController(), pending: null, leaving: false, clocked: {}, was: 'day', opened: '', counted: '', keys: 0 };
+    const quietly = { timer: 0, asking: 0, turn: 0, asks: 0, off: new AbortController(), pending: null, leaving: false, clocked: {}, was: 'day', opened: '', counted: '', keys: 0 };
 
     return {
         list: [],
@@ -124,21 +124,38 @@ const schedules = () => {
             clearTimeout(quietly.asking);
         },
 
-        /** A press that asks the page for something: one at a time, said once it takes a while, and said where it fails. */
+        /**
+         * A press that asks the page for something, one at a time: after a second it says what is being done, after ten that
+         * there is no answer yet, and it can be pressed again. An answer that comes later than that counts, unless something
+         * was pressed for since. Where it was pressed in a question, that says it (puts).
+         */
         async ask(doing, call) {
             if (this.busy) return null;
+            const turn = (quietly.asks += 1);
+            const mine = () => quietly.asks === turn;
             this.busy = true;
             this.answer = quiet();
             const slow = setTimeout(() => (this.answer = done(doing)), 1000);
+            const silent = setTimeout(() => {
+                this.busy = false;
+                this.answer = refused(saysOf());
+            }, 10000);
             try {
-                return await call();
+                const told = await call();
+                return mine() ? told : null;
             } catch (error) {
-                this.answer = refused(saysOf(error?.status, this.dirty()));
+                if (mine()) this.answer = refused(saysOf(error?.status, this.dirty()));
                 return null;
             } finally {
                 clearTimeout(slow);
-                this.busy = false;
+                clearTimeout(silent);
+                if (mine()) this.busy = false;
             }
+        },
+
+        /** What a question says: what it asks, or how what was pressed in it goes. */
+        puts(question) {
+            return this.busy || this.answer.wrong ? this.answer.text || question : question;
         },
 
         /* The list, kept true ------------------------------------------------------------------------------------------ */
@@ -220,6 +237,7 @@ const schedules = () => {
         leave(then) {
             if (this.dirty()) {
                 this.asking = 'leave';
+                this.answer = quiet();
                 quietly.pending = then;
             } else {
                 then();
@@ -255,12 +273,13 @@ const schedules = () => {
             this.leave(() => {
                 this.chosen = null;
                 this.fresh = false;
+                this.answer = quiet();
             });
         },
 
         /**
-         * Leaves a new one unsaved, or one deleted: back to the list, with its first one open where there is room beside it.
-         * The focus is on its title, as every button under it is another schedule's now.
+         * Leaves a new one unsaved: back to the list, with its first one open where there is room beside it. The focus is on
+         * its title, as every button under it is another schedule's now.
          */
         discard() {
             this.chosen = null;
@@ -470,6 +489,7 @@ const schedules = () => {
                 wrong.push(id);
             };
             this.faults = {};
+            const { fresh, chosen: { id } } = this;
             if (!draft.name.trim()) fault('name', 'schedule-name', 'Write a name, to know it by in the list');
             if (draft.every === 'week' && !draft.days?.length) fault('days', 'schedule-days', 'Choose a day or more');
             if (draft.every === 'custom' && draft.cron.trim().split(/\s+/).length !== 5) fault('cron', 'schedule-cron', 'Write all five fields, such as 0 6 * * *');
@@ -478,7 +498,12 @@ const schedules = () => {
                 if (step.kind === 'command' && !step.text?.trim()) fault(`text-${step.key}`, `step-text-${step.key}`, 'Write the command to send, without the /');
             }
             if (!wrong.length) {
-                const saved = await this.ask('Saving', () => this.$wire.save(this.fresh ? null : this.chosen.id, kept(draft)));
+                const saved = await this.ask('Saving', () => this.$wire.save(fresh ? null : id, kept(draft)));
+                // Another was opened meanwhile: the list has it.
+                if (saved?.id && (this.chosen?.id !== id || this.fresh !== fresh)) {
+                    this.take(saved.list);
+                    return false;
+                }
                 if (saved?.id) {
                     this.list = saved.list;
                     this.open(saved.list.find((schedule) => schedule.id === saved.id));
@@ -487,10 +512,7 @@ const schedules = () => {
                     return true;
                 }
                 if (saved?.refused) this.answer = refused(saved.refused);
-                if (!saved?.faults) {
-                    this.stay();
-                    return false;
-                }
+                if (!saved?.faults) return false;
                 this.faults = saved.faults;
                 wrong.push('schedule-cron');
             }
@@ -507,15 +529,31 @@ const schedules = () => {
             this.answer = told.said ? done(told.said) : refused(told.refused);
         },
 
+        /**
+         * Deletes it, which is said where it stood, or below 1056px over the list. None is open until another is chosen, as
+         * one beside those words would read as what they are about.
+         */
         async remove() {
-            const told = await this.ask('Deleting it', () => this.$wire.remove(this.chosen.id));
-            if (!told) {
-                this.asking = null;
-                return;
-            }
+            const { id, name } = this.chosen;
+            const told = await this.ask('Deleting it', () => this.$wire.remove(id));
+            if (!told) return;
             this.list = told.list;
             this.wake();
-            this.discard();
+            // Another was opened meanwhile: the list is without it.
+            if (this.chosen?.id !== id) return;
+            this.chosen = this.asking = null;
+            this.answer = done(told.at ? `Deleted “${name}” at ${told.at}.` : `“${name}” was deleted already.`);
+            window.Livery.goTo('schedule-title', { scroll: true });
+        },
+
+        askRemove() {
+            this.asking = 'delete';
+            this.answer = quiet();
+        },
+
+        keep() {
+            this.asking = null;
+            this.answer = quiet();
         },
     };
 };

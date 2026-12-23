@@ -14,6 +14,8 @@ use App\Services\Subusers\SubuserDeletionService;
 use App\Services\Subusers\SubuserUpdateService;
 use Filament\Facades\Filament;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Locked;
@@ -52,6 +54,7 @@ class ServerStaff extends ListSubusers
     #[Locked]
     public ?int $removing = null;
 
+    /** What was last done to the people, in their head until something else is pressed there. */
     #[Locked]
     public string $saved = '';
 
@@ -61,6 +64,10 @@ class ServerStaff extends ListSubusers
     /** @var array{0: string, 1: bool} the answer to Send invite: its words, and whether it is a refusal */
     #[Locked]
     public array $answer = ['', false];
+
+    /** @var array{0: string, 1: bool} what came of Cancel invite, over those that wait: the same */
+    #[Locked]
+    public array $canceled = ['', false];
 
     /**
      * What a person may be let do, each with the permissions of Pelican's it stands for, and in a word or two, for a
@@ -96,10 +103,15 @@ class ServerStaff extends ListSubusers
         $this->saved = 'Saved at ' . $this->now();
     }
 
+    /** Whether to remove someone, asked in their row; with nobody, it isn't asked any more, as once another's boxes are opened. */
     public function askRemove(?int $id): void
     {
-        $this->allow(SubuserPermission::UserDelete);
-        $this->removing = $id === null ? null : $this->member($id)->id;
+        $this->saved = '';
+        $this->removing = null;
+        if ($id !== null) {
+            $this->allow(SubuserPermission::UserDelete);
+            $this->removing = $this->member($id)->id;
+        }
     }
 
     public function remove(): void
@@ -110,16 +122,18 @@ class ServerStaff extends ListSubusers
         }
 
         $member = $this->member($this->removing);
+        $next = self::after($member->id, $this->members()->where('user_id', '!=', user()?->id));
         app(SubuserDeletionService::class)->handle($member, $this->server());
         $this->removing = null;
         $this->saved = 'Removed ' . People::name($member->user) . " at {$this->now()}";
+        $this->dispatch('livery-goes-on', next: "[data-member='$next']", title: 'staff-title');
     }
 
     public function invite(): void
     {
         $this->allow(SubuserPermission::UserCreate);
         $server = $this->server();
-        $this->answer = ['', false];
+        $this->answer = $this->canceled = ['', false];
         $email = Str::lower(trim($this->email));
         $this->fault = match (true) {
             $email === '' => 'Write the email address to send the invite to.',
@@ -171,8 +185,32 @@ class ServerStaff extends ListSubusers
     public function cancel(int $id): void
     {
         $this->allow(SubuserPermission::UserCreate);
-        Invite::waiting($this->server())->find($id)?->cancel();
-        $this->answer = ['', false];
+        $this->answer = $this->canceled = ['', false];
+        $server = $this->server();
+        $waiting = Invite::waiting($server);
+        if ($invite = $waiting->find($id)) {
+            $next = self::after($id, $waiting);
+            $invite->cancel();
+            $this->canceled = ["Canceled the invite to $invite->email at {$this->now()}.", false];
+            $this->dispatch('livery-goes-on', next: "[data-invite='$next']", title: 'invites-title');
+        } elseif ($invite = Invite::query()->where('server_id', $server->id)->find($id)) {
+            // It was over before it could be, here or on another's screen: one who took it up has to be removed instead.
+            $on = $invite->taken_by !== null && Invite::isOn($server, $invite->taken_by);
+            $this->canceled = $on ? ["$invite->email has accepted it already, and is on the staff.", true] : ["The invite to $invite->email was over already.", false];
+        }
+    }
+
+    /**
+     * Which of a list has the focus once one has gone from it: the next, or the last of those left.
+     *
+     * @param  Collection<int, covariant Model>  $list
+     */
+    private static function after(int $id, Collection $list): ?int
+    {
+        $ids = $list->modelKeys();
+        $at = (int) array_search($id, $ids, true);
+
+        return $ids[$at + 1] ?? $ids[$at - 1] ?? null;
     }
 
     /** Ten more of Activity. Once there are no more to ask for, the first of them has the focus the button had. */
@@ -196,7 +234,7 @@ class ServerStaff extends ListSubusers
             ? $this->acts()->limit($this->shown + 1)->get()
             : null;
 
-        $members = $server->subusers()->with('user')->get()->filter(fn (Subuser $one) => $one->user !== null)->values();
+        $members = $this->members();
         // What everyone on the page is called, in one query.
         $names = People::names([$server->user, ...$members->pluck('user'), ...($acts?->pluck('actor')->filter(fn ($actor) => $actor instanceof User) ?? [])]);
 
@@ -275,6 +313,12 @@ class ServerStaff extends ListSubusers
         $server = Filament::getTenant();
 
         return $server;
+    }
+
+    /** @return Collection<int, Subuser> everyone on the staff but the owner, in the order they came */
+    private function members(): Collection
+    {
+        return $this->server()->subusers()->with('user')->get()->filter(fn (Subuser $one) => $one->user !== null)->values();
     }
 
     private function member(int $id): Subuser

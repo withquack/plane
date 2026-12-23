@@ -15,6 +15,7 @@ use App\Services\Schedules\ProcessScheduleService;
 use Carbon\CarbonInterface;
 use Filament\Facades\Filament;
 use Filament\Tables\Table;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Renderless;
 use QuackHost\Livery\Eula;
@@ -37,6 +38,9 @@ class ServerSchedules extends ListSchedules
 {
     /** What a step may do, in the order the drawing has them. */
     public const KINDS = ['command' => 'Send a command', 'restart' => 'Restart', 'backup' => 'Take a backup', 'start' => 'Start', 'stop' => 'Stop'];
+
+    /** How long a new schedule like one just made is that one, saved again, in minutes. */
+    private const SAME = 2;
 
     protected string $view = 'livery::schedules';
 
@@ -79,6 +83,8 @@ class ServerSchedules extends ListSchedules
     }
 
     /**
+     * One at a time, so a new one saved again, as no answer came to the first press, is there once.
+     *
      * @param array<string, mixed> $draft
      * @return array{id?: int, at?: string, stopped?: bool, list?: array<int, array<string, mixed>>, faults?: array<string, string>, refused?: string}
      */
@@ -86,6 +92,16 @@ class ServerSchedules extends ListSchedules
     public function save(?int $id, array $draft): array
     {
         $this->allow($id === null ? SubuserPermission::ScheduleCreate : SubuserPermission::ScheduleUpdate);
+
+        return Cache::lock("livery.schedules.{$this->server()->id}", 30)->block(10, fn () => $this->keep($id, $draft));
+    }
+
+    /**
+     * @param array<string, mixed> $draft
+     * @return array{id?: int, at?: string, stopped?: bool, list?: array<int, array<string, mixed>>, faults?: array<string, string>, refused?: string}
+     */
+    private function keep(?int $id, array $draft): array
+    {
         $server = $this->server();
         $schedule = $id === null ? new Schedule(['server_id' => $server->id, 'timezone' => Schedules::clock()]) : $this->schedule($id);
         $timetable = $this->timetable($draft);
@@ -99,8 +115,13 @@ class ServerSchedules extends ListSchedules
 
         $tasks = $this->tasks($schedule, $timetable);
         $starts = Schedules::inOrder($timetable)[0]['kind'] === 'start';
+        $does = fn (Schedule $one) => $one->tasks->sortBy('sequence_id')->map(fn (Task $task) => $task->only(['action', 'payload', 'time_offset', 'continue_on_failure']))->values()->all();
 
         if ($id === null) {
+            $same = fn (Schedule $one) => $does($one) === $tasks && [$one->cron_minute, $one->cron_hour, $one->cron_day_of_month, $one->cron_month, $one->cron_day_of_week] === $cron;
+            if ($made = $server->schedules()->with('tasks')->where('name', $name)->where('created_at', '>', now()->subMinutes(self::SAME))->get()->first($same)) {
+                return ['id' => $made->id, 'at' => $this->now(), 'stopped' => false, 'list' => $this->listed()];
+            }
             try {
                 ResourceLimit::ScheduleCreate->hit($server);
             } catch (TooManyRequestsHttpException $exception) {
@@ -109,8 +130,7 @@ class ServerSchedules extends ListSchedules
         }
 
         // Steps left as they are are not written again, so a new name lets a run that is under way go on.
-        $has = $schedule->exists ? $schedule->tasks->sortBy('sequence_id')->map(fn (Task $task) => $task->only(['action', 'payload', 'time_offset', 'continue_on_failure']))->values()->all() : [];
-        $changed = $has !== $tasks;
+        $changed = ($schedule->exists ? $does($schedule) : []) !== $tasks;
         $stopped = $changed && Schedules::underWay($schedule) !== null;
 
         DB::transaction(function () use ($schedule, $name, $cron, $draft, $starts, $changed, $tasks) {
@@ -140,16 +160,17 @@ class ServerSchedules extends ListSchedules
         return ['id' => $schedule->id, 'at' => $this->now(), 'stopped' => $stopped, 'list' => $this->listed()];
     }
 
-    /** @return array{list: array<int, array<string, mixed>>} */
+    /** @return array{at: ?string, list: array<int, array<string, mixed>>} when it was deleted, or nothing for one that was already, as where no answer came to that */
     #[Renderless]
     public function remove(int $id): array
     {
         $this->allow(SubuserPermission::ScheduleDelete);
-        $schedule = $this->schedule($id);
-        $schedule->delete();
-        Activity::event('server:schedule.delete')->property('name', $schedule->name)->log();
+        if ($schedule = $this->server()->schedules()->find($id)) {
+            $schedule->delete();
+            Activity::event('server:schedule.delete')->property('name', $schedule->name)->log();
+        }
 
-        return ['list' => $this->listed()];
+        return ['at' => $schedule ? $this->now() : null, 'list' => $this->listed()];
     }
 
     /**

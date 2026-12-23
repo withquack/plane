@@ -137,10 +137,6 @@ button.lv-schedules-row:focus-visible {
     }
 }
 
-.lv-schedules-none {
-    padding: 1rem;
-}
-
 .lv-schedules-form,
 .lv-schedules-fields {
     display: grid;

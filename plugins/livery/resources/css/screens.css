@@ -1099,6 +1099,57 @@
     }
 }
 
+/*
+ * What says that something has gone from a list, once the reader is back where it stood, which may be far down: the list's
+ * own head, or a line over the list (.lv-went), stays in sight under the bar while it says so, and the list goes by behind
+ * it. What is answered at a list's foot stays over the window's (.lv-told-foot). What has the focus is brought into sight
+ * clear of either. For our plugins' lists too.
+ */
+.lv-told:not(:empty) {
+    position: sticky;
+    top: 3rem;
+    z-index: 1;
+    background: #262626;
+}
+
+.lv-told-foot {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    background: #262626;
+}
+
+html:has(.lv-told:not(:empty)) {
+    scroll-padding-top: 8rem;
+}
+
+html:has(.lv-told-foot) {
+    scroll-padding-bottom: 8rem;
+}
+
+/* The line, empty from the first frame, as its reader may hear the page: no room until it speaks, then a line under it. */
+.lv-went {
+    color: #c6c6c6;
+    overflow-wrap: anywhere;
+    text-wrap: pretty;
+
+    &:not(:empty) {
+        padding: 0.75rem 1rem calc(0.75rem - 1px);
+        border-bottom: 1px solid #393939;
+    }
+
+    &.lv-wrong {
+        color: #ff8389;
+    }
+}
+
+/* From 1056px it is said where the one that went stood, beside the list. */
+@media (min-width: 66rem) {
+    .lv-went-narrow {
+        display: none;
+    }
+}
+
 /* What the server crashed on, over what puts it right there: the press beside it, or under it where they don't fit on a line. */
 .lv-panel-band {
     display: flex;
@@ -1183,7 +1234,8 @@
     }
 }
 
-.lv-panel-head + .lv-row {
+.lv-panel-head + .lv-row,
+.lv-panel-head + .lv-went + .lv-row {
     padding-top: 0.5rem;
     border-top: 0;
 }
@@ -1384,6 +1436,11 @@ select.lv-field {
     min-height: 1.25rem;
     color: #c6c6c6;
     text-wrap: pretty;
+}
+
+/* At the end of what a panel always says: until it speaks, it takes no room, nor the gap before it. */
+.lv-answer-last:empty {
+    position: absolute;
 }
 
 /* ---- The console -----------------------------------------------------------------------------------------------
@@ -2472,7 +2529,7 @@ select.lv-field {
     }
 }
 
-.lv-panel-head + .lv-row.lv-invite-row {
+.lv-panel-head + .lv-went + .lv-row.lv-invite-row {
     padding-top: 0.75rem;
 }
 

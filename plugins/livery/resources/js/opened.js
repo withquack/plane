@@ -5,9 +5,11 @@
  * panel's head does (back.blade.php), rather than leaving the screen. Where going back asks first, as with a schedule
  * that isn't saved, the entry is put back until it is answered.
  *
- * What is opened starts at the top of the page, and the list is where it was once the reader is back in it. <html> says
- * so in data-opened, for a phone, where what is opened has the server's head's room too (phone.css). `over` is for a step
- * in that is a list itself, such as a folder: it takes nothing's place.
+ * What is opened starts at the top of the page, and the list is where it was once the reader is back in it: the row that
+ * was pressed stands where it stood, though something is said over the list by then, and has the focus. Once that row is
+ * gone, as after a delete, the next in the list has its place, or the last. <html> says so in data-opened, for a phone,
+ * where what is opened has the server's head's room too (phone.css). `over` is for a step in that is a list itself, such as
+ * a folder: it takes nothing's place.
  *
  * Livewire answers every Back itself, with the page as it was when it was left, so what is ours is taken ahead of it. Its
  * own entries keep nothing of these, so another screen never begins with something open.
@@ -15,6 +17,24 @@
 
 /** Where the list was, and what was pressed in it, while something covers it. */
 let covered = null;
+/** What was pressed last, where among those like it in its list, and how far down the page it stood. */
+let pressed = null;
+const down = (element) => element.getBoundingClientRect().top + window.scrollY;
+const likeIn = (list, { localName, classList: [kind] }) => [...list.children].filter((one) => one.localName === localName && one.classList[0] === kind);
+document.addEventListener(
+    'click',
+    ({ target }) => {
+        const row = target instanceof Element && target.closest('main :is(button, a)');
+        if (row) pressed = { row, list: row.parentElement, at: likeIn(row.parentElement, row).indexOf(row), stood: down(row) };
+    },
+    true,
+);
+/** What was pressed, or what has its place once it is gone. */
+const inPlace = ({ row, list, at }) => {
+    if (!row || row.isConnected) return row;
+    const rows = likeIn(list, row);
+    return rows[at] ?? rows.at(-1);
+};
 /** Where the page was last scrolled to: asked of it once the list has gone, as where the server draws the page, it is at its top. */
 let scrolled = 0;
 window.addEventListener('scroll', () => (scrolled = window.scrollY), { passive: true });
@@ -22,16 +42,19 @@ window.addEventListener('scroll', () => (scrolled = window.scrollY), { passive: 
 /** Says that something covers the list, or no longer does: a screen that keeps its own history, as Files does, says it itself. */
 export const cover = (on) => {
     if (on === (covered !== null)) return;
-    const { top, from } = covered ?? {};
-    covered = on ? { top: scrolled, from: document.activeElement } : null;
+    const left = covered;
+    covered = on ? { top: scrolled, ...pressed } : null;
     document.documentElement.toggleAttribute('data-opened', on);
     window.Alpine.nextTick(() =>
         requestAnimationFrame(() => {
-            window.scrollTo({ top: on ? 0 : top, behavior: 'instant' });
+            const row = on ? null : inPlace(left);
+            window.scrollTo({ top: on ? 0 : left.top + (row?.offsetHeight ? down(row) - left.stood : 0), behavior: 'instant' });
+            // One in another's place is clear of what says so (screens.css, .lv-told).
+            if (row?.offsetHeight && row !== left.row) row.scrollIntoView({ block: 'nearest', behavior: 'instant' });
         }),
     );
     // Back in the list, the focus is on what was pressed in it, unless the screen gives it to something else.
-    if (!on && from && from !== document.body) window.Livery.giveNext(() => from, { yields: true });
+    if (!on && left.row) window.Livery.giveNext(() => inPlace(left), { yields: true });
 };
 
 const opened = (_el, { expression }, { evaluateLater, effect, cleanup }) => {

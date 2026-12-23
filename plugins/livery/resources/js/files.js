@@ -267,7 +267,7 @@ const files = () => {
 
         /** Whether what came of a file is said in the head: below 1056px, for whoever has no strip to say it in. */
         headed() {
-            return this.narrow && !this.about.unzips && !!this.here.closed;
+            return !this.about.unzips && !!this.told();
         },
 
         isOpen(entry) {
@@ -794,15 +794,20 @@ const files = () => {
             if (this.narrow && !this.upload.wrong) this.upload = quiet();
         },
 
+        /** That, where it is said over the list. */
+        told() {
+            return this.narrow && this.here.closed ? this.here : null;
+        },
+
         past() {
-            if (this.narrow && this.here.closed) this.here = quiet();
+            if (this.told()) this.here = quiet();
         },
 
         /* What the panel on the right says ------------------------------------------------------------------------------ */
 
         /** Its answers, but for what is said over the list. */
         aside() {
-            return this.narrow && this.here.closed ? quiet() : this.here;
+            return this.told() ? quiet() : this.here;
         },
 
         facts() {
@@ -898,21 +903,22 @@ const files = () => {
             return !!this.manager()?.confirming;
         },
 
-        uploadSays() {
+        /**
+         * What is said where files are dropped: what is asked of so many, how far they are, or what came of them. What came of
+         * a file that has closed goes before all but the question, until the next press, or until that upload comes to
+         * something.
+         */
+        strip() {
             const manager = this.manager();
-            if (manager?.confirming) return `That is ${counted(manager.confirming.files.length, 'file')}. Upload them all to ${this.where()}?`;
+            if (manager?.confirming) return done(`That is ${counted(manager.confirming.files.length, 'file')}. Upload them all to ${this.where()}?`);
+            if (this.told()) return this.told();
             if (manager?.busy) {
                 const sent = manager.queue.filter((entry) => !entry.reported && entry.status !== 'error');
                 const size = sent.reduce((sum, entry) => sum + entry.size, 0);
                 const share = size ? sent.reduce((sum, entry) => sum + (entry.size * entry.progress) / 100, 0) / size : 0;
-                return `Uploading ${sent.length === 1 ? sent[0].name : counted(sent.length, 'file')}: ${Math.floor(share * 100)}%`;
+                return done(`Uploading ${sent.length === 1 ? sent[0].name : counted(sent.length, 'file')}: ${Math.floor(share * 100)}%`);
             }
-            return this.strip().text;
-        },
-
-        /** What it answers: an upload, or below 1056px what came of a file that has closed since. */
-        strip() {
-            return this.narrow && this.here.closed ? this.here : this.upload;
+            return this.upload;
         },
 
         chosen(event) {

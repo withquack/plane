@@ -126,7 +126,8 @@
         }
     }
 
-    .lv-panel-head + .lv-row {
+    .lv-panel-head + .lv-row,
+    .lv-panel-head + .lv-went + .lv-row {
         padding-top: 0.625rem;
     }
 

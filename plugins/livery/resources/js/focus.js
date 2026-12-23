@@ -4,13 +4,15 @@
  *
  * It is never lost. What was pressed keeps it, and where that goes, with the press or later as something changes by
  * itself, it goes to what came in its place, such as Force stop in Stop's or "On the server" in Add's, or else to the
- * title over it. A screen that knows better gives it itself (goTo, giveNth).
+ * title over it. A screen that knows better gives it itself (goTo, giveNth), and has it go on to the next in a list where
+ * one has gone from it (goesOn).
  *
  * A question asked in place, x-question, has it on its answer or in its field, and gives it back to the button it was
  * asked from once it is closed. Escape is its Cancel. While it is open its answer is the one next thing, so data-question
  * on <html> has every other orange button give the orange up (screens.css, and each plugin's own buttons).
  *
- * One press is one press: neither the second click of a double-click nor a key held down presses what the first brought.
+ * One press is one press: neither the second click of a double-click, nor a second press by key right after the first, nor a
+ * key held down presses what the first brought.
  *
  * Livewire draws a part of the page again after each press, at times with a new button where the same one was, so a
  * button is known by what it says and does, not by being the same element. `disabled` takes the focus from a button, so
@@ -28,14 +30,14 @@ const PATIENCE = 12000;
 const SENDING = 100;
 
 /** Whether it is on the page and has something in it to see, so it can have the focus. */
-const shown = (element) => element instanceof HTMLElement && element.isConnected && element.offsetHeight > 0;
+const shown = (element) => element instanceof HTMLElement && element.isConnected && element.offsetHeight > 0 && element.checkVisibility?.({ visibilityProperty: true }) !== false;
 
 const inUse = (element) => !element.disabled && element.getAttribute('aria-disabled') !== 'true' && getComputedStyle(element).pointerEvents !== 'none';
 
 /** Whether nothing has the focus. What was just hidden has it in name only, until the browser draws the page again. */
 const nowhere = () => {
     const one = document.activeElement;
-    return !one || one === document.body || one.checkVisibility?.() === false;
+    return !one || one === document.body || one.checkVisibility?.({ visibilityProperty: true }) === false;
 };
 
 /** The focus given to something: to words too, such as a title, which a reader who hears the page is then read. */
@@ -52,11 +54,11 @@ const sayOf = (element) =>
 
 /**
  * Where a button stands: what it stands in, from the nearest out, with what was shown in each, as what is new there later
- * has come in its place; and the panel it is in.
+ * has come in its place; and the panel it is in. A field that its label is over, as Upload is, stands where that does.
  */
 const spotOf = (button) => {
     const within = [];
-    for (let group = button.parentElement; group && group !== document.body; group = group.parentElement) {
+    for (let group = (button.closest('label') ?? button).parentElement; group && group !== document.body; group = group.parentElement) {
         within.push({ group, beside: [...group.children].filter(shown) });
     }
     return { button, says: sayOf(button), within, panel: button.closest('section') };
@@ -194,9 +196,31 @@ const goTo = (id, options) => giveNext(() => [id].flat().map((one) => document.g
 /** The one at this place among those in a screen that a selector finds, once they are drawn again. */
 const giveNth = (root, selector, at) => giveNext(() => [...root.querySelectorAll(selector)].filter(shown)[at]);
 
+/** What it has gone on to in a list, by itself, and when: a second press by key right then was meant for the one before. */
+let passed = { to: null, at: 0 };
+const QUICK = 500;
+
+/**
+ * One has gone from its list, and what was pressed in it too: it goes to the same button of the one that has its place now,
+ * or of the last, in sight beside what says so (screens.css, .lv-told). With none left it is on the list's title. A screen
+ * says which: those that are alike, if any, and where among them the one was that went, or the next one itself. A reader
+ * who is elsewhere by now, as after a wait, stays there.
+ */
+const goesOn = (same, { root = document, at = 0, title }) =>
+    giveNext(
+        () => {
+            if (!nowhere()) return null;
+            const those = same ? [...root.querySelectorAll(same)].filter(shown) : [];
+            passed = { to: those[Math.min(at, those.length - 1)] ?? null, at: performance.now() };
+            return passed.to ?? document.getElementById(title);
+        },
+        { scroll: true },
+    );
+
 // For the other scripts, our plugins' too, and for a page's own methods: $this->dispatch('livery-go-to', id: 'chosen-title', scroll: true).
-window.Livery = { ...window.Livery, giveNext, goTo, giveNth };
+window.Livery = { ...window.Livery, giveNext, goTo, giveNth, goesOn };
 window.addEventListener('livery-go-to', ({ detail }) => goTo(detail.id, detail));
+window.addEventListener('livery-goes-on', ({ detail }) => goesOn(detail.next, { title: detail.title }));
 
 /* ---- One press -------------------------------------------------------------------------------------------------- */
 
@@ -205,8 +229,8 @@ document.addEventListener(
     (event) => {
         const what = event.target instanceof Element && event.target.closest('button, a, input');
         if (!what) return;
-        // The second of a double-click, on what the first one brought under the pointer, or made of the same button.
-        const again = event.detail > 1 && pressed && (what !== pressed.button || sayOf(what) !== pressed.says);
+        // The second of a double-click, on what the first one brought under the pointer, or made of the same button; by key, which counts none, on what the focus has just gone on to.
+        const again = event.detail ? event.detail > 1 && pressed && (what !== pressed.button || sayOf(what) !== pressed.says) : what === passed.to && event.timeStamp - passed.at < QUICK;
         if (again || what.getAttribute('aria-disabled') === 'true') {
             event.preventDefault();
             event.stopPropagation();

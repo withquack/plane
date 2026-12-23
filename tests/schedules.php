@@ -167,7 +167,8 @@ try {
     /* Saved ------------------------------------------------------------------------------------------------------------- */
 
     $server->schedules()->delete();
-    $came = $press('save', null, $draft([$step(22 * 60, 'command', "say Time's up"), $step(20 * 60, 'command', '  say Begin  ')], ['name' => ' Build contest ', 'every' => 'week', 'days' => [5]]));
+    $weekly = $draft([$step(22 * 60, 'command', "say Time's up"), $step(20 * 60, 'command', '  say Begin  ')], ['name' => ' Build contest ', 'every' => 'week', 'days' => [5]]);
+    $came = $press('save', null, $weekly);
     $contest = Schedule::find($came['id'] ?? 0);
     $tasks = fn (?Schedule $schedule) => $schedule?->fresh()->tasks->sortBy('sequence_id')->map(fn (Task $task) => [$task->action, $task->payload, $task->time_offset])->values()->all();
     $results['a new one is saved, its steps in their order and two hours apart'] = $contest?->name === 'Build contest' && $tasks($contest) === [['command', 'say Begin', 0], ['command', "say Time's up", 7200]]
@@ -175,6 +176,15 @@ try {
     $results['in the reader\'s time zone, with its next time'] = $contest->timezone === 'Europe/Oslo' && $contest->next_run_at->setTimezone('Europe/Oslo')->format('D H:i') === 'Sat 20:00' && $contest->next_run_at->isFuture();
     $results['and in the server\'s activity'] = ActivityLog::where('event', 'server:schedule.create')->latest('id')->first()?->properties['name'] === 'Build contest';
     $results['the list says it'] = $came['list'][0]['words'] === 'Every Saturday, 20:00 to 22:00' && str_contains($came['list'][0]['next'], '20:00') && $came['list'][0]['last'] === 'Never' && str_starts_with($came['at'], now('Europe/Oslo')->format('H:'));
+    // Where no answer comes to a press, it may have been done all the same, and is pressed again.
+    $again = $press('save', null, $weekly);
+    $results['saved again, as where no answer came, it is there once'] = ($again['id'] ?? null) === $contest->id && count($again['list']) === 1;
+    $also = $press('save', null, ['days' => [6]] + $weekly);
+    Carbon::setTestNow(now()->addMinutes(3));
+    $later = $press('save', null, $weekly);
+    Carbon::setTestNow();
+    $results['one on another day is another, and so is one like it made later'] = count(array_unique([$contest->id, $also['id'] ?? 0, $later['id'] ?? 0])) === 3 && count($later['list'] ?? []) === 3;
+    Schedule::query()->whereKey([$also['id'], $later['id']])->get()->each->delete();
 
     $over = $press('save', null, $draft([$step(0, 'restart'), $step(23 * 60 + 55, 'command', 'say Soon')]));
     $results['a step after midnight comes after the evening before it'] = $tasks(Schedule::find($over['id'])) === [['command', 'say Soon', 0], ['power', 'restart', 300]] && Schedule::find($over['id'])->cron_hour === '23';
@@ -280,7 +290,7 @@ try {
     /* Who may ------------------------------------------------------------------------------------------------------------ */
 
     $theirs = $set('0 5 * * *', [['power', 'restart', 0]], [], $other);
-    $results['another server\'s is out of reach'] = $press('save', $theirs->id, $draft([$step(0, 'restart')])) === 404 && $press('remove', $theirs->id) === 404 && $press('runNow', $theirs->id) === 404;
+    $results['another server\'s is out of reach'] = $press('save', $theirs->id, $draft([$step(0, 'restart')])) === 404 && $press('remove', $theirs->id)['at'] === null && $theirs->fresh() !== null && $press('runNow', $theirs->id) === 404;
     $may(May::ScheduleRead);
     $on($staff, $server);
     $results['staff who may only read them change nothing'] = [$press('save', null, $draft([$step(0, 'restart')])), $press('save', $run->id, $draft([$step(0, 'restart')])), $press('remove', $run->id), $press('runNow', $run->id)] === [403, 403, 403, 403];
@@ -292,7 +302,12 @@ try {
     $read = collect($press('look')['list'])->firstWhere('id', $run->id);
     $results['though they may name one that does'] = isset($press('save', $run->id, ['name' => 'By staff', 'on' => true, 'every' => 'day', 'onlyRunning' => true, 'steps' => $read['steps']])['id']) && $run->fresh()->name === 'By staff';
     $on($owner, $server);
-    $results['deleted, it is gone, with its steps'] = is_array($press('remove', $run->id)) && Schedule::find($run->id) === null && Task::where('schedule_id', $run->id)->doesntExist() && ActivityLog::where('event', 'server:schedule.delete')->latest('id')->first()?->properties['name'] === 'By staff';
+    $gone = $press('remove', $run->id);
+    $results['deleted, it is gone, with its steps, and it says when'] = preg_match('~^\d\d:\d\d$~', $gone['at'] ?? '') === 1 && Schedule::find($run->id) === null && Task::where('schedule_id', $run->id)->doesntExist() && ActivityLog::where('event', 'server:schedule.delete')->latest('id')->first()?->properties['name'] === 'By staff';
+
+    $twice = $press('remove', $run->id);
+    $results['deleted again, as where no answer came, it was already'] = is_array($twice) && array_key_exists('at', $twice) && $twice['at'] === null && $twice['list'] === $gone['list']
+        && ActivityLog::where('event', 'server:schedule.delete')->get()->filter(fn (ActivityLog $log) => $log->properties['name'] === 'By staff')->count() === 1;
 
     /* A server nobody has started ----------------------------------------------------------------------------------------- */
 

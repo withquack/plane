@@ -2,7 +2,8 @@
      taken up yet and Activity, with inviting someone at their right. Below 1056px there is no room for the columns, and
      everyone's boxes under their names would be a page of boxes with the people lost in it: a person is one row, with
      what they may do in a line, and pressing it opens their boxes and Remove where they stand. The owner may do
-     everything, so their row says that and opens nothing. --}}
+     everything, so their row says that and opens nothing. What was done is said in the list's head, or over the invites,
+     and stays in sight while it is (screens.css, .lv-told), as whom it was done to may be far down, or gone with it. --}}
 @php
     use QuackHost\Livery\Invite;
     use QuackHost\Livery\Pages\ServerStaff;
@@ -14,7 +15,7 @@
 <x-filament-panels::page>
     <div class="lv-screen" style="--lv-permissions: {{ count($permissions) }}">
         <section class="lv-panel" aria-labelledby="staff-title" x-data="{ opened: null }">
-            <div class="lv-panel-head">
+            <div @class(['lv-panel-head', 'lv-told' => $saved !== ''])>
                 <h2 id="staff-title">Staff</h2>
                 <span class="lv-helper" aria-live="polite">{{ $saved ?: ($people === 1 ? '1 person' : "$people people") }}</span>
             </div>
@@ -52,7 +53,7 @@
                         @endif
                         {{ \QuackHost\Livery\Icon::of('chevron-down', class: 'lv-staff-more') }}
                         {{-- The whole of it is pressed. --}}
-                        <button type="button" class="lv-staff-press" aria-label="What {{ $name }} may do" x-bind:aria-expanded="opened === {{ $member->id }}" x-on:click="opened = opened === {{ $member->id }} ? null : {{ $member->id }}; $wire.removing !== null && $wire.askRemove(null)"></button>
+                        <button type="button" class="lv-staff-press" data-member="{{ $member->id }}" aria-label="What {{ $name }} may do" x-bind:aria-expanded="opened === {{ $member->id }}" x-on:click="opened = opened === {{ $member->id }} ? null : {{ $member->id }}; ($wire.removing !== null || $wire.saved) && $wire.askRemove(null)"></button>
                     </span>
                     @foreach ($permissions as $id => $one)
                         @php($has = ServerStaff::has($member->permissions ?? [], $one['of']))
@@ -61,7 +62,7 @@
                             <span>{{ $one['name'] }}</span>
                         </label>
                     @endforeach
-                    <span class="lv-staff-end">@if ($mayRemove && ! $self && $removing !== $member->id)<button type="button" class="lv-btn lv-btn-sm lv-btn-quiet" aria-label="Remove {{ $name }}" wire:click="askRemove({{ $member->id }})">Remove</button>@endif</span>
+                    <span class="lv-staff-end">@if ($mayRemove && ! $self && $removing !== $member->id)<button type="button" class="lv-btn lv-btn-sm lv-btn-quiet" data-member="{{ $member->id }}" aria-label="Remove {{ $name }}" wire:click="askRemove({{ $member->id }})">Remove</button>@endif</span>
                     @if ($removing === $member->id)
                         <div class="lv-staff-ask" role="alert" x-question>
                             <p>Remove {{ $name }}? They lose access to {{ $server->name }} at once.</p>
@@ -85,13 +86,14 @@
                         <h2 id="invites-title">Invites sent</h2>
                         <span class="lv-helper">{{ $invites->count() }}</span>
                     </div>
+                    <p @class(['lv-went lv-told', 'lv-wrong' => $canceled[1]]) role="status">{{ $canceled[0] }}</p>
                     @forelse ($invites as $one)
                         <div class="lv-row lv-invite-row" wire:key="invite-{{ $one->id }}">
                             <span>
                                 <span>{{ $one->email }}</span>
                                 <span class="lv-helper">{{ ServerStaff::mays($one->permissions, 'name') }}. Sent {{ Power::when($one->sent_at, 'today at ') }}</span>
                             </span>
-                            <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet" aria-label="Cancel invite to {{ $one->email }}" wire:click="cancel({{ $one->id }})" wire:loading.attr="aria-disabled" wire:target="cancel({{ $one->id }})">Cancel invite</button>
+                            <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet" data-invite="{{ $one->id }}" aria-label="Cancel invite to {{ $one->email }}" wire:click="cancel({{ $one->id }})" wire:loading.attr="aria-disabled" wire:target="cancel({{ $one->id }})">Cancel invite</button>
                         </div>
                     @empty
                         <p class="lv-panel-line">None waiting.</p>

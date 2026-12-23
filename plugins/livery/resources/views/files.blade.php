@@ -71,20 +71,24 @@
             @endif
 
             @if ($has['create'])
-                {{-- What it takes, until an upload is answered here, in its place, or below 1056px a file that has closed. --}}
-                <div x-bind:class="{ 'lv-files-told': narrow && here.closed }">
+                {{-- What it takes, until an upload is answered here, in its place, or below 1056px a file that has closed: under what is asked of so many, as that stays. --}}
+                <div x-bind:class="{ 'lv-files-told': told(), 'lv-files-asks': many() }">
                     <div class="lv-files-drop" x-bind:class="{ 'lv-files-lit': dragging && may.create }">
-                        <span role="status" x-bind:class="{ 'lv-wrong': strip().wrong && ! sending() && ! many() }">
-                            <span x-bind:class="{ 'lv-files-unsaid': uploadSays() }"><span class="lv-files-mouse">Drop files here, up</span><span class="lv-files-finger">Files up</span> {{ $hint }}</span>
-                            <span x-text="uploadSays()"></span>
+                        <span role="status">
+                            <span x-bind:class="{ 'lv-files-unsaid': strip().text }"><span class="lv-files-mouse">Drop files here, up</span><span class="lv-files-finger">Files up</span> {{ $hint }}</span>
+                            <span x-bind:class="{ 'lv-wrong': strip().wrong }" x-text="strip().text"></span>
+                            <span class="lv-files-besides" x-bind:class="{ 'lv-wrong': told()?.wrong }" x-text="many() && told() ? told().text : ''"></span>
                         </span>
                         <button type="button" class="lv-btn lv-btn-sm lv-btn-second lv-files-phone" @disabled(! $may['create']) x-show="! sending() && ! many()" x-on:click="create('folder')">New folder</button>
                         <button type="button" class="lv-btn lv-btn-sm lv-btn-second lv-files-phone" @disabled(! $may['create']) x-show="! sending() && ! many()" x-on:click="create('file')">New file</button>
-                        <label @class(['lv-btn lv-btn-sm lv-btn-second', 'lv-btn-off' => ! $may['create']]) x-show="! sending() && ! many()">
-                            Upload
-                            <input type="file" multiple class="fi-sr-only" @disabled(! $may['create']) x-on:change="chosen($event)" />
-                        </label>
-                        <button type="button" class="lv-btn lv-btn-sm lv-btn-second" x-show="sending() && ! many()" x-cloak x-on:click="manager().cancelAll()">Stop</button>
+                        {{-- One place for the two from 672px, as wide as the wider, so what stands beside them has as many lines with either. On a phone the second has the three's. --}}
+                        <span class="lv-files-send" x-show="! many()">
+                            <label @class(['lv-btn lv-btn-sm lv-btn-second', 'lv-btn-off' => ! $may['create']]) x-bind:class="{ 'lv-files-idle': sending() }">
+                                Upload
+                                <input type="file" multiple class="fi-sr-only" @disabled(! $may['create']) x-on:change="chosen($event)" />
+                            </label>
+                            <button type="button" class="lv-btn lv-btn-sm lv-btn-second lv-files-stop lv-files-idle" x-bind:class="{ 'lv-files-idle': ! sending() }" x-on:click="manager().cancelAll()">Stop uploading</button>
+                        </span>
                         <span class="lv-buttons" x-show="many()" x-cloak>
                             <button type="button" class="lv-btn lv-btn-sm lv-btn-main" x-on:click="takeMany()">Upload them</button>
                             <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet" x-on:click="manager().close()">Cancel</button>

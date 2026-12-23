@@ -173,9 +173,21 @@
         }
     }
 
-    /* The words alone: the buttons over them are behind the bar. */
-    .lv-files .lv-files-told:has(> .lv-files-drop) {
+    /* The words alone: the buttons over them are behind the bar, but for the two that so many files are asked about with, which stand under them. */
+    .lv-files .lv-files-told:has(> .lv-files-drop):not(.lv-files-asks) {
         top: -0.25rem;
+    }
+
+    .lv-files .lv-files-send {
+        display: contents;
+
+        & > .lv-files-idle {
+            display: none;
+        }
+
+        & > .lv-files-stop {
+            grid-column: 1 / -1;
+        }
     }
 
     /* At 320px the three just fit. */
@@ -234,9 +246,27 @@
             grid-area: 1 / 1;
             min-width: 0;
         }
+
+        & > .lv-files-besides {
+            grid-area: 2 / 1;
+        }
     }
 
     & .lv-files-unsaid {
+        visibility: hidden;
+    }
+}
+
+/* Upload, and in its place what stops one. */
+.lv-files-send {
+    display: grid;
+    justify-items: end;
+
+    & > * {
+        grid-area: 1 / 1;
+    }
+
+    & > .lv-files-idle {
         visibility: hidden;
     }
 

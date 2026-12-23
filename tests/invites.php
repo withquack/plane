@@ -237,6 +237,8 @@ try {
     $last = fn () => Invite::query()->latest('id')->first();
     $entryOf = fn (Server $server, User $user) => Subuser::query()->where('server_id', $server->id)->where('user_id', $user->id)->first();
     $waits = fn ($page, string $email) => str_contains($page->html(), "aria-label=\"Cancel invite to $email\"");
+    // Which of a list has the focus next, by its selector.
+    $next = fn ($page) => collect($page->effects['dispatches'] ?? [])->firstWhere('name', 'livery-goes-on')['params']['next'] ?? null;
     $did = fn (Server $server) => ActivityLog::query()->whereHas('subjects', fn ($subjects) => $subjects->where('subject_type', $server->getMorphClass())->where('subject_id', $server->id))->latest('id')->first();
 
     /* Sent ----------------------------------------------------------------------------------------------------------------- */
@@ -245,6 +247,7 @@ try {
     $page = $invite($gus, $pond, "  Wren-$suffix@Example.com ", ['power', 'files']);
     $email = Bus::dispatched(Email::class)->last();
     $token = Str::afterLast((string) $address(), '/');
+    $theirs = $last();
     $results['an invite sent says to whom and when'] = preg_match("~^Invite sent to $wren at \d\d:\d\d\.$~", $page->get('answer')[0]) === 1 && $page->get('answer')[1] === false && $page->get('email') === '';
     $results['whoever it is to is on no staff yet, and has no user here'] = $pond->subusers()->count() === 0 && Invite::userOf($wren) === null && Notification::sentNotifications() === [];
     $results['the email leads to an address of its own'] = $email->to === $wren && $address() === InvitePage::address($token) && strlen($token) === 32 && $last()->token === hash('sha256', $token);
@@ -308,6 +311,9 @@ try {
     $results['another server\'s staff cancel nothing here'] = $kit->fresh()->ended_at === null;
     $page = $staff($gus, $pond, 'cancel', [$kit->id]);
     $results['canceled, it waits no more, and Activity says so'] = $kit->fresh()->ended_at !== null && !$waits($page, $kit->email) && str_contains($says($page->html()), "Gus canceled the invite to $kit->email");
+    $results['it says so over those that wait, and the next of them has the focus'] = preg_match("~^Canceled the invite to $kit->email at \d\d:\d\d\.$~", $page->get('canceled')[0]) === 1 && $page->get('canceled')[1] === false && $next($page) === "[data-invite='$theirs->id']" && str_contains($page->html(), "data-invite=\"$theirs->id\"");
+    $page = $staff($gus, $pond, 'cancel', [$kit->id]);
+    $results['canceled again, as where no answer came, it was over already'] = $page->get('canceled') === ["The invite to $kit->email was over already.", false] && $next($page) === null;
     $invite($gus, $pond, $kit->email, []);
     $results['and the same address can be invited again'] = $last()->id !== $kit->id && $last()->email === $kit->email;
     $again = $address();
@@ -329,6 +335,7 @@ try {
     $results['once'] = !str_contains($says($new("$home/")), "You're on the staff of");
     $results['Pelican tells its own of it, and nobody by email or in the panel that somebody added them'] = $added === [$user?->id] && $user && array_keys(Notification::sentNotifications()[User::class][$user->getKey()] ?? []) === [AccountCreated::class];
     $results['and Activity has that they joined'] = $did($pond)?->event === 'server:subuser.join' && $did($pond)->actor_id === $user?->id && str_contains($says($staff($gus, $pond)->html()), 'joined the staff');
+    $results['canceled now, it says that they are on the staff'] = $staff($gus, $pond, 'cancel', [$theirs->id])->get('canceled') === ["$wren has accepted it already, and is on the staff.", true] && $entryOf($pond, $user) !== null;
     $results['opened again, it leads to their list'] = $on($new, $new($link))[1] === ['/'] && $pond->subusers()->where('user_id', $user?->id)->count() === 1 && count($added) === 1;
     $visit = $browser();
     $logIn($visit, $visit("/auth/oauth/redirect/$provider"), $mallory->email);
@@ -372,7 +379,8 @@ try {
     $invite($pip, $pond, "fir-$suffix@example.com", []);
     $fir = $address();
     $good = $last()->good();
-    $member->delete();
+    $page = $staff($gus, $pond, 'askRemove', [$member->id])->call('remove');
+    $results['one removed from the staff is said in its head, and with nobody left its title has the focus'] = preg_match('~^Removed Pip at \d\d:\d\d$~', $page->get('saved')) === 1 && $entryOf($pond, $pip) === null && $next($page) === "[data-member='']";
     $results['one from staff since removed is over, and its owner is who to ask'] = $good && str_contains($says($browser()($fir)), "Pip's invite to Reed Bed has ended: an invite is good for 7 days, and can be canceled before then. Ask Gus to send a new one.");
     $pond->update(['owner_id' => $mallory->id]);
     $results['and one from whoever had the server before'] = str_contains($says($browser()($link)), "Gus's invite to Reed Bed has ended: an invite is good for 7 days, and can be canceled before then. Ask Mallory to send a new one.");
