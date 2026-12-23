@@ -8,6 +8,11 @@ return [
     // out at the provider logs out here, is SingleLogout's, at /livery/logout/{provider}, and needs nothing set here.
     'logout_url' => env('LIVERY_LOGOUT_URL'),
 
+    // Where whoever logs in only through the account provider looks after their account there: the account menu leads to it, and
+    // the panel's own page for it, which has no more to say then, gives way to API keys (Pages\Profile). Without it, the
+    // account menu leads to the panel's page.
+    'account_url' => env('LIVERY_ACCOUNT_URL'),
+
     // Where the account provider gives and checks the support PIN of whoever logs in through it, so a person has one PIN
     // in every account menu (ProviderPins). Without it, the panel keeps PINs of its own.
     'support_pin_url' => env('LIVERY_SUPPORT_PIN_URL'),

@@ -1,0 +1,143 @@
+/*
+ * API keys (Pages/ApiKeys), in the drawing's own values (drawings/plane, api-keys.astro): the reader's keys, and at their
+ * right from 1056px, or under them, the form one is made with.
+ */
+
+@media (min-width: 66rem) {
+    .lv-keys {
+        grid-template-columns: minmax(0, 1fr) 26rem;
+    }
+}
+
+/* As tall as any other, until what was deleted has a name that takes more lines. */
+.lv-keys-head {
+    height: auto;
+    min-height: 3rem;
+    padding-block: 0.5rem calc(0.5rem - 1px);
+
+    & > h2 {
+        flex-shrink: 0;
+    }
+
+    & > span {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+}
+
+/* A key's name, and the start of it; beside them, or under them on a phone, what tells it from the others. */
+.lv-row.lv-key {
+    align-items: start;
+    row-gap: 0.25rem;
+    padding-block: 0.6875rem 0.75rem;
+
+    & > span > span {
+        overflow: visible;
+        overflow-wrap: anywhere;
+        text-overflow: clip;
+        text-wrap: pretty;
+        white-space: normal;
+    }
+
+    & > .lv-btn {
+        align-self: center;
+    }
+}
+
+.lv-panel-head + .lv-row.lv-key {
+    padding-top: 0.75rem;
+}
+
+.lv-key-about > span > span {
+    display: inline-block;
+}
+
+/* Under all of it: that it was turned away, with what to do about that, or what was done. */
+.lv-key-more {
+    grid-column: 1 / -1;
+    max-width: 44rem;
+    margin-top: 0.25rem;
+    overflow-wrap: anywhere;
+    text-wrap: pretty;
+
+    & > .lv-buttons {
+        gap: 0.5rem;
+        margin-top: 0.5rem;
+    }
+}
+
+.lv-key-ask {
+    display: flex;
+    flex-wrap: wrap;
+    grid-column: 1 / -1;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    margin-top: 0.5rem;
+    padding: 0.75rem 1rem;
+    background: #393939;
+
+    & > p {
+        min-width: 0;
+        margin-inline-end: auto;
+        overflow-wrap: anywhere;
+    }
+
+    & .lv-btn-quiet:hover {
+        background: #525252;
+    }
+}
+
+.lv-keys-none {
+    padding: 0.75rem 1rem;
+    overflow-wrap: anywhere;
+}
+
+.lv-key-for,
+.lv-key-whole {
+    overflow-wrap: anywhere;
+    text-wrap: pretty;
+}
+
+.lv-key-whole {
+    padding: 0.75rem 1rem;
+    background: #393939;
+}
+
+/* It is brought into sight with the key it copies, and what that is, over it; and is as wide with "Copied" in it. */
+#key-copy {
+    scroll-margin-block: 18rem 1rem;
+
+    & > span {
+        min-width: 5.5rem;
+    }
+}
+
+.lv-panel-body > .lv-buttons {
+    gap: 0.5rem;
+}
+
+@media (max-width: 41.99rem) {
+    .lv-keys-head {
+        min-height: 3.5rem;
+
+        /* What was deleted has the line alone. */
+        &.lv-told > h2 {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip-path: inset(50%);
+        }
+    }
+
+    .lv-key-about {
+        grid-row: 2;
+        grid-column: 1 / -1;
+    }
+}
+
+@media (min-width: 42rem) {
+    .lv-row.lv-key {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;
+    }
+}

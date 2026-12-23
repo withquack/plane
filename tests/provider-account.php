@@ -2,10 +2,11 @@
 // Runs ProviderAccount against a faked account provider (its own Ed25519 key, discovery and key set) in the local panel,
 // and checks what it does with the provider's account tokens: a changed account gives its user the new address and name, as
 // a log-in through the provider does; one its owner took back from somebody else loses every way in that doesn't go by the
-// account: its SFTP password, its keys, the panel's own passkeys and any other provider's account; a first log-in never takes a
-// user from another account there; one asked about is answered with its servers; a deleted one goes, with its places as staff,
-// unless it owns a server or is an admin's; and every other token is refused or changes nothing. And that a panel without
-// password log-in has no passkeys of its own. From .local/panel, after ./local.sh:
+// account: its SFTP password, its keys, of which their page then says which they were and why, the panel's own passkeys and
+// any other provider's account; a first log-in never takes a user from another account there; one asked about is answered
+// with its servers; a deleted one goes, with its places as staff, unless it owns a server or is an admin's; and every other
+// token is refused or changes nothing. And that a panel without password log-in has no passkeys of its own. From
+// .local/panel, after ./local.sh:
 //   ../php/php.exe ../../tests/provider-account.php
 // It leaves no user, node, egg or server behind.
 require 'vendor/autoload.php';
@@ -29,11 +30,14 @@ use Illuminate\Auth\Events\Login;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Laravel\Socialite\Facades\Socialite;
 use Laravel\Socialite\Two\AbstractProvider;
+use QuackHost\Livery\Email;
+use QuackHost\Livery\Keys;
 use QuackHost\Livery\People;
 
 $provider = 'livery-test';
@@ -176,12 +180,12 @@ try {
     $results['one that owns a server is not deleted, and keeps its place as staff'] = $post($jwt($event('deleted')))->getStatusCode() === 409 && $user->fresh() && Subuser::where('user_id', $user->id)->count() === 1;
 
     // Taken back from somebody else: every way in that doesn't go by the account goes, and nothing of anyone else's.
-    Bus::fake([RevokeSftpAccessJob::class]);
+    Bus::fake([RevokeSftpAccessJob::class, Email::class]);
     $keysOf = fn (User $whose) => [ApiKey::where('user_id', $whose->id)->count(), $whose->sshKeys()->count(), $whose->passkeys()->count(), count($whose->fresh()->oauth ?? [])];
     foreach ([$user, $other] as $whose) {
         $whose->forceFill(['password' => Hash::make('honk honk honk')])->save();
         foreach ([ApiKey::TYPE_ACCOUNT, ApiKey::TYPE_APPLICATION] as $type) {
-            ApiKey::factory()->create(['user_id' => $whose->id, 'key_type' => $type]);
+            ApiKey::factory()->create(['user_id' => $whose->id, 'key_type' => $type, 'memo' => $type === ApiKey::TYPE_ACCOUNT ? 'Discord bot' : 'Of the admin side']);
         }
         UserSSHKey::factory()->create(['user_id' => $whose->id]);
         $whose->passkeys()->forceCreate(['user_id' => $whose->id, 'name' => 'Phone', 'credential_id' => Str::random(40), 'credential' => []]);
@@ -198,6 +202,15 @@ try {
     Bus::assertDispatched(RevokeSftpAccessJob::class, fn ($job) => $job->user === $user->uuid);
     $results['what they own and are staff on stays, and nobody else loses a key'] = $own->fresh() && Subuser::where('user_id', $user->id)->count() === 1 && $opens($other) && $keysOf($other) === [2, 1, 1, 2];
     $results['told again, it is answered 200 again'] = $post($jwt($back))->getStatusCode() === 200 && $keysOf($user) === [0, 0, 0, 1];
+    $results['the page of their API keys says which went, not those of the admin side'] = str_contains(Keys::gone($user), 'It was Discord bot. What used it has stopped');
+    $why = function (mixed $why) use ($user, $post, $jwt, $token, $mark) {
+        ApiKey::factory()->create(['user_id' => $user->id, 'key_type' => ApiKey::TYPE_ACCOUNT]);
+        $status = $post($jwt($token(['email' => "back-$mark@example.com", 'taken_back' => time(), 'why' => $why])))->getStatusCode();
+
+        return [$status, DB::table('livery_gone_keys')->where('user_id', $user->id)->value('why')];
+    };
+    $results['and why, as the provider says it, or that there was a doubt where it says nothing this panel knows'] = array_map($why, ['taken-back', 'deleted', 'doubt', 'moved', ['deleted'], null])
+        === [[200, 'taken-back'], [200, 'deleted'], [200, 'doubt'], [200, 'doubt'], [200, 'doubt'], [200, 'doubt']];
     foreach ([ApiKey::where('user_id', $other->id), UserSSHKey::where('user_id', $other->id), $other->passkeys()] as $made) {
         $made->get()->each->delete();
     }
@@ -210,7 +223,7 @@ try {
     $results['nothing is deleted by a token for another client, or typed as another'] = $post($jwt($event('deleted', ['aud' => 'client-portal'])))->getStatusCode() === 400
         && $post($jwt($event('deleted'), 'logout+jwt'))->getStatusCode() === 400 && $user->fresh() !== null;
     $results['a deleted one goes, with its places as staff and its name'] = $post($jwt($event('deleted')))->getStatusCode() === 200 && $user->fresh() === null
-        && Subuser::where('user_id', $user->id)->count() === 0 && Illuminate\Support\Facades\DB::table('livery_names')->where('user_id', $user->id)->count() === 0
+        && Subuser::where('user_id', $user->id)->count() === 0 && DB::table('livery_names')->where('user_id', $user->id)->count() === 0
         && $pond->fresh() !== null && $other->fresh() !== null;
     $results['and the same again is answered 200 and does nothing more'] = $post($jwt($event('deleted')))->getStatusCode() === 200;
 

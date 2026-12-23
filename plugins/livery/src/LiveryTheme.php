@@ -3,7 +3,6 @@
 namespace QuackHost\Livery;
 
 use App\Contracts\Plugins\HasTheme;
-use App\Extensions\OAuth\OAuthService;
 use App\Filament\Admin\Widgets\CanaryWidget;
 use App\Filament\Admin\Widgets\HelpWidget;
 use App\Filament\Admin\Widgets\NoNodesWidget;
@@ -24,6 +23,7 @@ use Illuminate\Support\HtmlString;
 use Livewire\Livewire;
 use QuackHost\Livery\Livewire\Navbar;
 use QuackHost\Livery\Pages\AllServers;
+use QuackHost\Livery\Pages\ApiKeys;
 use QuackHost\Livery\Pages\InvitePage;
 use QuackHost\Livery\Pages\Login;
 use QuackHost\Livery\Pages\Profile;
@@ -92,8 +92,9 @@ class LiveryTheme implements HasTheme
             ->sidebarWidth('17.5rem')
             ->tenantMenu(false);
 
-        // The account menu, the same in both: where orders and bills are, the account, the admin side for whoever may
-        // open it, and logging out. Each says what it is for, so no page has to explain the difference.
+        // The account menu, the same in both: where orders and bills are, the account, which is the account provider's where
+        // it has a page for it, the API keys, the admin side for whoever may open it, and logging out. Each says what it is
+        // for, so no page has to explain the difference.
         $item = fn (string $name, string $does, string $key = '') => fn () => new HtmlString(view('livery::menu-item', ['name' => $name, 'does' => $does, 'key' => $key])->render());
         $panel->userMenuItems([
             'profile' => fn (Action $action) => $action->hidden(),
@@ -102,10 +103,14 @@ class LiveryTheme implements HasTheme
             'client_portal' => Action::make('client_portal')
                 ->label($item('Client Portal', 'Orders, invoices and sizes', 'C'))
                 ->url(fn () => Portal::url())
-                ->sort(-4),
+                ->sort(-5),
             'account' => Action::make('account')
-                ->label($item('Account', 'Your name, API keys and activity'))
-                ->url(fn () => Filament::getPanel('app')->getProfileUrl())
+                ->label(fn () => $item('Account', ProviderAccount::page() ? 'Email, password and passkeys' : 'Your name, password and activity')())
+                ->url(fn () => ProviderAccount::page() ?? Filament::getPanel('app')->getProfileUrl())
+                ->sort(-4),
+            'api_keys' => Action::make('api_keys')
+                ->label($item('API keys', 'For your own bots and scripts'))
+                ->url(fn () => ApiKeys::getUrl(panel: 'app'))
                 ->sort(-3),
             'admin' => Action::make('admin')
                 ->label(fn () => ($panel->getId() === 'admin' ? $item('Servers', 'The list its customers have') : $item('Admin', 'Every server, node and person'))())
@@ -116,9 +121,10 @@ class LiveryTheme implements HasTheme
         ]);
 
         // The account's sections are its screens, in the navbar while it is open. The list of servers has none. Everyone's
-        // servers are a page of their own beside it, for whoever's role reaches them (Whose), and so is each invite.
+        // servers are a page of their own beside it, for whoever's role reaches them (Whose), and so are the reader's API keys
+        // and each invite.
         if ($panel->getId() === 'app') {
-            $panel->navigationItems($this->account($panel))->pages([AllServers::class, InvitePage::class]);
+            $panel->navigationItems($this->account())->pages([AllServers::class, ApiKeys::class, InvitePage::class]);
         }
 
         // The admin dashboard is what needs an admin (NeedsYou): failing health checks, silent nodes, failed installs,
@@ -149,21 +155,14 @@ class LiveryTheme implements HasTheme
      *
      * @return NavigationItem[]
      */
-    private function account(Panel $panel): array
+    private function account(): array
     {
         $onProfile = fn () => request()->routeIs('filament.app.auth.profile');
         $open = fn () => explode('::', (string) request()->query('tab', 'account'))[0];
 
-        // The sections Pelican shows only sometimes, decided as the request is made, by the test its page uses.
-        $shown = [
-            'oauth' => count(app(OAuthService::class)->getEnabled()) > 0,
-            '2fa' => $panel->hasMultiFactorAuthentication(),
-            'passkeys' => request()->isSecure(),
-        ];
-
         $items = [];
         foreach (Profile::SECTIONS as $key => $label) {
-            if (!($shown[$key] ?? true)) {
+            if ($key === 'oauth' && !Profile::hasOtherAccounts()) {
                 continue;
             }
 

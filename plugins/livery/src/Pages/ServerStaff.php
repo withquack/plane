@@ -205,7 +205,7 @@ class ServerStaff extends ListSubusers
      *
      * @param  Collection<int, covariant Model>  $list
      */
-    private static function after(int $id, Collection $list): ?int
+    public static function after(int $id, Collection $list): ?int
     {
         $ids = $list->modelKeys();
         $at = (int) array_search($id, $ids, true);
@@ -254,7 +254,8 @@ class ServerStaff extends ListSubusers
             'acts' => $acts?->take($this->shown)->map(fn (ActivityLog $act) => [
                 'id' => $act->id,
                 'by' => $act->actor instanceof User ? $names[$act->actor->id] : 'Someone deleted since',
-                'did' => lcfirst(strip_tags($act->getLabel())),
+                // By a program with a key of theirs, it is their doing all the same.
+                'did' => lcfirst(strip_tags($act->getLabel())) . ($act->api_key_id ? ', with an API key' : ''),
                 'when' => ServerFiles::when($act->timestamp, minute: true),
             ]),
             'more' => ($acts?->count() ?? 0) > $this->shown,

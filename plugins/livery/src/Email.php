@@ -52,6 +52,12 @@ final class Email implements ShouldQueue
         return $at->copy()->setTimezone($zone)->format('H:i') . ($zone === 'UTC' ? ' UTC' : '');
     }
 
+    /** A day and its time as its reader's clock has them: "December 22 at 19:40". */
+    public static function moment(User $user, CarbonInterface $at): string
+    {
+        return $at->copy()->setTimezone($user->timezone ?: 'UTC')->format('F j') . ' at ' . self::time($user, $at);
+    }
+
     /** @return int[] how long until it is tried again, in seconds */
     public function backoff(): array
     {

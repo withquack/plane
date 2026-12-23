@@ -24,6 +24,8 @@ use App\Filament\Server\Resources\Schedules\Pages\ListSchedules;
 use App\Filament\Server\Resources\Subusers\Pages\ListSubusers;
 use App\Filament\Server\Resources\Subusers\SubuserResource;
 use App\Filament\Server\Resources\Webhooks\WebhookResource;
+use App\Http\Middleware\Activity\AccountSubject;
+use App\Http\Middleware\Api\AuthenticateIPAccess;
 use App\Listeners\Server\ServerInstalledListener;
 use App\Models\Backup;
 use App\Models\Server;
@@ -64,6 +66,9 @@ use QuackHost\Livery\Icon;
 use QuackHost\Livery\InstallNotice;
 use QuackHost\Livery\Invite;
 use QuackHost\Livery\Kept;
+use QuackHost\Livery\KeyAccount;
+use QuackHost\Livery\KeyAddress;
+use QuackHost\Livery\Keys;
 use QuackHost\Livery\Language;
 use QuackHost\Livery\LiveryAvatar;
 use QuackHost\Livery\Livewire\Corner;
@@ -146,6 +151,10 @@ class LiveryProvider extends ServiceProvider
         $this->app->bind(AdminListEggs::class, AdminEggs::class);
         $this->app->bind(AdminListPlugins::class, AdminPlugins::class);
         $this->app->bind(AdminListLogs::class, AdminLogs::class);
+
+        // From where an API key works, and that it reaches its maker's servers, not their account (Keys).
+        $this->app->bind(AuthenticateIPAccess::class, KeyAddress::class);
+        $this->app->bind(AccountSubject::class, KeyAccount::class);
 
         // Who is told that a server was installed. A plugin that has put a listener of its own there, on top of this one,
         // may have come first.
@@ -391,6 +400,9 @@ class LiveryProvider extends ServiceProvider
         SingleLogout::boot();
         // An account changed or deleted at the account provider, changed or deleted here too (ProviderAccount).
         ProviderAccount::boot();
+
+        // An API key made, and what is said of keys that went all at once (Keys).
+        Keys::boot();
 
         // Sent back from the account provider a second time for one log-in: on to the panel, not a 500 (StaleCallback).
         StaleCallback::boot($this->app->make(ExceptionHandler::class));

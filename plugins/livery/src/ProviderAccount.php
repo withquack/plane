@@ -34,7 +34,7 @@ use Throwable;
  * (SingleLogout). The token names its event:
  *  - account-changed: the account has a new email or name, which the user takes. Each log-in through the provider brings
  *    both up to date as well, for a token that never arrived. When its owner took it back from somebody else, the token
- *    says so (taken_back), and every other way in here goes (letGoOfKeys);
+ *    says so (taken_back, and why), and every other way in here goes (letGoOfKeys);
  *  - account-asked: what the account has here, before it is deleted, answered with the names of the servers it owns and
  *    of those it is staff on;
  *  - account-deleted: it is gone, so its user goes too, and its places as staff. One that owns a server stays, answered
@@ -66,6 +66,12 @@ final class ProviderAccount
         $enabled = app(OAuthService::class)->getEnabled();
 
         return config('auth.disable_password_login', false) && count($enabled) === 1 ? reset($enabled)->getId() : null;
+    }
+
+    /** Where the account is looked after, at the provider everyone logs in through, or null where that is the panel's own page. */
+    public static function page(): ?string
+    {
+        return self::onlyWayIn() !== null ? config('livery.account_url') : null;
     }
 
     /** Whether the panel has passkeys of its own. */
@@ -149,7 +155,7 @@ final class ProviderAccount
             if ($user) {
                 self::take($user, $claims);
                 if (isset($claims['taken_back'])) {
-                    self::letGoOfKeys($user, $provider);
+                    self::letGoOfKeys($user, $provider, is_string($claims['why'] ?? null) ? $claims['why'] : '');
                 }
             }
 
@@ -172,11 +178,12 @@ final class ProviderAccount
      * Somebody else had the account, and may have made themselves a way in here that doesn't go by it: so its SFTP
      * password, every API key, SSH key and passkey, and every other provider's account go, whenever each was made, as they
      * may have been in long before it showed. The password becomes one nobody knows, as a new user's is, and with it Pelican
-     * ends what is open: SFTP, consoles and browsers. The provider tells its owner. Whoever is staff stays, for the owner to
-     * look through.
+     * ends what is open: SFTP, consoles and browsers. The provider tells its owner, and the page of the API keys which those
+     * were, when they went and $why (Keys). Whoever is staff stays, for the owner to look through.
      */
-    private static function letGoOfKeys(User $user, string $provider): void
+    private static function letGoOfKeys(User $user, string $provider, string $why): void
     {
+        Keys::goes($user, $why);
         $keys = ApiKey::query()->where('user_id', $user->id)->get()->concat($user->sshKeys()->get())->concat($user->passkeys()->get());
         $keys->each->delete();
         app(UserUpdateService::class)->handle($user, ['password' => Str::random(30), 'oauth' => array_intersect_key($user->oauth, [$provider => true])]);

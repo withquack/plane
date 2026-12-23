@@ -975,6 +975,10 @@
         width: calc-size(fit-content, round(up, size, 4px));
         min-width: 0;
     }
+
+    &.lv-btn-second {
+        padding-block: calc(0.375rem - 1px);
+    }
 }
 
 /* One that leaves QuackPlane has the arrow, which moves a little as it is pointed at. */
@@ -1339,6 +1343,14 @@ html:has(.lv-told-foot) {
         outline: 2px solid #fa4d56;
         outline-offset: -2px;
     }
+}
+
+/* As tall as its rows, and its reader makes it taller. */
+textarea.lv-field {
+    display: block;
+    height: auto;
+    padding-block: 0.625rem;
+    resize: vertical;
 }
 
 select.lv-field {

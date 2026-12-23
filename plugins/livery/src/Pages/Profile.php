@@ -3,7 +3,10 @@
 namespace QuackHost\Livery\Pages;
 
 use App\Enums\CustomizationKey;
+use App\Extensions\OAuth\OAuthService;
 use App\Filament\Pages\Auth\EditProfile;
+use App\Http\Middleware\RequireTwoFactorAuthentication;
+use Filament\Auth\MultiFactor\MultiFactorChallenge;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
@@ -12,6 +15,7 @@ use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use QuackHost\Livery\ProviderAccount;
 
 /**
@@ -21,7 +25,12 @@ use QuackHost\Livery\ProviderAccount;
  * corner instead: back, save, and deleting the account, which does not belong beside saving a name.
  *
  * Two of Pelican's sections are left out: SSH keys, for logging in to a server's files over SFTP with a key, and
- * Customization, the console's font and the panel's layout, which QuackPlane settles for everyone.
+ * Customization, the console's font and the panel's layout, which QuackPlane settles for everyone. API keys are a page of
+ * their own (ApiKeys).
+ *
+ * Where everyone logs in through an account provider that has a page for all of this (ProviderAccount::page), nothing here is
+ * the panel's any more, so this leads to the API keys. Whoever the panel itself asks for a second factor keeps it, as it is
+ * nowhere else.
  */
 class Profile extends EditProfile
 {
@@ -32,11 +41,10 @@ class Profile extends EditProfile
     public const SECTIONS = [
         'account' => 'Account',
         'oauth' => 'OAuth',
-        'api-keys' => 'API keys',
         'activity' => 'Activity',
     ];
 
-    private const LEFT_OUT = ['profile.tabs.ssh_keys', 'profile.tabs.customization'];
+    private const LEFT_OUT = ['profile.tabs.ssh_keys', 'profile.tabs.customization', 'profile.tabs.api_keys'];
 
     /** The section the page opened on, by its key in SECTIONS, kept for the requests the page makes after. */
     public string $section = 'account';
@@ -54,9 +62,25 @@ class Profile extends EditProfile
 
     public function mount(): void
     {
+        $section = explode('::', (string) request()->query('tab', 'account'))[0];
+        if ($section === 'api-keys' || !self::isNeeded()) {
+            throw new HttpResponseException(redirect(ApiKeys::getUrl(panel: 'app')));
+        }
         parent::mount();
 
-        $this->section = explode('::', (string) request()->query('tab', 'account'))[0];
+        $this->section = $section;
+    }
+
+    /** Whether its reader still finds here what is nowhere else. */
+    private static function isNeeded(): bool
+    {
+        return ProviderAccount::page() === null || RequireTwoFactorAuthentication::isRequiredFor(user()) || MultiFactorChallenge::make()->hasEnabledProviders(user());
+    }
+
+    /** Whether it says with which other accounts its reader logs in. Where one is the only way in, it is never let go of, nor is it another's. */
+    public static function hasOtherAccounts(): bool
+    {
+        return count(app(OAuthService::class)->getEnabled()) > 0 && ProviderAccount::onlyWayIn() === null;
     }
 
     public function form(Schema $schema): Schema
@@ -74,7 +98,7 @@ class Profile extends EditProfile
     /** @return Tab[] */
     protected function getDefaultTabs(): array
     {
-        $leftOut = array_map(fn (string $key) => trans($key), self::LEFT_OUT);
+        $leftOut = array_map(fn (string $key) => trans($key), [...self::LEFT_OUT, ...(self::hasOtherAccounts() ? [] : ['profile.tabs.oauth'])]);
 
         $tabs = array_values(array_filter(
             parent::getDefaultTabs(),

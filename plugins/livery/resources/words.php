@@ -9,8 +9,8 @@
  * access to a server, not subusers; folders, not directories. A success says what happened in a word or two
  * ("Saved", "Renamed"), as confirm.blade.php shows it in the box it happened in; a failure says what to do next.
  *
- * Words vault's guides quote (Console, Files, Settings, "Set up again", Backups, "Back up now", "API keys", Description,
- * Allowed IPs, Create, "ID") are kept as they are; change them only together with vault.
+ * Words vault's guides quote (Console, Files, Settings, "Set up again", Backups, "Back up now", "API keys", "ID") are kept as
+ * they are; change them only together with vault.
  */
 
 return [
@@ -29,7 +29,7 @@ return [
             ],
             'user' => [
                 'api-key' => [
-                    'create' => 'Created API key <b>:identifier</b>',
+                    'create' => 'Made API key <b>:identifier</b>',
                 ],
                 'ssh-key' => [
                     'create' => 'Added SSH key <b>:fingerprint</b>',
@@ -235,7 +235,7 @@ return [
             'copy_failed' => 'Could not copy the log',
             'websocket_error' => [
                 'title' => 'The console could not connect',
-                'body' => "The server's node did not answer. It may be starting; try again in a minute.",
+                'body' => "The server's machine did not answer. It may be starting; try again in a minute.",
             ],
         ],
 
@@ -283,7 +283,7 @@ return [
                     'description' => 'Once deleted, :backup can not be restored.',
                     'notification_success' => 'Deleted',
                     'notification_fail' => 'Could not delete it',
-                    'notification_fail_body' => "The server's node did not answer. Try again in a minute.",
+                    'notification_fail_body' => "The server's machine did not answer. Try again in a minute.",
                 ],
             ],
         ],

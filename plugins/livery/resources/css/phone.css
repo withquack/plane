@@ -77,6 +77,10 @@
         height: auto;
         min-height: 2.5rem;
         padding-block: 0.625rem;
+
+        &.lv-btn-second {
+            padding-block: calc(0.625rem - 1px);
+        }
     }
 
     .lv-field {
@@ -119,7 +123,7 @@
     .lv-row {
         padding-block: 0.5625rem 0.625rem;
 
-        & .lv-secondary {
+        & :is(.lv-secondary, .lv-wrong) {
             font-size: 0.875rem;
             line-height: 1.25rem;
             letter-spacing: 0.16px;
