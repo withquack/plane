@@ -2,7 +2,8 @@
 // Runs a new server from its order to its first start in the local panel, against a made-up Wings, as design's drawing has
 // it (NewServer, Eula): what its head and its console say as it is set up and until it is started, that its first Start
 // accepts Minecraft's EULA and says so wherever Start is, what Start does where the file has it already, can't be read or
-// can't be written, and that nobody accepts it without a press. From .local/panel, after ./local.sh:
+// can't be written, and that nobody accepts it without a press; and what becomes of one whose installer fails, once and
+// twice (SetUpAgain). From .local/panel, after ./local.sh:
 //   ../php/php.exe ../../tests/first-start.php
 // It leaves no user, node, egg or server behind.
 define('LARAVEL_START', microtime(true)); // as public/index.php does; Pelican's footer reads it
@@ -14,14 +15,18 @@ $kernel->bootstrap();
 
 use App\Enums\ServerState;
 use App\Enums\SubuserPermission as May;
+use App\Events\Server\Installed;
 use App\Extensions\Features\FeatureService;
 use App\Jobs\Schedule\RunTaskJob;
 use App\Models\ActivityLog;
 use App\Models\Allocation;
+use App\Models\Backup;
 use App\Models\Egg;
+use App\Models\EggVariable;
 use App\Models\Node;
 use App\Models\Schedule;
 use App\Models\Server;
+use App\Models\ServerVariable;
 use App\Models\Subuser;
 use App\Models\Task;
 use App\Models\User;
@@ -31,11 +36,15 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
+use QuackHost\Livery\InstallerAgain;
 use QuackHost\Livery\Livewire\ServerHead;
 use QuackHost\Livery\NewServer;
+use QuackHost\Livery\Pages\ServerSettings;
 use QuackHost\Livery\Power;
+use QuackHost\Livery\SetUpAgain;
 use QuackHost\Livery\Version;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
@@ -71,7 +80,9 @@ Http::fake(function ($request) use (&$wings, &$named) {
     }
     if ($request->method() !== 'GET') {
         $wings['sent'][] = trim("$action " . ($request['action'] ?? ''));
-        $wings['states'][$uuid] = 'starting';
+        if ($action === 'power') {
+            $wings['states'][$uuid] = 'starting';
+        }
 
         return $answer(status: 202);
     }
@@ -104,10 +115,11 @@ $keep = function ($model) use (&$made) {
 $person = fn (string $name) => $keep(User::factory()->create(['username' => "$name$suffix", 'email' => "$name-$suffix@example.com", 'timezone' => 'Europe/Oslo']));
 $parts = FilamentView::getFacadeRoot();
 $first = (fn () => $this->renderHooks)->call($parts);
-// Each is a request of its own, as a browser's is.
-$fresh = function (User $user) use ($app, $parts, $first) {
+// Each is a request of its own, as a browser's is, and finds nothing in the cache, unless what was kept there is looked at.
+$keeps = false;
+$fresh = function (User $user) use ($app, $parts, $first, &$keeps) {
     Illuminate\Support\Facades\Context::flush();
-    cache()->flush();
+    $keeps || cache()->flush();
     $app['auth']->forgetGuards();
     $app['session']->forgetDrivers();
     $app->forgetInstance('session.store');
@@ -134,9 +146,22 @@ $open = function (User $user, Server $server, string $screen = 'console') use ($
         'status' => $response->getStatusCode(),
         'all' => html_entity_decode($html, ENT_QUOTES),
         'head' => $part('<header[^>]* class="lv-head', '</header>'),
+        'mend' => $part('<div class="lv-mend[ "]', '</div>'),
         'foot' => preg_match('#<div class="lv-prompt">.*?<p>(.*?)</p>#s', $html, $match) ? trim((string) preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($match[1]), ENT_QUOTES))) : '',
         'picture' => preg_match('#lv-log-picture.*?/([\w-]+)\.svg#s', $html, $match) ? $match[1] : '',
     ];
+};
+/** A press on Settings, with what is chosen there first: the refusal's number, or the page. */
+$settings = function (User $user, Server $server, string $what, array $set = []) use ($fresh) {
+    $fresh($user);
+    Filament::setCurrentPanel(Filament::getPanel('server'));
+    Filament::setTenant($server->fresh(), isQuiet: true);
+    Filament::bootCurrentPanel();
+    try {
+        return Livewire::test(ServerSettings::class)->set($set)->call($what);
+    } catch (HttpExceptionInterface $exception) {
+        return $exception->getStatusCode();
+    }
 };
 /** What a press in the head of a server's screens comes to: the refusal's number, or what the page is told. */
 $press = function (User $user, Server $server, string $what = 'start') use ($fresh, $kernel) {
@@ -193,7 +218,7 @@ try {
     $flock = $serverOf('Creative Flock', with: ['status' => ServerState::Installing, 'installed_at' => null]);
     $page = $open($owner, $flock);
     $results['a server just ordered is being set up, since its order, and is ready in under two minutes'] = $page->status === 200 && str_contains($page->head, 'Setting up') && str_contains($page->head, 'Ordered at 05:00, ready in under two minutes');
-    $results['its log begins with what is set up and with how much'] = str_contains($page->all, 'Setting up Creative Flock at 05:00: Paper, with 6 GiB of memory and 54 GiB of storage');
+    $results['its log begins with what is set up and with how much'] = str_contains($page->all, 'Setting up Creative Flock at 05:00:00: Paper, with 6 GiB of memory and 54 GiB of storage');
     $results['with the crane in its corner'] = $page->picture === 'setup';
     $results['its foot says when commands go in, and sends nobody to Settings'] = $page->foot === 'The server is being set up. Commands go in once it has started.' ?: $page->foot;
     $results['nothing asks its owner to try again later'] = !str_contains($page->all, trans('exceptions.server.marked_as_failed'));
@@ -207,7 +232,7 @@ try {
     $at('04:02:00');
     $page = $open($owner, $flock);
     $results['once set up it is Stopped, and was never started'] = str_contains($page->head, 'Stopped') && str_contains($page->head, 'Set up at 05:00, never started');
-    $results['its log ends on how long that took, and names the version'] = str_contains($page->all, 'data-ready="Creative Flock is set up, in 43 seconds, and stopped, ready to start"') && str_contains($page->all, 'at 05:00: Paper 26.3, with 6 GiB');
+    $results['its log ends on how long that took, and names the version'] = str_contains($page->all, 'data-ready="Creative Flock is set up, in 43 seconds, and stopped, ready to start"') && str_contains($page->all, 'at 05:00:00: Paper for Minecraft 26.3, with 6 GiB');
     $results['with the goose asleep in its corner'] = $page->picture === 'stopped';
     $results['the foot of its log says what its first Start accepts'] = $page->foot === 'It has never run. Starting it the first time accepts the Minecraft EULA.' ?: $page->foot;
     $results['which the head leaves to it there'] = !str_contains($page->head, 'EULA');
@@ -284,6 +309,100 @@ try {
     $old->forceFill(['created_at' => now()->subDays(config('activity.prune_days', 90) + 1), 'installed_at' => now()->subDays(config('activity.prune_days', 90) + 1)])->save();
     $results['one older than the panel\'s memory of starts isn\'t called new'] = !str_contains($open($owner, $old)->all, 'never started');
 
+    /* Its software couldn't be put on --------------------------------------------------------------------------------------- */
+
+    $keeps = true;
+    Queue::fake([InstallerAgain::class]);
+    /** What its machine says of an installer, as Pelican takes it (ServerInstallController), and what of that is told to its owner. */
+    $installer = function (Server $server, bool $well, bool $again) use ($owner) {
+        $server->refresh();
+        $first = $server->installed_at === null;
+        $server->forceFill(['status' => $well ? null : ($again ? ServerState::ReinstallFailed : ServerState::InstallFailed), 'installed_at' => now()])->save();
+        $before = $owner->notifications()->count();
+        event(new Installed($server, $well, $first));
+
+        return $owner->notifications()->count() - $before;
+    };
+    $tried = fn () => Queue::pushed(InstallerAgain::class)->count();
+    /** The next of them, as the queue runs it a few seconds later. */
+    $runs = fn (Server $server) => $app->call([new InstallerAgain($server->fresh()), 'handle']);
+
+    $at('04:20:00');
+    $nest = $serverOf('Reed Nest', with: ['status' => ServerState::Installing, 'installed_at' => null]);
+    $version = $keep(EggVariable::factory()->create(['egg_id' => $paper->id, 'name' => 'Version', 'env_variable' => 'MC_VERSION', 'default_value' => 'latest', 'user_viewable' => true, 'user_editable' => true, 'rules' => ['required', 'string', 'max:20']]));
+    ServerVariable::query()->create(['server_id' => $nest->id, 'variable_id' => $version->id, 'variable_value' => 'latest']);
+    $at('04:20:41');
+    $told = $installer($nest, false, false);
+    $results['an installer that fails is run once more by itself, and nobody is told'] = $told === 0 && $tried() === 1 && Queue::pushed(InstallerAgain::class)->first()->delay === InstallerAgain::AFTER;
+    $page = $open($owner, $nest);
+    $results['meanwhile the server is still being set up, for the first time'] = str_contains($page->head, 'Setting up') && str_contains($page->head, 'Ordered at 05:20') && $page->foot === 'The server is being set up. Commands go in once it has started.' && $page->picture === 'setup' ?: "$page->head / $page->foot";
+    $sent();
+    $runs($nest);
+    $results['its machine is asked, and it is as it was'] = $sent() === ['reinstall'] && NewServer::comes($nest->fresh());
+    $at('04:21:31');
+    $told = $installer($nest, false, true);
+    $results['one that fails twice is not run a third time, and its owner is told'] = $told === 1 && $tried() === 1 && $nest->fresh()->status === ServerState::InstallFailed ?: "$told, {$tried()}, {$nest->fresh()->status?->value}";
+    $at('04:25:00');
+    $page = $open($owner, $nest);
+    $results['the head says since when its set-up has stopped'] = str_contains($page->head, 'Setup stopped at 05:21') && preg_match_all('~<button[^>]*aria-disabled="true"[^>]*>(Start|Restart|Stop)</button>~', $page->all) === 3 ?: $page->head;
+    $results['its log ends on why, with no picture'] = str_contains($page->all, 'at 05:20:00: Paper for Minecraft 26.3, with 6 GiB') && str_contains($page->all, 'data-ready="Paper 26.3 couldn\'t be put on, as its installer failed twice at 05:21:31"') && $page->picture === '';
+    $results['and its foot has the way on, right there, or with other software'] = str_contains($page->mend, "The server's software couldn't be put on. Set up again Change its software") && str_contains($page->all, "dispatch('livery-again')") && str_contains($page->all, 'settings#software') ?: $page->mend;
+    $results['nothing is said twice'] = !str_contains($page->all, trans('exceptions.server.marked_as_failed'));
+    $results['the menu says so beside Settings'] = preg_match('~Settings\s*<span>Setup stopped</span>~', (string) preg_replace('/<!--.*?-->/s', '', $page->all)) === 1;
+    Filament::setTenant(null, isQuiet: true);
+    Subuser::create(['user_id' => $staff->id, 'server_id' => $nest->id, 'permissions' => ['websocket.connect', May::ControlConsole->value]]);
+    $page = $open($staff, $nest);
+    $results['staff who may not read who can'] = $page->foot === "The server's software couldn't be put on. gus$suffix can set it up again." && $page->mend === '' ?: $page->foot;
+    $results['and can\'t by asking for it'] = $press($staff, $nest, 'again') === 403 && $sent() === [];
+
+    $at('04:30:04');
+    $answer = $press($owner, $nest, 'again');
+    $results['a press there sets it up again, with no backup, and the log says who began it'] = $sent() === ['reinstall'] && $answer->fault === '' && $answer->says === ["gus$suffix began setting up Paper 26.3"] && Backup::query()->where('server_id', $nest->id)->doesntExist() ?: json_encode($answer);
+    $page = $open($owner, $nest, 'console');
+    $results['which the head says, and since when'] = str_contains($page->head, 'Setting up Paper, from 05:30') ?: $page->head;
+    $results['and the foot, with where it is followed'] = $page->foot === 'The server is being set up. Settings says how far it has got.' && str_contains($page->all, 'at 05:20:00: Paper for Minecraft 26.3') && $page->picture === 'setup' ?: $page->foot;
+    $results['a second press does nothing more'] = $press($owner, $nest, 'again')->fault === '' && $sent() === [];
+    $told = $installer($nest, false, true);
+    $results['this one is run twice as well'] = $told === 0 && $tried() === 2 && SetUpAgain::line($nest->fresh())['text'] === 'Setting up Paper, from 05:30: its installer failed, so it is run once more.' ?: SetUpAgain::line($nest->fresh())['text'];
+    $runs($nest);
+    $at('04:31:09');
+    $told = $installer($nest, false, true);
+    $results['and then says so where it was asked for alone'] = $told === 0 && $sent() === ['reinstall'] && $nest->fresh()->status === ServerState::InstallFailed && SetUpAgain::line($nest->fresh()) === ['text' => "Paper 26.3 couldn't be put on. Set up again tries once more.", 'refused' => true] ?: json_encode(SetUpAgain::line($nest->fresh()));
+    $results['the log is told of it anew'] = str_contains($open($owner, $nest)->all, 'failed twice at 05:31:09');
+
+    $at('04:40:00');
+    $page = $open($owner, $nest, 'settings');
+    $results['Settings has one button, in orange, and says why'] = preg_match('~class="lv-btn lv-btn-main"[^>]*wire:click="askAgain"[^>]*>Set up again</button>~', $page->all) === 1 && !str_contains($page->all, 'wire:key="save-') && str_contains($page->all, "Paper 26.3 couldn't be put on. Set up again tries once more.");
+    $answer = $settings($owner, $nest, 'askAgain', ["values.$version->id" => '1.21.4']);
+    $results['which asks nothing, and sets it up as chosen'] = !is_int($answer) && $answer->get('asking') === '' && $sent() === ['reinstall'] && ServerVariable::query()->where('server_id', $nest->id)->where('variable_id', $version->id)->value('variable_value') === '1.21.4' ?: json_encode($answer);
+    $at('04:41:00');
+    $told = $installer($nest, true, true);
+    $page = $open($owner, $nest);
+    $results['set up at last, it is as any new server is'] = $told === 0 && str_contains($page->head, 'Set up at 05:41, never started') && str_contains($page->all, 'data-ready="Reed Nest is set up and stopped, ready to start"') && $page->picture === 'stopped' && $sent() === [] ?: $page->head;
+    $page = $open($owner, $nest, 'settings');
+    $results['Settings says what that came to, with no word of a backup'] = str_contains($page->all, 'Set up Paper at 05:41.') && !str_contains($page->all, 'is on Backups');
+
+    // Its machine doesn't answer as the second one is asked for.
+    $at('04:50:00');
+    $marsh = $serverOf('Marsh', with: ['status' => ServerState::Installing, 'installed_at' => null]);
+    cache()->flush();
+    $installer($marsh, false, false);
+    $wings['down'] = true;
+    $before = $owner->notifications()->count();
+    $runs($marsh);
+    $wings['down'] = false;
+    $results['one whose machine is gone as it is to be run again has stopped too, and its owner is told'] = $marsh->fresh()->status === ServerState::InstallFailed && $marsh->fresh()->installed_at !== null && $owner->notifications()->count() === $before + 1;
+    $sent();
+    $wings['down'] = true;
+    $answer = $press($owner, $marsh, 'again');
+    $wings['down'] = false;
+    $results['a press while it is still gone says so, and it stays as it was'] = $answer->fault === "The machine Marsh runs on didn't answer, so nothing was changed. Try again in a minute." && $answer->says === []
+        && $marsh->fresh()->status === ServerState::InstallFailed && SetUpAgain::asked($marsh) === null && $sent() === [] ?: json_encode($answer);
+    $marsh->forceFill(['status' => ServerState::Suspended, 'installed_at' => null])->save();
+    $results['and one that was suspended meanwhile is left as it is'] = $runs($marsh) === null && $sent() === [] ?: json_encode($wings['sent']);
+
+    $keeps = false;
+
     /* Pelican's own ways of asking, and its banner ------------------------------------------------------------------------ */
 
     $features = $app->make(FeatureService::class);
@@ -291,14 +410,17 @@ try {
     $results['Pelican\'s windows for the EULA, for Java, and for a machine out of threads or room never open'] = $left === ['whitelist'] ?: json_encode($left);
     $foots = [
         'being set up again' => [['status' => ServerState::Installing], 'The server is being set up. Settings says how far it has got.', 'marked_as_failed'],
-        'whose software couldn\'t be put on' => [['status' => ServerState::InstallFailed], "The server's software couldn't be put on. Settings sets it up again.", 'marked_as_failed'],
+        'whose software couldn\'t be put on' => [['status' => ServerState::ReinstallFailed], "The server's software couldn't be put on.", 'marked_as_failed'],
         'being restored' => [['status' => ServerState::RestoringBackup], 'The server is being restored.', 'restoring_backup'],
     ];
     foreach ($foots as $what => [$is, $words, $banner]) {
         $old->update($is);
         $page = $open($owner, $old);
-        $results["a server $what says so once, at the log's foot"] = str_starts_with($page->foot, $words) && !str_contains($page->all, trans("exceptions.server.$banner")) ?: $page->foot;
+        $results["a server $what says so once, at the log's foot"] = str_starts_with($page->foot ?: $page->mend, $words) && !str_contains($page->all, trans("exceptions.server.$banner")) ?: $page->foot;
     }
+    $old->update(['status' => ServerState::ReinstallFailed]);
+    $page = $open($owner, $old);
+    $results['one that has something of its owner\'s is set up again in Settings, where it is asked'] = str_contains($page->mend, 'Set it up again') && !str_contains($page->mend, 'Change its software') && !str_contains($page->all, "dispatch('livery-again')") ?: $page->mend;
     $old->update(['status' => null]);
     $node->update(['maintenance_mode' => true]);
     $page = $open($owner, $old);

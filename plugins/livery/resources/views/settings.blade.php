@@ -12,6 +12,7 @@
     $fault = fn (string $field) => is_string($faults[$field] ?? '') ? ($faults[$field] ?? '') : '';
     $size = fn (int $mebibytes) => $mebibytes > 0 ? ($mebibytes % 1024 === 0 ? intdiv($mebibytes, 1024) . ' GiB' : $mebibytes . ' MiB') : 'Unlimited';
     $software = $server->egg->name;
+    $minecraft = str_starts_with(Game::name($server), 'Minecraft: ');
     $backs = (bool) $server->backup_limit;
     $hasFields = $variables->isNotEmpty() || count($images) > 1 || count($startups) > 1;
     $sftp = [preg_replace('#//[^@/]*@#', '//', $server->getSftpUrl()), user()->username . '.' . $server->uuid_short];
@@ -26,14 +27,12 @@
                         <span role="status" class="lv-helper">{{ $answer('name')[0] }}</span>
                     </div>
                     <form class="lv-panel-body" novalidate wire:submit="rename">
-                        <div>
                             <div class="lv-line">
                                 <label for="server-name" class="fi-sr-only">Server name</label>
                                 <input id="server-name" class="lv-field" wire:model="name" maxlength="{{ ServerSettings::NAME_LENGTH }}" autocomplete="off" aria-describedby="name-hint" aria-invalid="{{ $fault('name') ? 'true' : 'false' }}" />
                                 <button type="submit" class="lv-btn lv-btn-main" x-data x-bind:aria-disabled="! $wire.name.trim() || $wire.name.trim() === @js($server->name)" wire:loading.attr="aria-disabled" wire:target="rename">Save</button>
                             </div>
-                            <p id="name-hint" @class(['lv-hint', 'lv-wrong' => $fault('name')])>{{ $fault('name') ?: 'Only you and your staff see it. Players see the message of the day.' }}</p>
-                        </div>
+                        <p id="name-hint" @class(['lv-helper', 'lv-wrong' => $fault('name')])>{{ $fault('name') ?: 'Only you and your staff see it.' . ($minecraft ? ' Players see the message of the day.' : '') }}</p>
                     </form>
                 </section>
             @endif
@@ -111,12 +110,13 @@
 
                         <div class="lv-act">
                             @if (! in_array($asking, ['again', 'change'], true))
-                                @if ($hasFields && ($may(May::StartupUpdate) || $may(May::StartupDockerImage)))
+                                {{-- A new server whose software couldn't be put on is set up as chosen, at once, by the one button. --}}
+                                @if ($hasFields && ($may(May::StartupUpdate) || $may(May::StartupDockerImage)) && ! ($unset && $may(May::SettingsReinstall)))
                                     {{-- Out of use until something differs from what is saved. --}}
                                     <button type="submit" class="lv-btn lv-btn-main" x-data x-bind:aria-disabled="@js($waiting) || JSON.stringify([$wire.image, $wire.startup, Object.values($wire.values)]) === JSON.stringify(@js([$server->image, $server->startup, $variables->sortBy('variable_id')->map(fn ($one) => (string) $one->variable_value)->values()->all()]))" wire:key="save-{{ md5(json_encode([$waiting, $server->image, $server->startup, $variables->pluck('variable_value', 'variable_id')])) }}">Save</button>
                                 @endif
                                 @if ($may(May::SettingsReinstall))
-                                    <button type="button" class="lv-btn lv-btn-second" @if ($waiting) aria-disabled="true" @endif wire:click="askAgain" wire:loading.attr="aria-disabled" wire:target="askAgain">Set up again</button>
+                                    <button type="button" @class(['lv-btn', $unset ? 'lv-btn-main' : 'lv-btn-second']) @if ($waiting) aria-disabled="true" @endif wire:click="askAgain" wire:loading.attr="aria-disabled" wire:target="askAgain">Set up again</button>
                                 @endif
                                 <p role="status" @class(['lv-answer', 'lv-wrong' => $setUp[1]])>{{ $setUp[0] }}</p>
                             @else
@@ -155,7 +155,7 @@
                         <div class="lv-row" wire:key="port-{{ $one->id }}">
                             <span>
                                 <span class="lv-mono">{{ $one->alias }}{{ $one->show_port ? ":$one->port" : '' }}</span>
-                                <span class="lv-helper">{{ $one->id === $server->allocation_id ? 'Players join here' : ($one->notes ?: 'Not said what for') }}</span>
+                                <span class="lv-helper">{{ $one->id === $server->allocation_id ? Game::joined($server) : ($one->notes ?: 'Not said what for') }}</span>
                             </span>
                             @if ($this->closable($one))
                                 <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet" aria-label="Close {{ $one->alias }}:{{ $one->port }}" wire:click="closePort({{ $one->id }})" wire:loading.attr="aria-disabled">Close</button>
@@ -219,7 +219,7 @@
                     </div>
                     <div class="lv-panel-body">
                         <p class="lv-secondary">For files too big for the browser: any SFTP program, such as FileZilla or WinSCP, reaches the server's files with these.</p>
-                        <dl class="lv-pairs">
+                        <dl class="lv-pairs lv-pairs-long">
                             <dt>Address</dt>
                             <dd><span class="lv-mono">{{ $sftp[0] }}</span> @include('livery::copy-link', ['text' => $sftp[0], 'what' => 'the SFTP address'])</dd>
                             <dt>Username</dt>

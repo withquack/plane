@@ -15,6 +15,7 @@ use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Livewire;
+use QuackHost\Livery\Livewire\ServerHead;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /**
@@ -23,7 +24,8 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
  * invoice is paid, or, once it has ended, for the few days its files are kept, for its owner alone.
  *
  * Pelican knows only the first, keeps the second as the same, and closes every screen of either but its console. Here
- * four stay (SCREENS), and the address of any other leads to the console.
+ * four stay (SCREENS), and the address of any other leads to the console, as it does while a server is set up, restored
+ * or moved (ServerHead): it is no page that isn't there, which is what Pelican's refusal reads as.
  *
  * Why it is suspended and that it has ended, whoever bills for it knows: a plugin tells it (Standing::from). Without
  * one, a suspended server is that and no more.
@@ -80,14 +82,6 @@ final class Standing
             $standing->ended => 'ended',
             default => 'suspended',
         };
-    }
-
-    /** Whether the screen at an address of a server's stays: "server/fa18324b/files/edit/eula.txt" is Files'. */
-    public static function keeps(string $path): bool
-    {
-        $screen = explode('/', trim($path, '/'))[2] ?? '';
-
-        return $screen === '' || in_array($screen, self::SCREENS, true);
     }
 
     /** Whether someone had it as staff, who lose it the day it ends: what is left on it is its owner's to take. */
@@ -149,8 +143,14 @@ final class Standing
         Event::listen(TenantSet::class, function (TenantSet $event): void {
             $server = $event->getTenant();
             $user = $event->getUser();
-            // Only of an address: a job or a test may look at a server through Filament too.
-            if (!request()->route() || !$user instanceof User || !self::of($server)) {
+            // Only of a screen's address: a job or a test may look at a server through Filament too. A press is sent to one
+            // of Livewire's own, with the screen's in it.
+            $path = match (true) {
+                Livewire::isLivewireRequest() => (string) Livewire::originalPath(),
+                request()->routeIs('filament.server.*') => request()->path(),
+                default => null,
+            };
+            if ($path === null || !$user instanceof User || !$server instanceof Server || !$server->isInConflictState()) {
                 return;
             }
 
@@ -158,8 +158,8 @@ final class Standing
                 throw new HttpResponseException(redirect(Whose::home()));
             }
 
-            // A press is sent to an address of Livewire's own, with the page's in it.
-            if (!self::keeps(Livewire::isLivewireRequest() ? (string) Livewire::originalPath() : request()->path())) {
+            // "server/fa18324b/files/edit/eula.txt" is Files'. One with no word for a screen leads to the console itself.
+            if (!ServerHead::keeps($server, explode('/', trim($path, '/'))[2] ?? 'console')) {
                 throw new HttpResponseException(redirect(Console::getUrl(panel: 'server', tenant: $server)));
             }
         });

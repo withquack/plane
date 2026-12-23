@@ -3,6 +3,7 @@
 namespace QuackHost\Livery\Pages;
 
 use App\Enums\ResourceLimit;
+use App\Enums\ServerState;
 use App\Enums\StartupVariableType;
 use App\Enums\SubuserPermission;
 use App\Facades\Activity;
@@ -10,6 +11,7 @@ use App\Filament\Components\Forms\Fields\StartupVariable;
 use App\Filament\Server\Pages\Settings;
 use App\Models\Allocation;
 use App\Models\Database;
+use App\Models\EggVariable;
 use App\Models\Server;
 use App\Models\ServerVariable;
 use App\Services\Databases\DatabaseManagementService;
@@ -23,6 +25,7 @@ use Illuminate\Support\Facades\Validator;
 use Livewire\Attributes\Locked;
 use QuackHost\Livery\LiveryTheme;
 use QuackHost\Livery\Network;
+use QuackHost\Livery\NewServer;
 use QuackHost\Livery\SetUpAgain;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 use Throwable;
@@ -38,7 +41,8 @@ use Throwable;
  *
  * A plugin that knows a game's software has a part of its own in the place of Software (softwareFrom()), and one that
  * backs up databases says whether one about to be deleted can be brought back (databasesKeptBy()). The page stays open
- * while the software is set up, or its set-up failed (SetUpAgain), and all but the software works as ever.
+ * while the software is set up, or its set-up failed (SetUpAgain), and all but the software works as ever; and while a
+ * backup is restored, as after a change that failed, but for the databases, which the backup may have too.
  */
 class ServerSettings extends Settings
 {
@@ -126,10 +130,16 @@ class ServerSettings extends Settings
     {
         $server = Filament::getTenant();
 
-        return $server instanceof Server && (parent::canAccess() || SetUpAgain::alone($server)) && collect([
+        return $server instanceof Server && (parent::canAccess() || self::staysFor($server)) && collect([
             SubuserPermission::SettingsRename, SubuserPermission::SettingsReinstall, SubuserPermission::StartupRead,
             SubuserPermission::AllocationRead, SubuserPermission::DatabaseRead, SubuserPermission::FileSftp,
         ])->contains(fn (SubuserPermission $permission) => user()?->can($permission, $server));
+    }
+
+    /** Whether it is open though the server is held: by its set-up, or a backup being restored, and by nothing else. */
+    private static function staysFor(Server $server): bool
+    {
+        return SetUpAgain::alone($server) || ($server->status === ServerState::RestoringBackup && !$server->transfer && !$server->node->isUnderMaintenance());
     }
 
     public function mount(): void
@@ -190,17 +200,19 @@ class ServerSettings extends Settings
 
     /**
      * What the software is told, saved. Something only its installer reads, such as the game's version, takes effect by
-     * setting it up again, so that is asked first, and done with it; the rest once the server has restarted.
+     * setting it up again, so that is asked first, and done with it; the rest once the server has restarted. On a new
+     * server whose software couldn't be put on, whatever is told is tried at once: nothing in it is its owner's yet.
      */
     public function saveSoftware(bool $sure = false): void
     {
-        $this->allowSoftware(SubuserPermission::StartupRead);
         $server = $this->getRecord();
+        $unset = NewServer::stopped($server) && $this->may(SubuserPermission::SettingsReinstall);
+        $this->allowSoftware($unset ? SubuserPermission::SettingsReinstall : SubuserPermission::StartupRead);
         $this->said['software'] = ['', false];
         $this->faults = array_diff_key($this->faults, ['variables' => 1]);
         $sure = $sure && $this->asking === 'change';
 
-        $changed = $this->variables()->filter(fn (ServerVariable $one) => $this->editable($one) && $this->typed($one) !== (string) $one->variable_value);
+        $changed = collect($this->may(SubuserPermission::StartupRead) ? $this->variables() : [])->filter(fn (ServerVariable $one) => $this->editable($one) && $this->typed($one) !== (string) $one->variable_value);
         $faults = [];
         foreach ($changed as $one) {
             $check = Validator::make(['value' => $this->typed($one) === '' ? null : $this->typed($one)], ['value' => $one->variable->rules], [], ['value' => $one->variable->name]);
@@ -211,16 +223,16 @@ class ServerSettings extends Settings
         $image = $this->image !== $server->image && in_array($this->image, $server->egg->docker_images, true) && $this->may(SubuserPermission::StartupDockerImage);
         $startup = $this->startup !== $server->startup && in_array($this->startup, $server->egg->startup_commands, true) && $this->may(SubuserPermission::StartupUpdate);
         $this->faults['variables'] = $faults;
-        if ($faults || (!$image && !$startup && $changed->isEmpty())) {
+        if ($faults || (!$unset && !$image && !$startup && $changed->isEmpty())) {
             $this->asking = '';
 
             return;
         }
 
-        $again = $changed->contains(fn (ServerVariable $one) => self::installOnly($server, $one->variable->env_variable));
+        $again = $unset || $changed->contains(fn (ServerVariable $one) => self::installOnly($server, $one->variable->env_variable));
         if ($again) {
             $this->allowSoftware(SubuserPermission::SettingsReinstall);
-            if (!$sure) {
+            if (!$sure && !$unset) {
                 $this->asking = 'change';
 
                 return;
@@ -259,6 +271,11 @@ class ServerSettings extends Settings
     public function askAgain(): void
     {
         $this->allowSoftware(SubuserPermission::SettingsReinstall);
+        if (NewServer::stopped($this->getRecord())) {
+            $this->saveSoftware();
+
+            return;
+        }
         $this->said['software'] = ['', false];
         $this->asking = 'again';
     }
@@ -335,6 +352,9 @@ class ServerSettings extends Settings
         $server = $this->getRecord();
         $this->said['databases'] = ['', false];
         $this->made = null;
+        if ($this->databasesHeld()) {
+            return;
+        }
         if ($server->databases()->count() >= $server->database_limit) {
             $this->say('databases', "{$server->database_limit} databases are the most this server has. Delete one to make another.", true);
 
@@ -378,7 +398,21 @@ class ServerSettings extends Settings
         $this->getRecord()->databases()->findOrFail($id);
         $this->said['databases'] = ['', false];
         $this->made = null;
+        if ($this->databasesHeld()) {
+            return;
+        }
         $this->asking = "$what:$id";
+    }
+
+    /** A backup may have the server's databases, which are being filled from it then. */
+    private function databasesHeld(): bool
+    {
+        if ($this->getRecord()->status !== ServerState::RestoringBackup) {
+            return false;
+        }
+        $this->say('databases', 'The server is being restored, and its databases may be too. Try again once it is done.', true);
+
+        return true;
     }
 
     public function deleteDatabase(DatabaseManagementService $service): void
@@ -465,9 +499,12 @@ class ServerSettings extends Settings
     protected function getViewData(): array
     {
         $server = $this->getRecord();
-        $under = SetUpAgain::under($server);
+        $restoring = $server->status === ServerState::RestoringBackup;
+        $under = $restoring || SetUpAgain::under($server);
         // What is under way is said over the answer to the last press, and what it came to until there is another.
-        if (($under || ($this->said['software'][0] ?? '') === '') && ($line = SetUpAgain::line($server))) {
+        if ($restoring) {
+            $said = ['The server is being restored.', false];
+        } elseif (($under || ($this->said['software'][0] ?? '') === '') && ($line = SetUpAgain::line($server))) {
             $said = [$line['text'], $line['refused']];
         }
         $images = $server->egg->docker_images;
@@ -484,6 +521,7 @@ class ServerSettings extends Settings
             'imageName' => collect(array_keys($images))->every(fn ($name) => str_starts_with((string) $name, 'Java')) ? 'Java' : 'Image',
             'startups' => in_array($server->startup, $server->egg->startup_commands, true) ? $server->egg->startup_commands : [],
             'waiting' => $under,
+            'unset' => NewServer::stopped($server),
             'runs' => $server->retrieveStatus()->isStartingOrRunning(),
             'ports' => $this->may(SubuserPermission::AllocationRead) ? $server->allocations()->orderByRaw('id = ? desc', [$server->allocation_id])->orderBy('port')->get() : collect(),
             'databases' => $this->may(SubuserPermission::DatabaseRead) ? $server->databases()->with('host')->get() : collect(),
@@ -495,6 +533,12 @@ class ServerSettings extends Settings
     private static function partOf(Server $server): ?string
     {
         return self::$software ? (self::$software)($server) : null;
+    }
+
+    /** Whether something else can be chosen for the server to run: in a plugin's part, or in what its egg lets its owner set. */
+    public static function chooses(Server $server): bool
+    {
+        return self::partOf($server) !== null || count($server->egg->docker_images) > 1 || $server->egg->variables->contains(fn (EggVariable $one) => $one->user_viewable && $one->user_editable);
     }
 
     /**
@@ -599,7 +643,7 @@ class ServerSettings extends Settings
         [$was, $id] = [...explode(':', $this->asking, 2), ''];
         $this->asking = '';
 
-        return $was === $what ? $this->getRecord()->databases()->find((int) $id) : null;
+        return $was === $what && !$this->databasesHeld() ? $this->getRecord()->databases()->find((int) $id) : null;
     }
 
     private function onDatabase(Database $database, callable $do, string $otherwise): bool
@@ -639,7 +683,7 @@ class ServerSettings extends Settings
     private function allow(SubuserPermission $permission): void
     {
         $server = $this->getRecord();
-        abort_unless($this->may($permission) && (!$server->isInConflictState() || SetUpAgain::alone($server)), 403);
+        abort_unless($this->may($permission) && (!$server->isInConflictState() || self::staysFor($server)), 403);
     }
 
     /** What the software is told, and setting it up again: not while it is being set up, nor where a plugin has the say. */
@@ -647,7 +691,7 @@ class ServerSettings extends Settings
     {
         $this->allow($permission);
         $server = $this->getRecord();
-        abort_if(SetUpAgain::under($server) || self::partOf($server) !== null, 403);
+        abort_if(SetUpAgain::under($server) || $server->status === ServerState::RestoringBackup || self::partOf($server) !== null, 403);
     }
 
     private function say(string $part, string $words, bool $wrong = false): void

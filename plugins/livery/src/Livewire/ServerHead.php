@@ -7,6 +7,7 @@ use App\Enums\ServerState;
 use App\Enums\SubuserPermission;
 use App\Facades\Activity;
 use App\Filament\Server\Pages\Console;
+use App\Filament\Server\Pages\Settings;
 use App\Models\Server;
 use App\Repositories\Daemon\DaemonServerRepository;
 use Illuminate\Contracts\View\View;
@@ -21,6 +22,7 @@ use QuackHost\Livery\Fix;
 use QuackHost\Livery\FollowRestart;
 use QuackHost\Livery\Game;
 use QuackHost\Livery\Login;
+use QuackHost\Livery\NewServer;
 use QuackHost\Livery\People;
 use QuackHost\Livery\Players;
 use QuackHost\Livery\Power;
@@ -28,6 +30,7 @@ use QuackHost\Livery\SetUpAgain;
 use QuackHost\Livery\Standing;
 use QuackHost\Livery\Storage;
 use QuackHost\Livery\Ticks;
+use QuackHost\Livery\Whose;
 
 /**
  * The head of a server's screens, as the drawing's (drawings/plane, components/server-head.astro in design): what it
@@ -44,9 +47,9 @@ use QuackHost\Livery\Ticks;
  * What is wrong with one that runs all the same is said there too, as nothing else on those screens would tell: that its
  * storage is almost full, with the way to Files (Storage), and that it can't keep up, with the way to its console (Ticks).
  *
- * While it runs it says how many are on, whose place is kept until that is known, so nothing moves as it comes. A new
- * server's line says that it was never started, and on every screen but the console, whose foot has it, what its first Start
- * accepts (Eula).
+ * While it runs it says how many are on, in a place kept for it, so nothing moves as it comes; then whose it is, to others,
+ * and last what the line leads to, as that is long. A new server's line says that it was never started, and on every screen
+ * but the console, whose foot has it, what its first Start accepts (Eula).
  *
  * A start that waits for a login to its game's maker (Login) says so there, and leads to the console, where it is given:
  * whoever pressed Start on Files would otherwise see a start that never ends. Stop ends it at once, as nothing is open yet.
@@ -57,8 +60,9 @@ use QuackHost\Livery\Ticks;
  * every two seconds while the server starts or stops, or told by the console's own connection where that is open.
  *
  * It also sees a server taken up by something longer: set up again (SetUpAgain) or restored. Pelican then refuses every
- * screen but the console, the open one's next request too, so whoever is on another is brought there. Settings stays
- * open while a server is set up, and a plugin whose own screen stays open meanwhile says so ($open).
+ * screen but the console, so whoever is on another is brought there, and so is the address of one (Standing). Settings
+ * stays open while a server is set up or restored, and a plugin whose own screen stays open meanwhile says so ($open). One
+ * whose software couldn't be put on leads there, to whoever may set it up again, and a new one's console does it at once.
  *
  * A suspended server's line says why it is, if the reader is told, and its buttons are out of use. One that has ended has
  * no address and nothing to start: its owner has the one way back in their place (Standing). It looks now and then
@@ -69,8 +73,8 @@ class ServerHead extends Component
     /** How long a press is waited for before its state is believed again, in seconds: Wings acts on it a moment later. */
     private const WAIT = 6;
 
-    /** @var array<string, ServerState|ServerState[]> the screens that stay open in a state that closes the rest, by their routes' names */
-    public static array $open = ['filament.server.pages.settings' => SetUpAgain::STATES];
+    /** @var array<string, ServerState|ServerState[]> the screens that stay open in a state that closes the rest, by the word in their address */
+    public static array $open = ['settings' => [...SetUpAgain::STATES, ServerState::RestoringBackup]];
 
     #[Locked]
     public Server $server;
@@ -117,6 +121,10 @@ class ServerHead extends Component
     #[Locked]
     public string $playing = '';
 
+    /** Its game was asked how many are on: without an answer, no place is kept for it any more. */
+    #[Locked]
+    public bool $counted = false;
+
     /** Set up again was pressed, and isn't done. */
     #[Locked]
     public bool $awaiting = false;
@@ -125,9 +133,13 @@ class ServerHead extends Component
     #[Locked]
     public bool $held = false;
 
-    /** It was starting or stopping when last drawn, so how that ended is asked for once more (render). */
+    /** It was starting or stopping when last drawn, so the screen under it is told how that ended (render). */
     #[Locked]
     public bool $settling = false;
+
+    /** That ended with the server down. Whether it crashed is told to the panel a moment later, so the screen is told once more (look). */
+    #[Locked]
+    public bool $fell = false;
 
     public function mount(): void
     {
@@ -184,6 +196,7 @@ class ServerHead extends Component
         $runs = !$this->server->isInConflictState() && $this->server->retrieveStatus() === ContainerStatus::Running;
         $players = $runs ? Players::of($this->server) : null;
         $this->playing = isset($players['playing'], $players['places']) ? "{$players['playing']} of {$players['places']} on" : '';
+        $this->counted = true;
     }
 
     /** Settings renamed it. */
@@ -199,8 +212,12 @@ class ServerHead extends Component
     {
         $this->server->refresh();
         $this->server->forgetStatus();
+        if ($this->fell) {
+            $this->fell = false;
+            $this->dispatch('livery-settled', running: false);
+        }
 
-        if (!$this->onConsole && $this->server->isInConflictState() && !$this->stays()) {
+        if (!self::keeps($this->server, $this->screen())) {
             $this->redirect(Console::getUrl(tenant: $this->server));
         } elseif (Standing::word($this->server) !== $this->standing) {
             // Every part of the page is another now. The browser has the address: Files writes it as folders are opened.
@@ -233,7 +250,14 @@ class ServerHead extends Component
      */
     private function lead(): array
     {
-        $fix = $this->onConsole ? null : Fix::of($this->server);
+        if ($this->onConsole) {
+            return [];
+        }
+        if (in_array($this->server->status, SetUpAgain::FAILED, true)) {
+            return $this->screen() !== 'settings' && SetUpAgain::alone($this->server) && Whose::changes(user(), $this->server)
+                ? ['Set it up again', Settings::getUrl(tenant: $this->server) . '#software'] : [];
+        }
+        $fix = Fix::of($this->server);
 
         return $fix === null || in_array($this->screen(), $fix->on, true) ? [] : $fix->lead;
     }
@@ -244,11 +268,12 @@ class ServerHead extends Component
         return explode('.', $this->route)[3] ?? '';
     }
 
-    /** Whether this screen is one that stays open in the state that closes the rest. */
-    private function stays(): bool
+    /** Whether a screen stays open as the server is now, by the word in its address: its console always does. */
+    public static function keeps(Server $server, string $screen): bool
     {
-        return in_array($this->server->status, Arr::wrap(self::$open[$this->route] ?? []), true)
-            || (Standing::of($this->server) && in_array($this->screen(), Standing::SCREENS, true));
+        return $screen === 'console' || !$server->isInConflictState()
+            || in_array($server->status, Arr::wrap(self::$open[$screen] ?? []), true)
+            || (Standing::of($server) && in_array($screen, Standing::SCREENS, true));
     }
 
     /** By its button, or by what put right what was in its way (Mending). */
@@ -269,6 +294,27 @@ class ServerHead extends Component
     {
         $waits = Login::of($this->server) !== null;
         $this->power('stop', SubuserPermission::ControlStop, $waits ? ContainerStatus::Offline : ContainerStatus::Stopping, $waits);
+    }
+
+    /** "Set up again", at the foot of the log of a new server whose software couldn't be put on. */
+    #[On('livery-again')]
+    public function again(): void
+    {
+        abort_unless(user()?->can(SubuserPermission::SettingsReinstall, $this->server), 403);
+        $this->fault = '';
+        $this->server->refresh();
+
+        // Someone else may have pressed it since it was drawn.
+        if (NewServer::stopped($this->server) && SetUpAgain::alone($this->server)) {
+            $runs = NewServer::runs($this->server);
+            $this->fault = (string) SetUpAgain::begin($this->server, user());
+            if ($this->fault === '') {
+                $this->awaiting = true;
+                $this->dispatch('livery-says', words: People::name(user()) . " began setting up $runs");
+            }
+        }
+        // The foot of the log is another now.
+        $this->dispatch('console-status');
     }
 
     /** "Log in with another account", at the foot of the log of a server whose login's account may not own the game. */
@@ -415,14 +461,13 @@ class ServerHead extends Component
         $standing = Standing::of($this->server);
         $ended = (bool) $standing?->ended;
         $busy = $this->expects !== null || $status->isStartingOrStopping();
-        // A start that ended with the server down: that it crashed is told to the panel a moment after it is down
-        // (Power::crashesFrom), so it is looked at once more.
-        $settles = $this->settling && !$busy && $status->isStartable();
         // The screen under it may have what the start was tried for, or what it ended on.
         if ($this->settling && !$busy) {
+            $this->fell = $status->isStartable();
             $this->dispatch('livery-settled', running: $status === ContainerStatus::Running);
         }
         $this->settling = $busy;
+        $this->fell = $this->fell && !$busy;
         $this->held = $this->server->isInConflictState();
         $free = !$this->server->isInConflictState() && $status !== ContainerStatus::Missing && time() >= $this->deaf;
         $this->forcing = $this->forcing && $free && $status === ContainerStatus::Stopping;
@@ -442,11 +487,11 @@ class ServerHead extends Component
 
         return view('livery::server-head', [
             'counts' => $counts,
-            'room' => $counts && Players::counts($this->server),
+            'room' => $counts && !$this->counted && Players::counts($this->server),
             'word' => $word,
             'color' => $color,
             'main' => $busy || !$status->isStartable() || !(Fix::stands($this->server) || Login::refused($this->server)),
-            'lead' => $free && !$busy && !$standing && $status->isStartable() ? $this->lead() : [],
+            'lead' => !$standing && (in_array($this->server->status, SetUpAgain::FAILED, true) || ($free && !$busy && $status->isStartable())) ? $this->lead() : [],
             'almost' => $free && !$standing && !in_array($this->screen(), ['console', 'files'], true) && Storage::room($this->server) === 'little' ? Storage::files($this->server, user()) : null,
             'slow' => $free && !$this->onConsole && $status === ContainerStatus::Running && Ticks::slow($this->server),
             'lost' => $lost,
@@ -461,7 +506,7 @@ class ServerHead extends Component
             'back' => $standing?->back,
             'look' => match (true) {
                 $standing !== null => '30s',
-                $busy, $settles => '2s',
+                $busy, $this->fell => '2s',
                 $this->awaiting, in_array($this->server->status, [ServerState::Installing, ServerState::RestoringBackup], true) => '5s',
                 default => null,
             },

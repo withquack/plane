@@ -5,7 +5,6 @@
      whole screen under the strip, rows 48px tall, the current one with the lighter fill and the orange rail, beside a screen
      what waits for the reader there, and last the list of servers, in words, as the goose alone leads there meanwhile. Drawn
      whole by the server, so nothing in it waits for a script but the two menus. --}}
-@php($at = $screens->firstWhere('current', true))
 <div class="lv-nav-ctn">
     <header
         class="lv-nav"
@@ -18,8 +17,8 @@
             <a {{ \Filament\Support\generate_href_html(filament()->getHomeUrl()) }} @class(['lv-item', 'lv-home', 'lv-home-goose' => $screens->isNotEmpty()])>@include('livery::brand')</a>
 
             @if ($screens->isNotEmpty())
-                <button type="button" x-ref="menuButton" class="lv-item lv-nav-menu-btn" aria-label="{{ $at ? "{$at['label']}, and this server's other screens" : "This server's screens" }}" aria-controls="lv-screen-menu" aria-expanded="false" x-bind:aria-expanded="menu" x-on:click="menu = ! menu">
-                    {{ $at['label'] ?? 'Screens' }}
+                <button type="button" x-ref="menuButton" class="lv-item lv-nav-menu-btn" aria-label="{{ $name !== '' ? "$name, and this server's other screens" : "This server's screens" }}" aria-controls="lv-screen-menu" aria-expanded="false" x-bind:aria-expanded="menu" x-on:click="menu = ! menu">
+                    {{ $name ?: 'Screens' }}
                     {{ \QuackHost\Livery\Icon::of('chevron-down') }}
                 </button>
             @endif

@@ -24,6 +24,7 @@ use App\Filament\Server\Resources\Schedules\Pages\ListSchedules;
 use App\Filament\Server\Resources\Subusers\Pages\ListSubusers;
 use App\Filament\Server\Resources\Subusers\SubuserResource;
 use App\Filament\Server\Resources\Webhooks\WebhookResource;
+use App\Listeners\Server\ServerInstalledListener;
 use App\Models\Backup;
 use App\Models\Server;
 use App\Models\User;
@@ -60,6 +61,7 @@ use QuackHost\Livery\Admin;
 use QuackHost\Livery\Features;
 use QuackHost\Livery\HostCookies;
 use QuackHost\Livery\Icon;
+use QuackHost\Livery\InstallNotice;
 use QuackHost\Livery\Language;
 use QuackHost\Livery\LiveryAvatar;
 use QuackHost\Livery\Livewire\Corner;
@@ -140,6 +142,10 @@ class LiveryProvider extends ServiceProvider
         $this->app->bind(AdminListEggs::class, AdminEggs::class);
         $this->app->bind(AdminListPlugins::class, AdminPlugins::class);
         $this->app->bind(AdminListLogs::class, AdminLogs::class);
+
+        // Who is told that a server was installed. A plugin that has put a listener of its own there, on top of this one,
+        // may have come first.
+        $this->app->bindIf(ServerInstalledListener::class, InstallNotice::class);
 
         // Logged out, the browser goes where the panel's config says (config/livery.php): the account's own log out, at
         // the provider the login page sends everyone to, so the next visit asks for the password again instead of
@@ -289,7 +295,7 @@ class LiveryProvider extends ServiceProvider
         // A schedule whose run lost its next step, as when the machine fell over between two, runs again at its next time.
         $this->callAfterResolving(Scheduling::class, fn (Scheduling $scheduling) => $scheduling->call(Schedules::letGo(...))->everyTenMinutes());
 
-        // Setting a server up again goes on as Wings says each step is done, without the page (SetUpAgain).
+        // Setting a server up again goes on as Wings says each step is done, without the page (SetUpAgain, InstallNotice).
         SetUpAgain::boot();
 
         // A game whose maker wants a login first: each start that asks for one is watched (Login).

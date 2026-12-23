@@ -161,11 +161,10 @@ final class Login
 
         $last = Power::last($server);
         if ($last?->event === self::MISSED) {
-            $at = Carbon::instance($last->timestamp)->setTimezone(user()->timezone ?? 'UTC');
             $minutes = (int) ($last->properties['minutes'] ?? 0);
 
             return ['of' => (string) $last->id, 'says' => "Nobody logged in to {$game['name']}" . ($minutes ? " in $minutes minutes" : '')
-                . ', so the server stopped ' . ($at->isToday() ? "at {$at->format('H:i:s')}" : Power::when($at)) . '. Its next start asks again'];
+                . ', so the server stopped ' . Power::exactly($last->timestamp) . '. Its next start asks again'];
         }
 
         if (!self::refused($server)) {

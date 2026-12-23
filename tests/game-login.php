@@ -373,7 +373,7 @@ try {
     [$wings['killed'], $wings['states'][$server->uuid]] = ['offline', 'offline'];
     $results['and is a stop in the server\'s activity, not a kill'] = $acts($server, 'server:power.stop')->count() === 1 && $acts($server, 'server:power.kill')->count() === 0;
     $page = $open($owner, $server);
-    $results['it is Stopped then, by whoever pressed it'] = str_contains($page->head, 'Stopped at 05:33') && $page->asks === '' && $page->cause === '' ?: $page->head;
+    $results['it is Stopped then, by whoever pressed it'] = str_contains($page->head, "Stopped by $owner->username at 05:33") && $page->asks === '' && $page->cause === '' ?: $page->head;
     $results['and its next start asks again'] = $page->foot === 'It has never run. Starting it the first time asks for a Hytale login, with an account that owns the game.' ?: $page->foot;
     $results['the look at the start that was stopped comes to nothing'] = (function () use ($jobs, $works, $queued, $sent) {
         $works($jobs[0]);

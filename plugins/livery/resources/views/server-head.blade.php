@@ -21,9 +21,13 @@
             @if ($playing !== '')
                 <span>{{ $playing }}</span>
             @elseif ($room)
-                {{-- Its place from the first frame: on a phone it can take a line to itself, and all under it would move. --}}
+                {{-- Its place from the first frame: on a phone it may have a line to itself, and all after it would move. --}}
                 <span class="lv-head-room" aria-hidden="true">0 of 20 on</span>
             @endif
+            @if ($owner)
+                <span class="lv-head-owner"><span>{{ $owner }}</span>'s server</span>
+            @endif
+            {{-- What it leads to is long, and comes after all that. --}}
             @if ($lead)
                 <a href="{{ $lead[1] }}" class="lv-link">{{ $lead[0] }}</a>
             @endif
@@ -35,9 +39,6 @@
             @endif
             @if ($accepts && ! $onConsole)
                 <span>Starting it accepts the <a href="{{ \QuackHost\Livery\Eula::URL }}" class="lv-link">Minecraft EULA</a></span>
-            @endif
-            @if ($owner)
-                <span>{{ $owner }}'s server</span>
             @endif
             @if ($needs)
                 <a {{ \Filament\Support\generate_href_html(\App\Filament\Server\Pages\Console::getUrl(panel: 'server', tenant: $server)) }} class="lv-link">Needs a {{ $needs }} login</a>

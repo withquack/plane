@@ -13,6 +13,7 @@ $kernel = $app->make(Illuminate\Contracts\Http\Kernel::class);
 $app->instance('request', Illuminate\Http\Request::create('/'));
 $kernel->bootstrap();
 
+use App\Enums\SubuserPermission;
 use App\Models\Allocation;
 use App\Models\Egg;
 use App\Models\Node;
@@ -26,6 +27,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use QuackHost\Livery\Pages\AllServers;
+use QuackHost\Livery\Whose;
 
 config(['cache.default' => 'array', 'app.debug' => false]);
 Illuminate\Support\Facades\Cache::setDefaultDriver('array');
@@ -139,6 +141,18 @@ try {
     $results['in a server\'s menu, the way back says Servers to an administrator, and Your servers to its owner'] = preg_match('~lv-screen-menu-last">Servers</a>~', $screen) === 1 && preg_match('~lv-screen-menu-last">Your servers</a>~', $get($customer, "/server/$mine->uuid_short/staff")->getContent()) === 1;
     $nobody = $get($bare, '/all')->getContent();
     $results['one with no server of their own has everyone\'s, and no switch'] = $to($bare, '/') === '/all' && $to($bare, '/?list=yours') === '/all' && !str_contains($nobody, 'aria-label="Whose servers"') && str_contains($nobody, 'Harbor Lights') && str_contains($nobody, 'fi-header-heading');
+
+    /* What a server runs ------------------------------------------------------------------------------------------------ */
+
+    $given = function (string ...$permissions) use ($customer, $harbor) {
+        Subuser::query()->where('user_id', $customer->id)->delete();
+        Subuser::query()->create(['user_id' => $customer->id, 'server_id' => $harbor->id, 'permissions' => $permissions]);
+
+        return Whose::changes($customer, $harbor->fresh());
+    };
+    $results['what a server runs is its owner\'s to change, and of whoever has that from them'] = Whose::changes($marina, $harbor) && !$given('websocket.connect', 'backup.restore') && $given('settings.reinstall') && !Whose::changes(null, $harbor);
+    Subuser::query()->where('user_id', $customer->id)->delete();
+    $results['one of us, whose role lets them, reads whose it is to do'] = $admin->can(SubuserPermission::SettingsReinstall, $harbor) && !Whose::changes($admin, $harbor) && Whose::changes($admin, $roost);
 
     /* Its rows ---------------------------------------------------------------------------------------------------------- */
 

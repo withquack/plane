@@ -154,7 +154,7 @@ $open = function (User $user, ?Server $server = null, string $screen = 'console'
         'all' => html_entity_decode($html, ENT_QUOTES),
         'head' => $text($part('<header[^>]* class="lv-head', '</header>')),
         'figures' => implode(' ', array_map(fn (array $one) => str_contains($one[2], 'hidden') ? "($one[1])" : $one[1], $figures)),
-        'follows' => preg_match('#ticks: (.*?),\n#', $script, $match) ? json_decode('"' . trim($match[1], "'") . '"') : '',
+        'follows' => preg_match('#ticks: (.*?),\r?\n#', $script, $match) ? json_decode('"' . trim($match[1], "'") . '"') : '',
         'slow' => $slow,
         'says' => $text($slow),
     ];

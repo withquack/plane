@@ -701,8 +701,15 @@ const files = () => {
             return `${what} Unzipped, ${into[1] ? `it stands as ${into[0]}` : `what is in it stands in ${into[0]}/`}, beside it.`;
         },
 
+        /** Whether what is open is of the server's own software, or holds some of it (Game::startsBy). */
+        itself() {
+            const way = this.open ? this.openPath() : this.path.join('/');
+            return way !== '' && this.about.starts.some((one) => `${one}/`.startsWith(`${way}/`));
+        },
+
         question() {
             if (this.asking === 'leave') return `${this.open?.name} has changes that aren't saved.`;
+            if (this.itself()) return `Delete ${this.title()}? It is the server's own software, and the server can't start without it. ${this.about.again}`;
             if (this.open) return `Delete ${this.open.name}? It is gone for good, unless a backup has it.`;
             const count = this.entries.length;
             return count

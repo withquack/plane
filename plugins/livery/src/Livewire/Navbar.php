@@ -21,7 +21,9 @@ use Illuminate\Support\Collection;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Component;
+use QuackHost\Livery\Fix;
 use QuackHost\Livery\Login;
+use QuackHost\Livery\NewServer;
 use QuackHost\Livery\Pages\ServerSettings;
 use QuackHost\Livery\Standing;
 
@@ -47,13 +49,13 @@ class Navbar extends Component implements HasActions, HasSchemas
     /** A server's screens, by the last part of their address, in the order of the strip. */
     private const SCREENS = ['console', 'files', 'plugins', 'mods', 'worlds', 'backups', 'schedules', 'players', 'staff', 'settings'];
 
-    /** A screen reached from another, which the strip marks as current while it is open. */
+    /** A screen reached from another, which the strip marks as current while it is open, and the menu's button names. */
     private const UNDER = ['modpack' => ['plugins', 'mods'], 'migrate' => ['worlds']];
 
     /** Pelican's pages that are part of another screen here, and the ones QuackPlane leaves out. */
     private const LEFT_OUT = ['startup', 'ports', 'databases', 'activities', 'webhooks', 'mounts'];
 
-    /** Those that say what waits for the reader there, as their page's badge, in words: "1 update", "2 asking to join". */
+    /** Those whose page counts what waits for the reader there, as its badge, in words: "1 update", "2 asking to join". */
     private const NOTED = ['plugins', 'mods', 'players'];
 
     private ?Collection $screens = null;
@@ -67,13 +69,21 @@ class Navbar extends Component implements HasActions, HasSchemas
         $this->here = self::screenOf(request()->url());
     }
 
-    /** A server renamed on Settings dispatches this, as a saved account does, so the new name shows here at once. */
+    /**
+     * A server renamed on Settings dispatches the first, as a saved account does, so the new name shows here at once; and
+     * what puts right what was in the way of a start the other, as the menu says so until then.
+     */
     #[On('refresh-topbar')]
+    #[On('livery-mends')]
     public function refresh(): void {}
 
     public function render(): View
     {
-        return view('livery::navbar', ['server' => Filament::getTenant(), 'screens' => $this->screens()]);
+        return view('livery::navbar', [
+            'server' => Filament::getTenant(),
+            'screens' => $this->screens(),
+            'name' => isset(self::UNDER[$this->here]) ? ucfirst($this->here) : ($this->screens()->firstWhere('current', true)['label'] ?? ''),
+        ]);
     }
 
     /** How many of a server's screens the number keys open, for the account menu's line on keys. */
@@ -107,8 +117,7 @@ class Navbar extends Component implements HasActions, HasSchemas
         $current = self::UNDER[$this->here] ?? [$this->here];
         $server = Filament::getTenant();
         $standing = Standing::of($server) !== null;
-        // Beside Console, where it is given.
-        $login = $server instanceof Server ? Login::of($server)?->to : null;
+        $waits = $server instanceof Server ? self::waits($server) : [];
 
         // Pelican takes these two away from a server it holds, for whatever reason: a page in their place may stay open.
         if ($server instanceof Server && $server->isInConflictState()) {
@@ -125,17 +134,31 @@ class Navbar extends Component implements HasActions, HasSchemas
         return $items
             ->map(fn (NavigationItem $item) => ['screen' => self::screenOf((string) $item->getUrl()), 'item' => $item])
             ->reject(fn (array $item) => $item['screen'] === '' || in_array($item['screen'], self::LEFT_OUT, true) || ($standing && !in_array($item['screen'], Standing::SCREENS, true)))
-            ->map(fn (array $item) => ['screen' => $item['screen'], 'label' => $item['item']->getLabel(), 'url' => $item['item']->getUrl(), 'note' => match (true) {
-                $item['screen'] === 'console' && $login !== null => "Needs a $login login",
-                in_array($item['screen'], self::NOTED, true) => (string) $item['item']->getBadge(),
-                default => '',
-            }])
+            ->map(fn (array $item) => ['screen' => $item['screen'], 'label' => $item['item']->getLabel(), 'url' => $item['item']->getUrl(),
+                'note' => $waits[$item['screen']] ?? (in_array($item['screen'], self::NOTED, true) ? (string) $item['item']->getBadge() : '')])
             // Filament asks Pelican's own page who may open it, which lets everyone into Settings; ours has the say.
             ->reject(fn (array $item) => $item['screen'] === 'settings' && !ServerSettings::canAccess())
             // A page some other plugin adds stands after ours, rather than nowhere.
             ->sortBy(fn (array $item) => ($at = array_search($item['screen'], self::SCREENS, true)) === false ? count(self::SCREENS) : $at)
             ->map(fn (array $item) => ['label' => $item['label'], 'url' => $item['url'], 'note' => $item['note'], 'current' => in_array($item['screen'], $current, true)])
             ->values();
+    }
+
+    /**
+     * What a server's next start waits for, beside the screen where that is given or put right: a login on Console, the
+     * software of a new one on Settings, and what else there is to do on a server that is down (Fix).
+     *
+     * @return array<string, string> by the last part of the screen's address
+     */
+    private static function waits(Server $server): array
+    {
+        $login = Login::of($server)?->to;
+
+        return ($login === null ? [] : ['console' => "Needs a $login login"]) + match (true) {
+            NewServer::stopped($server) => ['settings' => 'Setup stopped'],
+            !$server->isInConflictState() && $server->retrieveStatus()->isStartable() => array_fill_keys(Fix::of($server)?->todo ?? [], 'Something to do'),
+            default => [],
+        };
     }
 
     /** "files" of /server/fa18324b/files/edit/server.properties; nothing of an address that is no server's. */

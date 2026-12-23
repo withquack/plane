@@ -4,9 +4,12 @@ namespace QuackHost\Livery;
 
 use App\Models\Allocation;
 use App\Models\Server;
+use App\Services\Servers\StartupCommandService;
+use Illuminate\Support\Str;
 
 /**
- * What a server's players call its game, and the address they join it by, as they type it (config/livery.php, games).
+ * What a server's players call its game, the address they join it by, as they type it, and which of its files are the
+ * game's own (config/livery.php, games).
  */
 final class Game
 {
@@ -33,6 +36,32 @@ final class Game
             (isset($game['saves']) ? "Up to about {$game['saves']} minutes of play is lost" : 'What players did since the last save is lost') . ', and the world can be damaged if it is still saving.',
             'A big world can take a minute or more to save, so give it that first.',
         ];
+    }
+
+    /**
+     * The files and folders of its own software that a server can't start without, by their way from its top folder: what
+     * its start command runs, and what else its game names (starts). None for an egg we know no game of, whose files are
+     * its owner's for all we know.
+     *
+     * @return string[]
+     */
+    public static function startsBy(Server $server): array
+    {
+        $game = config("livery.games.{$server->egg->uuid}");
+        if (!$game) {
+            return [];
+        }
+        preg_match_all('#(?<=^|\s)(?:-jar\s+|bash\s+|@|\./)(?<file>[\w./+-]+)#', app(StartupCommandService::class)->handle($server), $runs);
+
+        return array_values(array_unique([...$runs['file'], ...$game['starts'] ?? []]));
+    }
+
+    /** What the port players join it by is for, beside it: "Minecraft: players join here". An egg we know no game of has it without a name. */
+    public static function joined(Server $server): string
+    {
+        $game = config("livery.games.{$server->egg->uuid}.name");
+
+        return $game ? Str::before($game, ':') . ': players join here' : 'Players join here';
     }
 
     /** The address a player types, the port in it only where the game asks for it there. */

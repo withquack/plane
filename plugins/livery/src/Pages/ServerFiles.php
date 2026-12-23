@@ -26,9 +26,11 @@ use Livewire\Attributes\Async;
 use Livewire\Attributes\Renderless;
 use QuackHost\Livery\Fix;
 use QuackHost\Livery\Game;
+use QuackHost\Livery\People;
 use QuackHost\Livery\Standing;
 use QuackHost\Livery\Storage;
 use QuackHost\Livery\SweepDownload;
+use QuackHost\Livery\Whose;
 
 /**
  * Files, as the drawing has it (drawings/plane, servers/[id]/files.astro in design): the folder on the left, the file
@@ -46,6 +48,9 @@ use QuackHost\Livery\SweepDownload;
  *
  * Where one of them, or all they take, keeps the server from starting (Fix), it is said here as well, and put right here.
  * So is that they are about to take all there is (Storage), and in both what takes the most.
+ *
+ * The server's own software is here too (Game::startsBy). It runs on without it, and can't start once it is stopped, so
+ * deleting it says first what it is and what brings it back; and it keeps the name it is started by.
  */
 class ServerFiles extends ListFiles
 {
@@ -204,7 +209,7 @@ class ServerFiles extends ListFiles
 
         return $this->attempt("$from wasn't renamed", function () use ($path, $from, $to, $folder) {
             if ($from !== $to) {
-                if ($fault = $this->nameWrong($path, $to, $folder)) {
+                if ($fault = $this->starts("$path/$from") ? 'The server is started by this name, so it stays.' : $this->nameWrong($path, $to, $folder)) {
                     return ['fault' => $fault];
                 }
 
@@ -228,6 +233,10 @@ class ServerFiles extends ListFiles
         return $this->attempt("$name wasn't deleted", function () use ($path, $name) {
             $this->wings()->deleteFiles(self::clean($path), [$name]);
             Activity::event('server:file.delete')->property('directory', self::clean($path))->property('files', $name)->log();
+            // It can't start without that, and says so from now on (changed()).
+            if ($this->starts("$path/$name")) {
+                Fix::look($this->server(), again: true);
+            }
 
             return $this->listing($path);
         });
@@ -398,6 +407,9 @@ class ServerFiles extends ListFiles
                 'download' => parse_url(DownloadFiles::getUrl(['path' => '-']), PHP_URL_PATH),
                 'uploadLimit' => self::bytes($server->node->upload_size * 1024 * 1024),
                 'editLimit' => self::bytes($this->editLimit()),
+                // What the server is started by, and what is said of it before it is deleted.
+                'starts' => Game::startsBy($server),
+                'again' => Whose::changes(user(), $server) ? 'Set up again, in Settings, brings it back.' : People::name($server->user) . ' can bring it back, in Settings.',
             ],
             'may' => $may,
             // What is drawn: a suspended server's buttons for changes stay where they were, out of use until it is back.
@@ -572,6 +584,14 @@ class ServerFiles extends ListFiles
             $this->has($path, $name) => "There is already a $name here: give it another name.",
             default => '',
         };
+    }
+
+    /** Whether something is of the server's own software, which it is started by, or holds some of that. */
+    private function starts(string $path): bool
+    {
+        $path = implode('/', self::steps($path));
+
+        return array_filter(Game::startsBy($this->server()), fn (string $one) => str_starts_with("$one/", "$path/")) !== [];
     }
 
     /** Asked of Wings itself, as it writes a new file over one of the same name without a word. */

@@ -21,6 +21,9 @@ final class Power
     /** @var ?Closure(Server): ?DateTimeInterface */
     private static ?Closure $crashes = null;
 
+    /** @var array<int, Closure(Server): ?array{0: ?DateTimeInterface, 1: string}> */
+    private static array $does = [];
+
     /**
      * Wings says "offline" of a server that crashed and of one that was stopped. It tells the panel each change as it
      * happens, though, so a plugin that listens says when a server last crashed, if it has not run or been stopped since
@@ -31,6 +34,26 @@ final class Power
     public static function crashesFrom(Closure $tell): void
     {
         self::$crashes = $tell;
+    }
+
+    /**
+     * What a plugin does to a server that holds it meanwhile, as changing its software or restoring a backup does, in the
+     * words of its head's line: while it goes on, what that is, without a moment ("Changing Java 21 to Java 25, from
+     * 01:28"), and then what it came to, with when ("Changed to Java 25 at 01:28"), until its power is next pressed.
+     *
+     * @param Closure(Server): ?array{0: ?DateTimeInterface, 1: string} $tell
+     */
+    public static function doneFrom(Closure $tell): void
+    {
+        self::$does[] = $tell;
+    }
+
+    /** @return ?array{0: ?DateTimeInterface, 1: string} what is being done to it now, or else the last that was */
+    private static function done(Server $server): ?array
+    {
+        $all = collect([SetUpAgain::told(...), ...self::$does])->map(fn (Closure $tell) => $tell($server))->filter();
+
+        return $all->first(fn (array $one) => $one[0] === null) ?? $all->sortByDesc(fn (array $one) => $one[0]->getTimestamp())->first();
     }
 
     /** When a server that is down crashed; nothing for one that was stopped, or that is anything but down. */
@@ -69,10 +92,12 @@ final class Power
 
     /**
      * "Up since 01:23", from how long Wings says it has run; "Gus pressed Start at 01:29", on its way up or down;
-     * "Crashed at 00:52"; "Stopped yesterday at 22:14", when the last thing anyone did to its power was to stop it,
-     * "Stopped at 01:49: nobody logged in to Hytale" (Login), and "Stopped at 01:29, as its storage is full" (Storage). A
+     * "Crashed at 00:52"; "Stopped by Gus yesterday at 22:14", when the last thing anyone did to its power was to stop it,
+     * without a name where a schedule did, "Stopped at 01:49: nobody logged in to Hytale" (Login), and "Stopped at 01:29, as
+     * its storage is full" (Storage). A
      * suspended server's or an ended one's own line (Standing), which its machine isn't asked for, and a new one's
-     * (NewServer). Nothing where none is known.
+     * (NewServer). What holds it, or did last, where that is known (doneFrom), and when its set-up stopped. Nothing where
+     * none is known.
      */
     public static function since(Server $server, ContainerStatus $status): ?string
     {
@@ -84,7 +109,17 @@ final class Power
             return NewServer::since($server);
         }
 
-        if ($server->isInConflictState() || $status === ContainerStatus::Missing) {
+        if (in_array($server->status, [ServerState::InstallFailed, ServerState::ReinstallFailed], true)) {
+            return $server->installed_at ? 'Setup stopped ' . self::when($server->installed_at, 'at ') : null;
+        }
+
+        if ($server->isInConflictState()) {
+            [$at, $does] = self::done($server) ?? [null, null];
+
+            return $at === null ? $does : null;
+        }
+
+        if ($status === ContainerStatus::Missing) {
             return null;
         }
 
@@ -94,41 +129,57 @@ final class Power
             return $uptime > 0 ? 'Up since ' . self::when(now()->subMillis($uptime)) : null;
         }
 
+        // What is being done to it, or was since anyone last pressed one of its buttons, after which it may start by itself.
+        $last = self::last($server);
+        [$at, $did] = self::done($server) ?? [null, null];
+        if ($at !== null && $last && Carbon::instance($last->timestamp)->greaterThan($at)) {
+            $did = null;
+        }
+
         if (!$status->isStartable()) {
-            return self::pressed($server);
+            return $did ?? self::pressed($last);
         }
 
         if ($crashed = self::crashed($server, $status)) {
             return 'Crashed ' . self::when($crashed, 'at ');
         }
 
-        if ($stopped = Storage::stopped($server)) {
+        $stopped = Storage::stopped($server);
+        if ($stopped !== null && ($did === null || $stopped->greaterThan($at))) {
             return 'Stopped ' . self::when($stopped, 'at ') . ', as its storage ' . (Storage::full($server) === null ? 'was' : 'is') . ' full';
+        }
+
+        if ($did !== null) {
+            return $did;
         }
 
         if (NewServer::waits($server)) {
             return NewServer::since($server);
         }
 
-        $last = self::last($server);
-
         return match ($last?->event) {
-            'server:power.stop', 'server:power.kill' => 'Stopped ' . self::when($last->timestamp, 'at '),
+            'server:power.stop', 'server:power.kill' => 'Stopped ' . (($by = self::presser($last)) === null ? '' : "by $by ") . self::when($last->timestamp, 'at '),
             Login::MISSED => 'Stopped ' . self::when($last->timestamp, 'at ') . ": nobody logged in to {$last->properties['to']}",
             default => null,
         };
     }
 
-    /** Who pressed what, for as long as it can still be under way from that. Nothing of what a schedule or its machine began, or a program with a key. */
-    private static function pressed(Server $server): ?string
+    /** Who pressed what, for as long as it can still be under way from that. */
+    private static function pressed(?ActivityLog $last): ?string
     {
-        $last = self::last($server);
         $button = ['server:power.start' => 'Start', 'server:power.restart' => 'Restart', 'server:power.stop' => 'Stop'][$last?->event] ?? null;
-        if (!$button || $last->api_key_id !== null || !$last->actor instanceof User || Carbon::instance($last->timestamp)->isBefore(now()->subMinutes(30))) {
+        if (!$button || Carbon::instance($last->timestamp)->isBefore(now()->subMinutes(30))) {
             return null;
         }
+        $by = self::presser($last);
 
-        return People::name($last->actor) . " pressed $button " . self::when($last->timestamp, 'at ');
+        return $by === null ? null : "$by pressed $button " . self::when($last->timestamp, 'at ');
+    }
+
+    /** By whose hand it was. Nobody's where a schedule or its machine began it, or a program with a key. */
+    private static function presser(ActivityLog $last): ?string
+    {
+        return $last->api_key_id === null && $last->actor instanceof User ? People::name($last->actor) : null;
     }
 
     /** Whether the stop under way is a restart's, after which the server starts again: Wings gives one ten minutes. */
@@ -180,5 +231,13 @@ final class Power
             $time->greaterThan($now->copy()->subDays(6)) => $time->format('l') . ' at ' . $time->format('H:i'),
             default => ($today === '' ? '' : 'on ') . $time->format($time->isSameYear($now) ? 'F j' : 'F j, Y') . ' at ' . $time->format('H:i'),
         };
+    }
+
+    /** The same for the log, whose times have their seconds: "at 01:23:07" today. */
+    public static function exactly(Carbon|DateTimeInterface $time): string
+    {
+        $its = Carbon::instance($time)->setTimezone(user()->timezone ?? 'UTC');
+
+        return $its->isToday() ? 'at ' . $its->format('H:i:s') : self::when($its, 'at ');
     }
 }

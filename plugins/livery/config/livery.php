@@ -19,19 +19,20 @@ return [
     // saves its world by itself, in minutes, as it ships, which is the most play a forced stop can lose (Minecraft's 6000
     // ticks, Valheim's 1800 seconds); left out where the game gives no figure we are sure of. And, where the game's maker
     // wants whoever runs a server logged in before anyone can join it (Login.php), the page for that, up to the code the
-    // server's log gives, the file the server keeps the login in, and how many days each start renews it for. An egg not
+    // server's log gives, the file the server keeps the login in, and how many days each start renews it for. And what of
+    // its files, beside what its start command runs, is its own software, which it can't start without (starts). An egg not
     // named here goes by its own name, with its port in its address, and has files but no world we know of.
     'games' => [
-        // Paper, Fabric, NeoForge and Forge
+        // Paper, Fabric, NeoForge and Forge. Paper puts its libraries there again at each start; Fabric's jar starts Minecraft's.
         '5da37ef6-58da-4169-90a6-e683e1721247' => ['name' => 'Minecraft: Java Edition', 'port' => 25565, 'says' => 'own', 'saves' => 5],
-        '78b02ebb-fec8-49c5-943c-ca4aa117b693' => ['name' => 'Minecraft: Java Edition', 'port' => 25565, 'says' => 'own', 'saves' => 5],
-        '28e62947-18cc-4f5e-8b49-8dac9476bda9' => ['name' => 'Minecraft: Java Edition', 'port' => 25565, 'says' => 'own', 'saves' => 5],
-        '1a8f6e1b-03d6-4db0-b9ef-f989c7a0cfcd' => ['name' => 'Minecraft: Java Edition', 'port' => 25565, 'says' => 'own', 'saves' => 5],
+        '78b02ebb-fec8-49c5-943c-ca4aa117b693' => ['name' => 'Minecraft: Java Edition', 'port' => 25565, 'says' => 'own', 'saves' => 5, 'starts' => ['minecraft-server.jar', 'libraries']],
+        '28e62947-18cc-4f5e-8b49-8dac9476bda9' => ['name' => 'Minecraft: Java Edition', 'port' => 25565, 'says' => 'own', 'saves' => 5, 'starts' => ['libraries']],
+        '1a8f6e1b-03d6-4db0-b9ef-f989c7a0cfcd' => ['name' => 'Minecraft: Java Edition', 'port' => 25565, 'says' => 'own', 'saves' => 5, 'starts' => ['libraries']],
         'a03036b8-8c1b-4c8a-80be-018baad3dcaf' => ['name' => 'Minecraft: Bedrock Edition', 'port' => 19132, 'says' => 'apart'],
         'e83700ed-d145-454a-add1-230e027c72ee' => ['name' => 'Terraria', 'port' => 7777, 'says' => 'own'],
         '6dfb0986-d542-47a4-aea6-c89255926d64' => ['name' => 'Hytale', 'port' => 5520, 'says' => 'with', 'login' => [
             'page' => 'https://oauth.accounts.hytale.com/oauth2/device/verify?user_code=', 'keeps' => '.hytale-auth.json', 'days' => 30,
         ]],
-        'af693402-1618-49e0-8678-0818aae9b92e' => ['name' => 'Valheim', 'port' => 2456, 'says' => 'with', 'saves' => 30],
+        'af693402-1618-49e0-8678-0818aae9b92e' => ['name' => 'Valheim', 'port' => 2456, 'says' => 'with', 'saves' => 30, 'starts' => ['valheim_server_Data']],
     ],
 ];

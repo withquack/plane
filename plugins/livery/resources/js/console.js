@@ -21,7 +21,9 @@
  *
  * A server that goes down by itself is started again once by its machine, which says so in words for whoever runs the
  * machine. QuackPlane says it in its own, in their place, and under the log's last line why the server crashed, or got no
- * further than its login, where that is known. A line about that login has the part under the log drawn anew.
+ * further than its login, where that is known. A line about that login has the part under the log drawn anew. And under a
+ * start that Paper made without some of the plugins it says which and why, as Paper's own words of that are far up in the
+ * log, for whoever made them.
  */
 
 /** How many lines are kept: more than anyone scrolls through, and few enough to stay quick. */
@@ -45,6 +47,22 @@ const LEAST = 10 * 1000;
 const FOOT = 8;
 /** How much of the log's foot a new server's picture has for itself, in pixels: once lines reach it, it is gone. */
 const CORNER = 240;
+/**
+ * What Paper writes right after its stamp, where no player's own words are: as it starts, with the Minecraft it runs; of a
+ * plugin it goes on without, by its jar; and once it has started.
+ */
+const PAPER = '^\\[[^\\]]+\\](?: \\[[^\\]]+\\])?: ';
+const STARTS = new RegExp(`${PAPER}Starting minecraft server version (\\S+)$`);
+const LEAVES = new RegExp(`${PAPER}(?:\\[ModernPluginLoadingStrategy\\] )?Could not load (?:plugin )?'(?:plugins/)?([^'/]+)\\.jar' in (?:folder )?'plugins'$`);
+const STARTED = new RegExp(`${PAPER}Done \\([\\d.,]+s\\)!`);
+/** And on the line under such a plugin why: what it needs, in the words of now or of before, the Java it was made with, or that it is made for a later Minecraft. */
+const LACKS = /^org\.bukkit\.plugin\.UnknownDependencyException: (?:Unknown\/missing dependency plugins: \[([^\]]+)\].* to run '([^']+)'|(\S+)$)/;
+const NEWER = /^(?:org\.bukkit\.plugin\.InvalidPluginException: )?java\.lang\.UnsupportedClassVersionError: .*?\(class file version (\d+)/;
+const LATER = /^org\.bukkit\.plugin\.InvalidPluginException: Unsupported API version /;
+/** What a jar's name has beside its plugin's, at its end: its versions, and the software it is for. */
+const BESIDE = [/[-_ ]+v?\d[\w.+-]*$/i, /[-_ +]+mc\d[\w.+-]*$/i, /[-_ ]+(bukkit|spigot|paper|purpur|folia|plugin)$/i];
+/** How long after a start is done that is said here too, before what it was made without is, in milliseconds. */
+const RUNS = 1000;
 /** What Wings closes the connection to a suspended server with. */
 const SUSPENDED = 4409;
 /** How long after it is asked for the log is there, in milliseconds. */
@@ -329,7 +347,7 @@ const makeLog = (root, clock) => {
     let timer = 0;
     let unseen = 0;
     let away = false;
-    /** Whether it was at its foot when it last moved, and how tall it was. */
+    /** Whether it was at its foot when it last moved, and how tall it was when it was last put there. */
     let foot = true;
     let tall = 0;
 
@@ -424,7 +442,9 @@ const makeLog = (root, clock) => {
     };
 
     log.addEventListener('scroll', () => {
-        foot = atFoot();
+        // A line that came is told of a frame later. Is the log of another height by then, it was what stands under it that
+        // came or went, and nobody's scrolling: it keeps to its foot (settle).
+        foot = atFoot() || (foot && log.clientHeight !== tall);
         if ((!unseen && !away) || !foot) return;
         unseen = 0;
         away = false;
@@ -1063,6 +1083,61 @@ const makeOffer = (root, send, lines) => {
     };
 };
 
+/* What Paper starts without ------------------------------------------------------------------------------------------- */
+
+const listed = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]);
+
+/** A plugin's name, by its jar's: LuckPerms-Bukkit-5.4.141 is LuckPerms. */
+const bareName = (jar) => {
+    let [name, before] = [jar, ''];
+    while (name && name !== before) {
+        before = name;
+        name = BESIDE.reduce((shorter, part) => shorter.replace(part, ''), name);
+    }
+    return name || before;
+};
+
+/** Which plugins a start was made without, and why, in a sentence: "GeeseHomes needs Java 25, so Paper started without it". */
+const withoutWords = ({ minecraft, those }) => {
+    const say = (some, one, more) => {
+        const names = some.length > 3 ? `${some.length} of its plugins` : listed(some.map(({ name }) => name));
+        return some.length > 0 && `${names} ${some.length === 1 ? one : more}`;
+    };
+    const old = those.filter(({ java }) => java);
+    const java = Math.max(...old.map((one) => one.java));
+    return `${[
+        say(those.filter(({ later }) => later), `isn't made for Paper ${minecraft}`, `aren't made for Paper ${minecraft}`),
+        say(old, `needs Java ${java}`, `need Java ${java}`),
+        ...those.filter(({ needs }) => needs).map(({ name, needs }) => `${name} needs ${listed(needs)}`),
+    ].filter(Boolean).join(', and ')}, so Paper started without ${those.length === 1 ? 'it' : 'them'}`;
+};
+
+/**
+ * Hears of them line by line, and tells once the start is done. Of one that isn't all there, as the last lines a page opens
+ * with may begin in the middle, some may be missing, so nothing is said.
+ */
+const makeWithout = (tell) => {
+    let start = null;
+    return (line, live) => {
+        const minecraft = line.match(STARTS)?.[1];
+        if (minecraft) start = { minecraft, jar: '', those: [] };
+        if (!start) return;
+        const { jar, those } = start;
+        start.jar = line.match(LEAVES)?.[1] ?? '';
+        if (jar) {
+            const name = bareName(jar);
+            const [lacks, all, its, one] = line.match(LACKS) ?? [];
+            const java = Number(line.match(NEWER)?.[1] ?? 0) - 44;
+            if (lacks) those.push({ name: its ?? name, needs: all?.split(', ') ?? [one] });
+            else if (java > 0) those.push({ name, java });
+            else if (LATER.test(line)) those.push({ name, later: true });
+        }
+        if (!STARTED.test(line)) return;
+        if (those.length) tell(withoutWords(start), live);
+        start = null;
+    };
+};
+
 /* All of it ----------------------------------------------------------------------------------------------------------- */
 
 window.LiveryConsole = ($wire, about) => {
@@ -1104,6 +1179,8 @@ window.LiveryConsole = ($wire, about) => {
         ask('send command', [command]);
     };
     const offer = makeOffer(root, send, () => recent.slice(-GEYSER_BEFORE));
+    // As the start is watched, it is said first that the server runs.
+    const without = makeWithout((words, live) => (live ? setTimeout(() => gone || log.own(words), RUNS) : log.own(words, false, true)));
     makePrompt(root, about.uuid, send);
 
     /** Says that it went down by itself, once it is known what its machine does about that: "again", "stays", or nothing. */
@@ -1154,6 +1231,7 @@ window.LiveryConsole = ($wire, about) => {
         if (words && ofMachine(words)) return;
         const live = Date.now() > opened + 3000;
         log.line(raw, live ? Date.now() : 0);
+        without(plain(raw).trimEnd(), live);
         // As Minecraft writes a command an operator gave; a player's own words come after <their name>.
         if (/^[^<]*\[[^[\]:<]+: Stopping the server\]/.test(plain(raw))) stopped = true;
         // Someone came or went, so the server's head counts them again, once what it was told last is past its time.
@@ -1262,12 +1340,13 @@ window.LiveryConsole = ($wire, about) => {
     let ready;
     if (about.began) {
         log.own(about.began, false, true);
-        // That it is set up is on the part itself once the panel has heard so, and drawn it anew.
-        let said = false;
+        // That it is set up, or why it isn't, is on the part itself once the panel has heard so, and drawn it anew: said once
+        // for each time it is.
+        let last = '';
         const isReady = (_, watching) => {
             const words = $wire.$el.dataset.ready;
-            if (said || !words) return;
-            said = true;
+            if (!words || words === last) return;
+            last = words;
             log.own(words, false, !watching);
         };
         isReady();

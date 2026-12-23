@@ -2,6 +2,9 @@
 
 namespace QuackHost\Livery;
 
+use App\Enums\SubuserPermission;
+use App\Models\Server;
+use App\Models\User;
 use Filament\Facades\Filament;
 use QuackHost\Livery\Pages\AllServers;
 
@@ -49,6 +52,17 @@ final class Whose
     public static function both(): bool
     {
         return self::reach() === ['yours' => true, 'all' => true];
+    }
+
+    /**
+     * Whether what a server runs is someone's to change, and what came of that to put right: its owner's, and of whoever
+     * has that from them. One of us, whose role opens every server, reads whose it is to do as anyone else does, and finds
+     * it in Settings for when its owner asks us to.
+     */
+    public static function changes(?User $user, Server $server): bool
+    {
+        return $user !== null && ($server->owner_id === $user->id
+            || in_array(SubuserPermission::SettingsReinstall->value, $server->subusers->firstWhere('user_id', $user->id)?->permissions ?? [], true));
     }
 
     /** Where the list of servers is, for this reader: the one last chosen, where they have both. */

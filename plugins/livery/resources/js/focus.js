@@ -7,7 +7,8 @@
  * title over it. A screen that knows better gives it itself (goTo, giveNth).
  *
  * A question asked in place, x-question, has it on its answer or in its field, and gives it back to the button it was
- * asked from once it is closed. Escape is its Cancel.
+ * asked from once it is closed. Escape is its Cancel. While it is open its answer is the one next thing, so data-question
+ * on <html> has every other orange button give the orange up (screens.css, and each plugin's own buttons).
  *
  * One press is one press: neither the second click of a double-click nor a key held down presses what the first brought.
  *
@@ -227,10 +228,16 @@ document.addEventListener('keydown', (event) => {
  * while it is asked. It is brought into view where it opened out of it. What a screen gives the focus to keeps it, and so
  * does the reader's own choice, who may be in another field by the time a question comes, as after a wait.
  */
+const asking = new Set();
 const question = (el, _directive, { cleanup }) => {
     let asker = null;
     // Brought up by Livewire or x-if, it is asked from the moment it is there.
     let open = !el.hasAttribute('x-show');
+    const tell = () => {
+        if (open) asking.add(el);
+        else asking.delete(el);
+        document.documentElement.toggleAttribute('data-question', asking.size > 0);
+    };
     const free = () => nowhere() || el.contains(document.activeElement);
 
     const opened = () => {
@@ -261,16 +268,21 @@ const question = (el, _directive, { cleanup }) => {
     const observer = new MutationObserver(() => {
         if (open === (el.style.display !== 'none')) return;
         open = !open;
+        tell();
         if (open) opened();
         else closed();
     });
     observer.observe(el, { attributes: true, attributeFilter: ['style'] });
     el.addEventListener('keydown', key);
     if (open) window.Alpine.nextTick(opened);
+    tell();
     cleanup(() => {
         observer.disconnect();
         el.removeEventListener('keydown', key);
-        if (open) closed();
+        if (!open) return;
+        open = false;
+        tell();
+        closed();
     });
 };
 

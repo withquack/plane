@@ -19,7 +19,7 @@ final class Fix
 
     /**
      * @param string $of which time the server went down, or what else it is of: its cause is said in the log once for each
-     * @param ?string $cause why it went down, in a sentence for the log
+     * @param ?string $cause why it went down, in a sentence for the log, or why it can't start
      * @param string|Htmlable $why what is said beside the press, or, without one, in place of that the server takes no commands
      * @param ?string $act the press, where there is one and the reader may
      * @param ?string $href where it leads, when it is put right on another screen
@@ -28,6 +28,12 @@ final class Fix
      * @param array{0?: string, 1?: string} $lead what the head of the server's other screens says of it: words, and where they lead
      * @param string[] $on the screens that say it themselves, by their routes: "mods"
      * @param ?array{path: string, line: ?int, why: string} $at the file it is in, for Files: where that is, on which line, and what is wrong with it, as a clause
+     * @param bool $short whether the press alone says enough on a phone, as the log has just said why
+     * @param ?string $reads the version of what it runs that reads its world, for Settings, where it is changed to that
+     * @param string $who for the screens that say it themselves, where the reader may not: who can, and how
+     * @param string[] $todo the screens the menu says there is something to do beside, by their routes, as long as this stands
+     * @param bool $logged whether the cause is for the log: of one that didn't go down of it, it is said beside the press
+     * @param ?string $backup the backup that puts it right, by its uuid, for Backups, where it is restored
      */
     public function __construct(
         public readonly string $of,
@@ -40,6 +46,12 @@ final class Fix
         public readonly array $lead = [],
         public readonly array $on = [],
         public readonly ?array $at = null,
+        public readonly bool $short = false,
+        public readonly ?string $reads = null,
+        public readonly string $who = '',
+        public readonly array $todo = [],
+        public readonly bool $logged = true,
+        public readonly ?string $backup = null,
     ) {}
 
     /** @param bool $first whether it is asked before those there are: no start works until what it knows of is put right, whatever else there is */

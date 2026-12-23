@@ -7,7 +7,8 @@
 
     A new server's log is empty until it is first started, so QuackPlane says in it how it was set up (NewServer), and the
     picture of its state stands in the empty corner: the crane as it is set up, then the goose asleep by the dark rack.
-    Under it stands what its first Start accepts (Eula).
+    Under it stands what its first Start accepts (Eula). One whose software couldn't be put on has the way on there: to be
+    set up again, at once, as nothing in it is its owner's yet, or with something else, chosen in Settings.
 
     A start that waits for a login to its game's maker (Login) asks for it at the log's foot, of whoever may start the
     server: what it needs, until when it waits, and the way to the maker's own page, in a new tab, so the log is there to come
@@ -51,6 +52,7 @@
     use QuackHost\Livery\Standing;
     use QuackHost\Livery\Storage;
     use QuackHost\Livery\Ticks;
+    use QuackHost\Livery\Whose;
 
     $server = $this->server;
     $standing = Standing::of($server);
@@ -64,6 +66,9 @@
 
     $down = ! $standing && $status->isStartable();
     $new = $down && NewServer::waits($server);
+    // Its set-up has stopped: a new one's is tried again right here, any other's in Settings, where that is asked first.
+    $unset = NewServer::stopped($server);
+    $again = in_array($server->status, SetUpAgain::FAILED, true) && SetUpAgain::alone($server) && Whose::changes(user(), $server);
     $accepts = $down && $mayStart && Eula::asks($server);
     // One that stopped as nobody accepted the EULA has that to be told, and nothing to put right.
     $fix = $down && (! $accepts || $new) && ! $server->isInConflictState() ? Fix::of($server) : null;
@@ -87,7 +92,7 @@
     // Where Backups stays open meanwhile, it says how far a restore has got.
     $backups = $server->status === ServerState::RestoringBackup ? Standing::way(ListBackups::class) : null;
 
-    // Settings says how far one that is set up again has got, and is where one that failed is tried once more.
+    // Settings says how far one that is set up again has got.
     $settings = in_array($server->status, SetUpAgain::STATES, true) && ! NewServer::comes($server) && ServerSettings::canAccess() ? Settings::getUrl() . '#software' : null;
 
     // What is left of an ended one, for its owner to download: each screen that has something of it.
@@ -104,7 +109,7 @@
         $login !== null => 'Commands go in once the server has started.',
         NewServer::comes($server) => 'The server is being set up. Commands go in once it has started.',
         $server->status === ServerState::Installing => 'The server is being set up.' . ($settings ? '' : ' Commands go in once it has started.'),
-        in_array($server->status, SetUpAgain::STATES, true) => "The server's software couldn't be put on.",
+        in_array($server->status, SetUpAgain::STATES, true) => "The server's software couldn't be put on." . ($again ? '' : ' ' . People::name($server->user) . ' can set it up again.'),
         $server->status === ServerState::RestoringBackup => 'The server is being restored.',
         $server->isSuspended() => 'The server is suspended, so it takes no commands.',
         $server->node->isUnderMaintenance() => 'The machine the server runs on is under maintenance.',
@@ -116,9 +121,9 @@
         default => 'The server is stopped, so it takes no commands.',
     };
 @endphp
-{{-- The processor the figures are a share of, and that a new server is set up, on the part itself, where each new drawing
-     of it (fresh.blade.php) brings them as they are now. --}}
-<x-filament::widget data-ready="{{ $new ? NewServer::ready($server) : '' }}" data-cpu-limit="{{ $server->cpu > 0 ? (int) $server->cpu : 100 * max(1, (int) ($server->node->systemInformation()['cpu_count'] ?? 1)) }}">
+{{-- The processor the figures are a share of, and that a new server is set up, or why it isn't, on the part itself, where
+     each new drawing of it (fresh.blade.php) brings them as they are now. --}}
+<x-filament::widget data-ready="{{ match (true) { $new => NewServer::ready($server), $unset => NewServer::failed($server), default => '' } }}" data-cpu-limit="{{ $server->cpu > 0 ? (int) $server->cpu : 100 * max(1, (int) ($server->node->systemInformation()['cpu_count'] ?? 1)) }}">
     @assets
         @vite('plugins/livery/resources/js/console.js')
     @endassets
@@ -221,12 +226,28 @@
                             <p>{{ $asks ?? $why }}</p>
                         @endif
                     </div>
+                @elseif ($again)
+                    <div class="lv-mending">
+                        <div class="lv-mend lv-mend-short">
+                            <p>The server's software couldn't be put on.</p>
+                            <span class="lv-buttons">
+                                @if ($unset)
+                                    <button type="button" class="lv-btn lv-btn-sm lv-btn-wraps lv-btn-main" wire:click="$dispatch('livery-again')">Set up again</button>
+                                    @if (ServerSettings::chooses($server))
+                                        <a href="{{ $settings }}" class="lv-btn lv-btn-sm lv-btn-wraps lv-btn-quiet">Change its software</a>
+                                    @endif
+                                @else
+                                    <a href="{{ $settings }}" class="lv-btn lv-btn-sm lv-btn-wraps lv-btn-main">Set it up again</a>
+                                @endif
+                            </span>
+                        </div>
+                    </div>
                 @elseif ($fix)
                     @livewire('livery-mending', ['server' => $server, 'else' => $why, 'accepts' => $accepts], key("mending-$fix->of"))
                 @elseif ($accepts)
                     <p>{{ $new ? 'It has never run. Starting it the first time accepts the' : 'The server stopped, as nobody has accepted the' }} <a href="{{ Eula::URL }}" class="lv-link">Minecraft EULA</a>{{ $new ? '.' : ' yet. Start accepts it.' }}</p>
                 @elseif (! $running)
-                    <p>{{ $why }}@if ($maySend && $backups) <a href="{{ $backups }}" class="lv-link">Backups</a> says how far it has got.@endif @if ($maySend && $settings)<a href="{{ $settings }}" class="lv-link">Settings</a> {{ $server->status === ServerState::Installing ? 'says how far it has got' : 'sets it up again' }}.@endif</p>
+                    <p>{{ $why }}@if ($maySend && $backups) <a href="{{ $backups }}" class="lv-link">Backups</a> says how far it has got.@endif @if ($maySend && $settings && $server->status === ServerState::Installing)<a href="{{ $settings }}" class="lv-link">Settings</a> says how far it has got.@endif</p>
                 @endif
                 <span class="lv-prompt-log" wire:ignore>
                     <button type="button" id="console-copy" class="lv-btn lv-btn-quiet"><span aria-live="polite">Copy log</span></button>
@@ -326,7 +347,7 @@
                 started: @js(! $standing && ($now['uptime'] ?? 0) > 0 ? (int) now()->subMillis((int) $now['uptime'])->valueOf() : null),
                 last: @js($last ?: null),
                 standing: @js($standing ? ['log' => Standing::lastLog($server), 'says' => $standing->log] : null),
-                began: @js($new || NewServer::comes($server) ? NewServer::began($server) : null),
+                began: @js(! $standing && NewServer::untouched($server) ? NewServer::began($server) : null),
             });
         </script>
     @endscript
