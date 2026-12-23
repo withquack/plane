@@ -2,7 +2,8 @@
 // Runs a new server from its order to its first start in the local panel, against a made-up Wings, as design's drawing has
 // it (NewServer, Eula): what its head and its console say as it is set up and until it is started, that its first Start
 // accepts Minecraft's EULA and says so wherever Start is, what Start does where the file has it already, can't be read or
-// can't be written, and that nobody accepts it without a press; and what becomes of one whose installer fails, once and
+// can't be written, that nobody accepts it without a press, and what a server says that stopped for it, as a schedule had
+// started it, until someone presses Start; and what becomes of one whose installer fails, once and
 // twice (SetUpAgain). From .local/panel, after ./local.sh:
 //   ../php/php.exe ../../tests/first-start.php
 // It leaves no user, node, egg or server behind.
@@ -39,6 +40,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
+use QuackHost\Livery\Eula;
 use QuackHost\Livery\InstallerAgain;
 use QuackHost\Livery\Livewire\ServerHead;
 use QuackHost\Livery\NewServer;
@@ -199,9 +201,12 @@ try {
     $bedrock = $egg('Bedrock', ['pid_limit']);
     config(["livery.games.$paper->uuid" => ['name' => 'Minecraft: Java Edition', 'port' => 25565, 'says' => 'own', 'saves' => 5]]);
     Version::from(fn (Server $server) => $server->egg_id === $paper->id ? '26.3' : null);
-    $crashed = null;
+    $crashed = $stopped = null;
     Power::crashesFrom(function (Server $server) use (&$crashed) {
         return $crashed === $server->id ? now()->subMinute() : null;
+    });
+    Eula::stopsFrom(function (Server $server) use (&$stopped) {
+        return $stopped === $server->id ? now()->subMinute() : null;
     });
     $port = 25565;
     $serverOf = function (string $name, ?Egg $of = null, array $with = []) use ($owner, $node, $paper, $keep, &$port) {
@@ -289,15 +294,30 @@ try {
     $app['auth']->forgetGuards();
     $app->call([new RunTaskJob($task, true), 'handle']);
     $results['a schedule\'s start is nobody\'s, and accepts nothing'] = $sent() === ['power start'] && !isset($wings['eula'][$still->uuid]);
-    // It then stops, as Minecraft writes its file and asks for it to be changed, which its machine takes for a crash.
+    // It then stops, as Minecraft writes its file and asks for it to be changed, and its log says so.
     $wings['states'][$still->uuid] = 'offline';
     $wings['eula'][$still->uuid] = "#By changing the setting below to TRUE …\neula=false\n";
+    $stopped = $still->id;
+    $page = $open($owner, $still);
+    $results['a server that stopped for it is Stopped, and says since when, and that Start accepts it'] = str_starts_with($page->head, 'Still Pond Stopped') && str_contains($page->head, 'Stopped at 05:01, as nobody has accepted the Minecraft EULA yet')
+        && $page->foot === 'The server stopped, as nobody has accepted the Minecraft EULA yet. Start accepts it.' ?: [$page->head, $page->foot];
+    $results['and so does each of its other screens'] = str_contains($head = $open($owner, $still, 'files')->head, 'as nobody has accepted the Minecraft EULA yet Starting it accepts the Minecraft EULA') ?: $head;
+    $page = $open($staff, $still);
+    $results['staff who may not start it are told why it stopped, and no more'] = str_contains($page->head, 'as nobody has accepted the Minecraft EULA yet') && $page->foot === 'The server is stopped, so it takes no commands.' && !str_contains($page->all, 'MinecraftEULA') ?: [$page->head, $page->foot];
+    $wings['eula'][$still->uuid] = "eula=true\n";
+    $page = $open($owner, $still);
+    $results['once someone has written in its file that they accept it, nothing asks for that any more'] = str_contains($page->head, 'as nobody had accepted the Minecraft EULA yet') && $page->foot === 'The server is stopped, so it takes no commands.' ?: [$page->head, $page->foot];
+    $wings['down'] = true;
+    $results['nor while its machine doesn\'t say'] = !str_contains($open($owner, $still)->all, 'Start accepts it');
+    $wings['down'] = false;
+    $wings['eula'][$still->uuid] = "eula=false\n";
+    $stopped = null;
     $crashed = $still->id;
     $page = $open($owner, $still);
-    $results['a server that crashed for it says so, and that Start accepts it'] = str_contains($page->head, 'Crashed') && $page->foot === 'The server stopped, as nobody has accepted the Minecraft EULA yet. Start accepts it.' ?: $page->foot;
+    $results['one that crashed before it came to that crashed, and its Start accepts it all the same'] = str_starts_with($page->head, 'Still Pond Crashed') && str_contains($page->foot, 'crashed') && str_ends_with($page->foot, ' Starting it the first time accepts the Minecraft EULA.') ?: [$page->head, $page->foot];
     $results['which it does'] = count($press($owner, $still)->says) === 1 && $sent() === ['write eula.txt', 'power start'];
     $wings['states'][$still->uuid] = 'offline';
-    $results['one that crashed with it accepted crashed of something else'] = $open($owner, $still)->foot === 'The server crashed, so it takes no commands.';
+    $results['and one that crashed with it accepted says nothing of it'] = $open($owner, $still)->foot === 'The server crashed, so it takes no commands.';
     $crashed = null;
 
     $slime = $serverOf('Slime Pond', $bedrock);

@@ -74,7 +74,8 @@
     $again = in_array($server->status, SetUpAgain::FAILED, true) && SetUpAgain::alone($server) && Whose::changes(user(), $server);
     $accepts = $down && $mayStart && Eula::asks($server);
     // One that stopped as nobody accepted the EULA has that to be told, and nothing to put right.
-    $fix = $down && (! $accepts || $new) && ! $server->isInConflictState() ? Fix::of($server) : null;
+    $unaccepted = $accepts && ! $new && Eula::stopped($server) !== null;
+    $fix = $down && ! $unaccepted && ! $server->isInConflictState() ? Fix::of($server) : null;
     // Why its last start got no further than its login, and what the next one goes by: with its storage full, none does.
     $logs = $down && $fix?->of !== 'full';
     $stuck = $logs ? Login::why($server) : null;
@@ -252,7 +253,7 @@
                 @elseif ($fix)
                     @livewire('livery-mending', ['server' => $server, 'else' => $why, 'accepts' => $accepts], key("mending-$fix->of"))
                 @elseif ($accepts)
-                    <p>{{ $new ? 'It has never run. Starting it the first time accepts the' : 'The server stopped, as nobody has accepted the' }} <a href="{{ Eula::URL }}" class="lv-link">Minecraft EULA</a>{{ $new ? '.' : ' yet. Start accepts it.' }}</p>
+                    <p>{{ $unaccepted ? 'The server stopped, as nobody has accepted the' : ($new ? 'It has never run.' : $why) . ' Starting it the first time accepts the' }} <a href="{{ Eula::URL }}" class="lv-link">Minecraft EULA</a>{{ $unaccepted ? ' yet. Start accepts it.' : '.' }}</p>
                 @elseif (! $running)
                     <p>{{ $why }}@if ($maySend && $backups) <a href="{{ $backups }}" class="lv-link">Backups</a> says how far it has got.@endif @if ($maySend && $settings && $server->status === ServerState::Installing)<a href="{{ $settings }}" class="lv-link">Settings</a> says how far it has got.@endif</p>
                 @endif
@@ -348,6 +349,7 @@
                 socket: @js($this->getSocket()),
                 file: @js(str($server->name)->slug()->toString() ?: 'server'),
                 login: @js(Login::asks($server)),
+                starts: @js($mayStart),
                 ticks: @js($standing ? null : ($ticks['address'] ?? null)),
                 offline: @js($standing !== null || ($server->status === null && $status->isOffline())),
                 running: @js(! $standing && $status === ContainerStatus::Running),

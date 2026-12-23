@@ -109,9 +109,10 @@ final class Power
      * one, and until then "Crashed at 01:22, starting again" (Recovery); "Gus pressed Start at 01:29", on its way up or down;
      * "Crashed at 00:52"; "Stopped by Gus yesterday at 22:14", when the last thing anyone did to its power was to stop it,
      * without a name where a schedule did, "Stopped in the game at 01:30" (stoppedFrom), "Stopped at 01:49: nobody logged in
-     * to Hytale" (Login), and "Stopped at 01:29, as its storage is full" (Storage). A suspended server's or an ended one's own
-     * line (Standing), which its machine isn't asked for, and a new one's (NewServer). What holds it, or did last, where that is known (doneFrom), and when its set-up stopped. Nothing where
-     * none is known.
+     * to Hytale" (Login), "Stopped at 01:29, as its storage is full" (Storage), and "Stopped at 18:00, as nobody has accepted
+     * the Minecraft EULA yet" (Eula). A suspended server's or an ended one's own line (Standing), which its machine isn't
+     * asked for, and a new one's (NewServer). What holds it, or did last, where that is known (doneFrom), and when its set-up
+     * stopped. Nothing where none is known.
      */
     public static function since(Server $server, ContainerStatus $status): ?string
     {
@@ -173,6 +174,11 @@ final class Power
         [$when, $where] = (self::$stops ? (self::$stops)($server) : null) ?? [null, null];
         if ($when !== null && ($did === null || Carbon::instance($when)->greaterThan($at))) {
             return "Stopped $where " . self::when($when, 'at ');
+        }
+
+        $when = Eula::stopped($server);
+        if ($when !== null && ($did === null || $when->greaterThan($at))) {
+            return 'Stopped ' . self::when($when, 'at ') . ', as nobody ' . (Eula::accepted($server) ? 'had' : 'has') . ' accepted the Minecraft EULA yet';
         }
 
         if ($did !== null) {

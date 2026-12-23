@@ -10,7 +10,7 @@
 
     $first = $list[0] ?? null;
     $every = $first['every'] ?? 'day';
-    $data = ['list' => $list, 'may' => $may, 'most' => $most, 'keeps' => $nightly['keeps'] ?? 0, 'down' => $down];
+    $data = ['list' => $list, 'may' => $may, 'most' => $most, 'keeps' => $nightly['keeps'] ?? 0, 'barred' => $barred, 'down' => $down];
     $often = [
         'day' => 'Every day',
         'week' => 'On days of the week',

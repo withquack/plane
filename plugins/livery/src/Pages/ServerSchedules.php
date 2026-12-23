@@ -17,6 +17,8 @@ use Filament\Facades\Filament;
 use Filament\Tables\Table;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Renderless;
+use QuackHost\Livery\Eula;
+use QuackHost\Livery\People;
 use QuackHost\Livery\Schedules;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 use Throwable;
@@ -46,13 +48,17 @@ class ServerSchedules extends ListSchedules
 
     /* What is pressed ---------------------------------------------------------------------------------------------- */
 
-    /** The list as it is now: a time in it has passed, or a run has ended. @return array<int, array<string, mixed>> */
+    /**
+     * The list as it is now: a time in it has passed, a run has ended, or the server was started.
+     *
+     * @return array{list: array<int, array<string, mixed>>, barred: string}
+     */
     #[Renderless]
     public function look(): array
     {
         $this->allow(SubuserPermission::ScheduleRead);
 
-        return $this->listed();
+        return ['list' => $this->listed(), 'barred' => $this->barred()];
     }
 
     /**
@@ -216,6 +222,7 @@ class ServerSchedules extends ListSchedules
         return [
             'list' => $this->listed(),
             'nightly' => $nightly,
+            'barred' => $this->barred(),
             'down' => $this->down(),
             'most' => $this->most(),
             // Only what the reader may do by hand may be done for them at 06:00; a server that keeps no backups takes none.
@@ -230,6 +237,21 @@ class ServerSchedules extends ListSchedules
                 'remove' => $may(SubuserPermission::ScheduleDelete),
             ],
         ];
+    }
+
+    /**
+     * What stands under the step that would start a server which nobody has started yet: it would stop at once, as whoever
+     * first presses Start accepts Minecraft's EULA by that (Eula), and a schedule is nobody.
+     */
+    private function barred(): string
+    {
+        $server = $this->server();
+        if (!Eula::asks($server)) {
+            return '';
+        }
+
+        return (user()?->can(SubuserPermission::ControlStart, $server) ? 'Start the server yourself once first' : People::name($server->user) . ' has to start the server once first')
+            . ": that accepts the Minecraft EULA, which a schedule can't";
     }
 
     /** Every schedule, as the list and the panel beside it say one. @return array<int, array<string, mixed>> */

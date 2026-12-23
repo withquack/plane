@@ -164,6 +164,9 @@ class LiveryProvider extends ServiceProvider
             }
         });
 
+        // Which servers' own files say that Minecraft's EULA is accepted, each asked once a request (Eula).
+        $this->app->scoped('livery.eula', fn () => new \ArrayObject());
+
         // What the console offers when a server prints a line it knows: Pelican's, and a player turned away by the
         // whitelist (Features.php).
         $this->app->extend(FeatureService::class, fn (FeatureService $pelican) => Features::from($pelican));

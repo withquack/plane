@@ -79,12 +79,14 @@ const MACHINE = /^\[[^\]]+ Daemon\]: (.*)/;
 /**
  * What Minecraft writes right after its stamp, where no player's own words are, as it is told to stop, by whom, with nobody
  * named where that came from the console, and Rcon where a tool said it from outside the game, all of it after "System chat: "
- * in Minecraft 26; as it ends in order; and as it crashes, after which it may say that it stops too.
+ * in Minecraft 26; as it ends in order; as it crashes, after which it may say that it stops too; and as it goes no further,
+ * since nobody has accepted its EULA.
  */
 const WRITES = '^\\[[^\\]]+\\](?: \\[[^\\]]+\\])*: ';
 const TOLD = new RegExp(`${WRITES}(?:System chat: )?(?:\\[([^[\\]:<]+): Stopping the server\\]|Stopping the server)$`);
 const ENDS = new RegExp(`${WRITES}Stopping server$`);
 const BREAKS = new RegExp(`${WRITES}(?:Encountered an unexpected exception|This crash report has been saved to: |A single server tick took |The server has stopped responding!)`);
+const ASKS_EULA = new RegExp(`${WRITES}You need to agree to the EULA in order to run the server\\.`);
 /** How long its machine takes to say what it does about a crash, in milliseconds, and how long the last of that takes to come. */
 const TELLS = 1500;
 const LAST = 300;
@@ -1185,15 +1187,17 @@ window.LiveryConsole = ($wire, about) => {
     let signed = false;
     /** How the server is has been heard on this connection, so the next word of it is the next thing that happened. */
     let followed = false;
-    /** A command stopped it, as its log says, in the game or not; it ends in order, as its log says too; and it broke. */
+    /** A command stopped it, as its log says, in the game or not; it ends in order, as its log says too; it broke; and it wants its EULA accepted. */
     let stopped = '';
     let ends = false;
     let broke = false;
-    /** It went down by itself, which isn't said yet: when, whether for its memory, by which command, and whether in order. */
+    let unaccepted = false;
+    /** It went down by itself, which isn't said yet: when, whether for its memory, by which command, whether in order, and whether for its EULA. */
     let fell = null;
     let falling = 0;
-    /** Whether a crash was said here before, and the states the last thing said tells of already. */
+    /** Whether a crash was said here before, or a stop for its EULA, and the states the last thing said tells of already. */
     let crashed = false;
+    let refused = false;
     let said = [];
     /** What the log has of the last time it went down by itself, for why to go under it; and the last line from before a connection that was lost. */
     let fall = null;
@@ -1226,12 +1230,19 @@ window.LiveryConsole = ($wire, about) => {
     const sayFall = (then) => {
         clearTimeout(falling);
         if (!fell) return;
-        const { at, memory, asked, ended } = fell;
+        const { at, memory, asked, ended, eula } = fell;
         const all = Number(root.querySelector('.lv-figures')?.dataset.memory);
         const spent = !asked && memory && then === 'again';
         const what = asked ? `was stopped ${asked}` : spent ? `ran out of memory${all ? `, all ${bytes(all)} of it,` : ''}` : ended ? 'stopped by itself' : 'crashed';
         fell = null;
         said = then === 'again' ? ['starting'] : [];
+        if (eula) {
+            // Its machine starts it again once all the same.
+            const next = then === 'again' ? ', and is started again' : about.starts ? '. Start accepts it' : '';
+            log.own(`The server stopped${refused ? ' again' : ''}, as nobody has accepted the Minecraft EULA yet${next}`);
+            refused = true;
+            return;
+        }
         const words = {
             again: `The server ${what} at ${at}, and is started again`,
             stays: asked ? `The server ${what} at ${at}, and stays down` : `${crashed ? 'It' : 'The server'} crashed again at ${at}, so it stays down`,
@@ -1279,6 +1290,7 @@ window.LiveryConsole = ($wire, about) => {
         if (told) stopped = by && by !== 'Rcon' ? 'in the game' : 'by a command';
         ends ||= ENDS.test(written);
         broke ||= BREAKS.test(written);
+        unaccepted ||= ASKS_EULA.test(written);
         // Someone came or went, so the server's head counts them again, once what it was told last is past its time.
         if (live && /: \S+ (joined|left) the game|Player (connected|disconnected): /.test(raw)) counting ||= setTimeout(() => {
             counting = 0;
@@ -1313,7 +1325,7 @@ window.LiveryConsole = ($wire, about) => {
             // someone in the game stopped it.
             const alone = followed && state === 'offline' && ['starting', 'running'].includes(known);
             if (alone) {
-                fell = { at: hms(new Date()), asked: stopped, ended: known === 'running' && ends && !broke };
+                fell = { at: hms(new Date()), asked: stopped, ended: known === 'running' && ends && !broke, eula: unaccepted };
                 falls('', TELLS);
             } else if (fell) {
                 sayFall(state === 'starting' ? 'again' : '');
@@ -1331,7 +1343,7 @@ window.LiveryConsole = ($wire, about) => {
             known = state;
             followed = true;
             stopped = '';
-            ends = broke = false;
+            ends = broke = unaccepted = false;
             figures.state(state);
             if (!alone) {
                 $wire.dispatch('console-status', { state });

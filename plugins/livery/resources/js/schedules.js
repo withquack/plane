@@ -73,6 +73,8 @@ const schedules = () => {
         may: {},
         most: 10,
         keeps: 0,
+        /** Why no step can start the server yet, as nobody has started it. */
+        barred: '',
         down: false,
         chosen: null,
         draft: { name: '', on: true, every: 'day', n: 1, days: [], day: 1, cron: '', onlyRunning: true, steps: [] },
@@ -88,8 +90,8 @@ const schedules = () => {
         answer: quiet(),
 
         init() {
-            const { list, may, most, keeps, down } = JSON.parse(this.$root.querySelector('[data-schedules]').textContent);
-            Object.assign(this, { list, may, most, keeps, down });
+            const { list, may, most, keeps, barred, down } = JSON.parse(this.$root.querySelector('[data-schedules]').textContent);
+            Object.assign(this, { list, may, most, keeps, barred, down });
             this.$root.querySelectorAll('[data-first-draw]').forEach((element) => element.remove());
             // What the first one does is read without asking for it.
             if (beside() && this.list.length) this.open(this.list[0]);
@@ -97,6 +99,8 @@ const schedules = () => {
             this.wake();
             const { signal } = quietly.off;
             document.addEventListener('visibilitychange', () => document.hidden || this.refresh(), { signal });
+            // Start was pressed in the server's head, so a schedule can start it from now on.
+            window.addEventListener('livery-power', () => this.barred && this.refresh(), { signal });
             // A link leads elsewhere too; and what closes the page or loads it again has the browser ask.
             window.addEventListener('beforeunload', (event) => this.dirty() && !quietly.leaving && event.preventDefault(), { signal });
             document.addEventListener(
@@ -149,8 +153,9 @@ const schedules = () => {
 
         async refresh() {
             if (document.hidden || this.busy) return this.wake();
-            const list = await this.$wire.look().catch(() => null);
-            if (list && !this.busy) this.take(list);
+            const now = await this.$wire.look().catch(() => null);
+            if (now) this.barred = now.barred;
+            if (now && !this.busy) this.take(now.list);
             else this.wake();
         },
 
@@ -413,9 +418,14 @@ const schedules = () => {
             return this.faults[`time-${step.key}`] || this.faults[`text-${step.key}`] || '';
         },
 
-        /** The line under a step: its fault, or that it comes after midnight. */
+        /** The line under a step: its fault, or that it comes after midnight, and that it can't start the server yet. */
         stepNote(step) {
-            return this.stepFault(step) || (late(this.draft, step) ? 'After midnight, so on the next day' : '');
+            return this.stepFault(step) || [late(this.draft, step) && 'After midnight, so on the next day', step.key === this.starter()?.key && this.barred].filter(Boolean).join('. ');
+        },
+
+        /** The step that starts the server first: a restart does as well, unless the schedule runs only while the server does. */
+        starter() {
+            return inOrder(this.draft).find(({ kind }) => kind === 'start' || (kind === 'restart' && !this.draft.onlyRunning));
         },
 
         /** What stands beside a step that sends nothing: how long a backup is kept, or what a step from elsewhere is about. */

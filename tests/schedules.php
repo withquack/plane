@@ -2,7 +2,8 @@
 // Runs Schedules (Pages/ServerSchedules) in the local panel against a made-up Wings, and checks design's drawing of it: a
 // schedule of Pelican's is read as a timetable and kept as the same one again, whatever set it; steps may be any time
 // apart; each press does what it says, and is refused to whoever may not; what the screen has no words for is left as it
-// is; and a run comes at its time or not at all. From .local/panel, after ./local.sh:
+// is; a run comes at its time or not at all; and it says who has to start a server first that no schedule can. From
+// .local/panel, after ./local.sh:
 //   ../php/php.exe ../../tests/schedules.php
 // It leaves no user, node, egg, server or schedule behind.
 define('LARAVEL_START', microtime(true)); // as public/index.php does; Pelican's footer reads it
@@ -13,6 +14,7 @@ $app->instance('request', Illuminate\Http\Request::create('/'));
 $kernel->bootstrap();
 
 use App\Enums\SubuserPermission as May;
+use App\Facades\Activity;
 use App\Filament\Server\Resources\Schedules\Pages\ListSchedules;
 use App\Jobs\Schedule\RunTaskJob;
 use App\Models\ActivityLog;
@@ -202,7 +204,7 @@ try {
     /* Changed: what stands already --------------------------------------------------------------------------------------- */
 
     $old = $set('0 4 * * *', [['power', 'kill', 0], ['delete_files', "logs/old\n*.tmp", 30], ['backup', 'cache/', 60, true], ['command', 'say hi', 30]], ['only_when_online' => true]);
-    $read = collect($press('look'))->firstWhere('id', $old->id);
+    $read = collect($press('look')['list'])->firstWhere('id', $old->id);
     $results['a step the screen has no words for has a name, and what it is about'] = array_column($read['steps'], 'kind') === ['kept', 'kept', 'backup', 'command'] && $read['steps'][0]['label'] === 'Force stop' && $read['steps'][1]['about'] === 'logs/old, *.tmp' && $read['steps'][2]['leaves'] === 'cache/';
     $asItWas = ['name' => 'Renamed', 'on' => true, 'every' => 'day', 'onlyRunning' => true, 'steps' => $read['steps']];
     $ids = $old->tasks->pluck('id')->sort()->values()->all();
@@ -214,7 +216,7 @@ try {
 
     $abroad = $set('0 6 * * *', [['power', 'restart', 0]], ['timezone' => 'America/New_York']);
     $twin = $set('0 6 * * *', [['power', 'restart', 0]], ['timezone' => 'Europe/Berlin']);
-    $read = collect($press('look'))->keyBy('id');
+    $read = collect($press('look')['list'])->keyBy('id');
     $results['whose clock it is on is said, where it is not the reader\'s'] = $read[$abroad->id]['zone'] === "Its times are New York's, where it was made." && $read[$twin->id]['zone'] === null && str_contains($read[$abroad->id]['coming'], '12:00');
     $press('save', $abroad->id, ['name' => 'Still theirs', 'on' => true, 'every' => 'day', 'onlyRunning' => false, 'steps' => $read[$abroad->id]['steps']]);
     $results['and a new name leaves it there'] = $abroad->fresh()->timezone === 'America/New_York' && $abroad->fresh()->name === 'Still theirs' && in_array($abroad->fresh()->next_run_at->setTimezone('America/New_York')->format('H:i'), ['06:00'], true);
@@ -253,7 +255,7 @@ try {
     $wings['down'] = false;
     cache()->flush();
     $node->refresh();
-    $results['a schedule with no steps has nothing to run, and opens on one to write'] = ($bare = $set('0 5 * * *', [])) && str_starts_with($press('runNow', $bare->id)['refused'], 'It has no steps yet.') && collect($press('look'))->firstWhere('id', $bare->id)['steps'] == [['id' => null, 'kind' => 'command', 'text' => '', 'at' => 300]];
+    $results['a schedule with no steps has nothing to run, and opens on one to write'] = ($bare = $set('0 5 * * *', [])) && str_starts_with($press('runNow', $bare->id)['refused'], 'It has no steps yet.') && collect($press('look')['list'])->firstWhere('id', $bare->id)['steps'] == [['id' => null, 'kind' => 'command', 'text' => '', 'at' => 300]];
 
     /* A run at its time, or not at all ------------------------------------------------------------------------------------ */
 
@@ -287,10 +289,29 @@ try {
     $may(May::ScheduleRead, May::ScheduleCreate, May::ScheduleUpdate);
     $on($staff, $server);
     $results['nobody has done for them what they may not do'] = $press('save', null, $draft([$step(0, 'restart')])) === 403 && $press('save', null, $draft([$step(0, 'command', 'op me')])) === 403;
-    $read = collect($press('look'))->firstWhere('id', $run->id);
+    $read = collect($press('look')['list'])->firstWhere('id', $run->id);
     $results['though they may name one that does'] = isset($press('save', $run->id, ['name' => 'By staff', 'on' => true, 'every' => 'day', 'onlyRunning' => true, 'steps' => $read['steps']])['id']) && $run->fresh()->name === 'By staff';
     $on($owner, $server);
     $results['deleted, it is gone, with its steps'] = is_array($press('remove', $run->id)) && Schedule::find($run->id) === null && Task::where('schedule_id', $run->id)->doesntExist() && ActivityLog::where('event', 'server:schedule.delete')->latest('id')->first()?->properties['name'] === 'By staff';
+
+    /* A server nobody has started ----------------------------------------------------------------------------------------- */
+
+    $results['a server whose game asks for no EULA is started by any schedule'] = $press('look')['barred'] === '';
+    $asks = $keep(Egg::factory()->create(['name' => "Paper $suffix", 'tags' => ['minecraft'], 'features' => ['eula'], 'startup_commands' => ['Default' => 'run'], 'docker_images' => ['One' => 'one'], 'script_install' => '']));
+    Filament::setTenant(null, isQuiet: true); // what is made is otherwise the server's last open
+    $still = $serverOf($owner, 'Still Pond', 25575);
+    $still->update(['egg_id' => $asks->id]);
+    Subuser::create(['user_id' => $staff->id, 'server_id' => $still->id, 'permissions' => ['websocket.connect', May::ScheduleRead->value]]);
+    $barred = function (User $who) use ($on, $press, $still) {
+        $on($who, $still);
+
+        return $press('look')['barred'];
+    };
+    $results['one that asks for it says to start it by hand first, which accepts it'] = $barred($owner) === "Start the server yourself once first: that accepts the Minecraft EULA, which a schedule can't" ?: $barred($owner);
+    $results['and staff who may not start it, who has to'] = $barred($staff) === "owner$suffix has to start the server once first: that accepts the Minecraft EULA, which a schedule can't" ?: $barred($staff);
+    Activity::event('server:power.start')->subject($still)->actor($owner)->log();
+    $results['and once it was started, nothing more'] = $barred($owner) === '' ?: $barred($owner);
+    $on($owner, $server);
 
     /* The page ------------------------------------------------------------------------------------------------------------ */
 

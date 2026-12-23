@@ -269,11 +269,14 @@ foreach ([
     // Where a bracket is missing, only the other of its pair can be told.
     'json' => [$list, '"[]{},:\\', ['"', ',', ':', '[', ']', '{', '}', 'a', '\\', "'"], 80],
 ] as $kind => [$text, $signs, $put, $most]) {
+    $text = str_replace("\r\n", "\n", $text); // as git may check this file out
     $slips = array_map(fn () => $slip($text, $signs, $put), range(1, 2000));
     $files = array_map(fn (array $one) => ["pond.$kind", $one[0]], $slips);
     $php = array_map(fn (array $file) => Mistake::in(...$file), $files);
     $js = $browser($files);
     $apart = array_filter(array_keys($files), fn (int $at) => $words($php[$at]) !== $words($js[$at]));
+    $ends = array_filter(array_keys($files), fn (int $at) => $words(Mistake::in("pond.$kind", str_replace("\n", "\r\n", $files[$at][1]))) !== $words($php[$at]));
+    $results["$kind: and with lines that end as Windows ends them, too"] = $ends === [] ?: count($ends) . ' apart, as ' . json_encode($files[array_first($ends)][1]) . ': ' . $words($php[array_first($ends)]) . '; with them: ' . $words(Mistake::in("pond.$kind", str_replace("\n", "\r\n", $files[array_first($ends)][1])));
     $found = array_filter(array_keys($files), fn (int $at) => $php[$at] !== null);
     $onIt = array_filter($found, fn (int $at) => $php[$at]['line'] === $slips[$at][1]);
     $results["$kind: the whole file is right"] = Mistake::in("pond.$kind", $text) === null ?: $words(Mistake::in("pond.$kind", $text));
