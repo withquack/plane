@@ -1573,6 +1573,11 @@ select.lv-field {
     }
 }
 
+/* A server that can't keep up and had crashed of just that says the first alone, as that has the press. */
+[data-slow] ~ .lv-recovered[data-slow] > .lv-log-foot {
+    display: none;
+}
+
 .lv-offer {
     display: flex;
     flex: none;

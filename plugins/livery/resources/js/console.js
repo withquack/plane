@@ -21,9 +21,10 @@
  *
  * A server that goes down by itself is started again once by its machine, which says so in words for whoever runs the
  * machine. QuackPlane says it in its own, in their place, and under the log's last line why the server crashed, or got no
- * further than its login, where that is known. A line about that login has the part under the log drawn anew. And under a
- * start that Paper made without some of the plugins it says which and why, as Paper's own words of that are far up in the
- * log, for whoever made them.
+ * further than its login, where that is known. Of one that runs again since it says why right under where that was said, or,
+ * to whoever comes later, over the log (Livewire\Recovered). A line about that login has the part under the log drawn anew.
+ * And under a start that Paper made without some of the plugins it says which and why, as Paper's own words of that are far
+ * up in the log, for whoever made them.
  */
 
 /** How many lines are kept: more than anyone scrolls through, and few enough to stay quick. */
@@ -71,8 +72,19 @@ const THERE = 1500;
 const ASKS = /^(?: {2}Waiting for authorization|\[auth\] |\[startup\] Launching)/;
 /** How long after such a line its machine has it to read, and after which the panel is asked once more, should the first answer have been lost, in milliseconds. */
 const WRITTEN = [300, 5000];
+/** A sentence as a line of QuackPlane's own in the log, which ends in no full stop. */
+const lineOf = (said) => said.replace(/\.$/, '');
 /** What a server's machine says in its log by itself, after its own name. */
 const MACHINE = /^\[[^\]]+ Daemon\]: (.*)/;
+/**
+ * What Minecraft writes right after its stamp, where no player's own words are, as it is told to stop, by whom, with nobody
+ * named where that came from the console, and Rcon where a tool said it from outside the game, all of it after "System chat: "
+ * in Minecraft 26; as it ends in order; and as it crashes, after which it may say that it stops too.
+ */
+const WRITES = '^\\[[^\\]]+\\](?: \\[[^\\]]+\\])*: ';
+const TOLD = new RegExp(`${WRITES}(?:System chat: )?(?:\\[([^[\\]:<]+): Stopping the server\\]|Stopping the server)$`);
+const ENDS = new RegExp(`${WRITES}Stopping server$`);
+const BREAKS = new RegExp(`${WRITES}(?:Encountered an unexpected exception|This crash report has been saved to: |A single server tick took |The server has stopped responding!)`);
 /** How long its machine takes to say what it does about a crash, in milliseconds, and how long the last of that takes to come. */
 const TELLS = 1500;
 const LAST = 300;
@@ -405,7 +417,28 @@ const makeLog = (root, clock) => {
             const line = element('p', wrong ? 'plane error' : 'plane', words);
             if (!before) line.dataset.at = Date.now();
             add(line);
+            return line;
         },
+        /** One of its own of an earlier moment, where it belongs: under a line of the log's, unless that is gone, or over all of
+            them. What is read stays where it is. */
+        put: (words, at, under = null) => {
+            clearTimeout(timer);
+            flush();
+            if (under && under.parentNode !== log) return null;
+            const follow = atFoot();
+            const read = follow || !log.scrollTop ? null : [...log.children].find((line) => line.offsetTop + line.offsetHeight > log.scrollTop);
+            const was = read?.getBoundingClientRect().top;
+            const line = element('p', 'plane', words);
+            line.dataset.at = at;
+            log.insertBefore(line, under ? under.nextSibling : log.firstChild);
+            if (follow) log.scrollTop = log.scrollHeight;
+            else if (read) log.scrollTop += read.getBoundingClientRect().top - was;
+            fills();
+            self.onlines();
+            return line;
+        },
+        /** The last line so far. */
+        last: () => waiting.at(-1) ?? log.lastElementChild,
         clear: () => {
             waiting = [];
             log.replaceChildren();
@@ -1152,14 +1185,20 @@ window.LiveryConsole = ($wire, about) => {
     let signed = false;
     /** How the server is has been heard on this connection, so the next word of it is the next thing that happened. */
     let followed = false;
-    /** Someone in the game stopped it, as its log says. */
-    let stopped = false;
-    /** It went down by itself, which isn't said yet: when, whether for its memory, and whether by a command in the game. */
+    /** A command stopped it, as its log says, in the game or not; it ends in order, as its log says too; and it broke. */
+    let stopped = '';
+    let ends = false;
+    let broke = false;
+    /** It went down by itself, which isn't said yet: when, whether for its memory, by which command, and whether in order. */
     let fell = null;
     let falling = 0;
     /** Whether a crash was said here before, and the states the last thing said tells of already. */
     let crashed = false;
     let said = [];
+    /** What the log has of the last time it went down by itself, for why to go under it; and the last line from before a connection that was lost. */
+    let fall = null;
+    let before = null;
+    const recovered = root.querySelector('.lv-recovered');
     /** When this connection's log was asked for: what comes a moment later is the server's as it writes. */
     let opened = Infinity;
     const waiting = [];
@@ -1187,15 +1226,18 @@ window.LiveryConsole = ($wire, about) => {
     const sayFall = (then) => {
         clearTimeout(falling);
         if (!fell) return;
-        const { at, memory, asked } = fell;
+        const { at, memory, asked, ended } = fell;
         const all = Number(root.querySelector('.lv-figures')?.dataset.memory);
-        const what = asked ? 'was stopped in the game' : memory && then === 'again' ? `ran out of memory${all ? `, all ${bytes(all)} of it,` : ''}` : 'crashed';
+        const spent = !asked && memory && then === 'again';
+        const what = asked ? `was stopped ${asked}` : spent ? `ran out of memory${all ? `, all ${bytes(all)} of it,` : ''}` : ended ? 'stopped by itself' : 'crashed';
         fell = null;
         said = then === 'again' ? ['starting'] : [];
-        if (then === 'again') log.own(`The server ${what} at ${at}, and is started again`);
-        else if (then === 'stays' && !asked) log.own(`${crashed ? 'It' : 'The server'} crashed again at ${at}, so it stays down`);
-        else log.own(asked ? 'The server has stopped' : `The server crashed at ${at}`);
-        crashed ||= !asked;
+        const words = {
+            again: `The server ${what} at ${at}, and is started again`,
+            stays: asked ? `The server ${what} at ${at}, and stays down` : `${crashed ? 'It' : 'The server'} crashed again at ${at}, so it stays down`,
+        }[then] || `The server ${asked ? what : 'crashed'} at ${at}`;
+        fall = { line: log.own(words), whole: spent, not: recovered?.dataset.at };
+        crashed ||= !asked && !(ended && then === 'again');
     };
     const falls = (then, after) => {
         clearTimeout(falling);
@@ -1227,13 +1269,16 @@ window.LiveryConsole = ($wire, about) => {
         }
         recent.push(raw);
         if (recent.length > 400) recent = recent.slice(-300);
-        const [, words] = plain(raw).match(MACHINE) ?? [];
+        const written = plain(raw).trimEnd();
+        const [, words] = written.match(MACHINE) ?? [];
         if (words && ofMachine(words)) return;
         const live = Date.now() > opened + 3000;
         log.line(raw, live ? Date.now() : 0);
-        without(plain(raw).trimEnd(), live);
-        // As Minecraft writes a command an operator gave; a player's own words come after <their name>.
-        if (/^[^<]*\[[^[\]:<]+: Stopping the server\]/.test(plain(raw))) stopped = true;
+        without(written, live);
+        const [told, by] = written.match(TOLD) ?? [];
+        if (told) stopped = by && by !== 'Rcon' ? 'in the game' : 'by a command';
+        ends ||= ENDS.test(written);
+        broke ||= BREAKS.test(written);
         // Someone came or went, so the server's head counts them again, once what it was told last is past its time.
         if (live && /: \S+ (joined|left) the game|Player (connected|disconnected): /.test(raw)) counting ||= setTimeout(() => {
             counting = 0;
@@ -1268,7 +1313,7 @@ window.LiveryConsole = ($wire, about) => {
             // someone in the game stopped it.
             const alone = followed && state === 'offline' && ['starting', 'running'].includes(known);
             if (alone) {
-                fell = { at: hms(new Date()), asked: stopped };
+                fell = { at: hms(new Date()), asked: stopped, ended: known === 'running' && ends && !broke };
                 falls('', TELLS);
             } else if (fell) {
                 sayFall(state === 'starting' ? 'again' : '');
@@ -1285,7 +1330,8 @@ window.LiveryConsole = ($wire, about) => {
             if (!said.includes(state) || state === 'offline') said = [];
             known = state;
             followed = true;
-            stopped = false;
+            stopped = '';
+            ends = broke = false;
             figures.state(state);
             if (!alone) {
                 $wire.dispatch('console-status', { state });
@@ -1297,13 +1343,14 @@ window.LiveryConsole = ($wire, about) => {
                 setTimeout(() => !gone && known === 'offline' && (after > 1000 || !said.includes('starting')) && $wire.dispatch('console-status', { state }), after);
             }
         },
-        'transfer status': (status) => status === 'failure' && log.own('The move to another machine failed.', true),
+        'transfer status': (status) => status === 'failure' && log.own('The move to another machine failed', true),
         'daemon error': (words) => log.own(plain(words), true),
         stats: figures.push,
         'auth success': () => {
             tries = 0;
             // Said again each time the key to the connection is renewed: the log is asked for once for each connection.
             if (!signed) {
+                before = log.last();
                 again = recent.length ? { until: Date.now() + 3000, lines: recent.reduce((all, line) => all.set(line, (all.get(line) ?? 0) + 1), new Map()) } : null;
                 opened = Date.now();
                 tell('send logs', [null]);
@@ -1370,13 +1417,31 @@ window.LiveryConsole = ($wire, about) => {
         const say = () => {
             telling = 0;
             if (fell || (!about.last && Date.now() < opened + THERE) || (said.includes('starting') && Date.now() < until)) telling = setTimeout(say, 250);
-            else if (why().of === of) log.own(cause, false, !watching);
+            else if (why().of === of) log.own(lineOf(cause), false, !watching);
         };
         say();
     };
     const watcher = new MutationObserver(tellWhy);
     watcher.observe(root.querySelector('.lv-prompt'), { childList: true, subtree: true, attributes: true, attributeFilter: ['data-cause'] });
     tellWhy();
+
+    // Why a server that runs again had crashed is on a part at the log's foot, with when that was (recovered.blade.php). The
+    // log has it where it happened: under what was said then, to whoever watched; else over all of it, as each start begins
+    // it anew, or under what came before a connection that was lost, with that it had crashed first.
+    const sayBack = () => {
+        const { at, line, why, whole } = recovered.dataset;
+        if (!at || at === fall?.not) return;
+        if (fall && !fall.at) fall.at = at;
+        if (fall?.at !== at) fall = { at, line: log.put(line, at, before) ?? log.put(line, at), whole: whole !== '' };
+        if (!why || fall.whole) return;
+        fall.whole = true;
+        log.put(lineOf(why), at, fall.line);
+    };
+    const recalls = new MutationObserver(sayBack);
+    if (recovered) {
+        recalls.observe(recovered, { attributes: true, attributeFilter: ['data-at', 'data-line', 'data-why'] });
+        sayBack();
+    }
 
     // What stands at the log's foot goes once it is done with, and its button with it, as someone has logged in or pressed what
     // puts the server right: the log goes on, so it has the focus then, and is followed from such a press.
@@ -1388,7 +1453,7 @@ window.LiveryConsole = ($wire, about) => {
     if (about.standing) {
         const { log: lines, says } = about.standing;
         if (lines) lines.forEach((line) => log.line(line, 0));
-        else log.own('The machine the server is on doesn\u2019t answer right now, so its last log isn\u2019t here.', false, true);
+        else log.own('The machine the server is on doesn\u2019t answer right now, so its last log isn\u2019t here', false, true);
         says.forEach((words) => log.own(words, false, true));
     } else connect();
 
@@ -1408,6 +1473,7 @@ window.LiveryConsole = ($wire, about) => {
         clearTimeout(telling);
         clearTimeout(falling);
         watcher.disconnect();
+        recalls.disconnect();
         unhook();
         ready?.disconnect();
         deaf();

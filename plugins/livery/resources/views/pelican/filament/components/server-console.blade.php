@@ -23,6 +23,8 @@
     One that runs and can't keep up says so there first, with what takes the most of its ticks and the press that does
     something about it (Livewire\KeepsUp). How long a tick takes is the first of its figures, where its game tells (Ticks).
 
+    One that runs again after a crash says there why it had, once that is known, quietly, and what helps (Livewire\Recovered).
+
     What stands at the log's foot takes its room from the log, which keeps to its last lines, so nothing under it moves.
 
     Where something is known to be in the way of the next start of a server that is down, as after a crash whose cause its
@@ -48,6 +50,7 @@
     use QuackHost\Livery\Pages\ServerSettings;
     use QuackHost\Livery\People;
     use QuackHost\Livery\Power;
+    use QuackHost\Livery\Recovery;
     use QuackHost\Livery\SetUpAgain;
     use QuackHost\Livery\Standing;
     use QuackHost\Livery\Storage;
@@ -144,6 +147,10 @@
 
                 @if ($ticks && ! $standing)
                     @livewire('livery-keeps-up', ['server' => $server], key('keeps-up'))
+                @endif
+
+                @if (Recovery::known() && ! $standing)
+                    @livewire('livery-recovered', ['server' => $server], key('recovered'))
                 @endif
 
                 @if (Login::asks($server))

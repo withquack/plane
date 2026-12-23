@@ -1,6 +1,6 @@
 {{-- That the server can't keep up, at its log's foot (Livewire\KeepsUp), as the drawing's: that, then what takes the most of
      its ticks, and what is done about it. It is there before it speaks, so that it is read aloud as it does. --}}
-<div role="status">
+<div role="status" @if ($slow) data-slow @endif>
     @if ($slow)
         <div class="lv-log-foot lv-slow">
             <div>

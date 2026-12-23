@@ -18,6 +18,9 @@
             @if ($since)
                 <span>{{ $since }}</span>
             @endif
+            @if ($recalls)
+                <a {{ \Filament\Support\generate_href_html(\App\Filament\Server\Pages\Console::getUrl(panel: 'server', tenant: $server)) }} class="lv-link">See why</a>
+            @endif
             @if ($playing !== '')
                 <span>{{ $playing }}</span>
             @elseif ($room)

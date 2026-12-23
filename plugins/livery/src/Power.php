@@ -91,7 +91,8 @@ final class Power
     }
 
     /**
-     * "Up since 01:23", from how long Wings says it has run; "Gus pressed Start at 01:29", on its way up or down;
+     * "Up since 01:23", from how long Wings says it has run, with ", after a crash" where its machine started it again after
+     * one, and until then "Crashed at 01:22, starting again" (Recovery); "Gus pressed Start at 01:29", on its way up or down;
      * "Crashed at 00:52"; "Stopped by Gus yesterday at 22:14", when the last thing anyone did to its power was to stop it,
      * without a name where a schedule did, "Stopped at 01:49: nobody logged in to Hytale" (Login), and "Stopped at 01:29, as
      * its storage is full" (Storage). A
@@ -126,7 +127,7 @@ final class Power
         if ($status === ContainerStatus::Running) {
             $uptime = (int) ($server->retrieveResources()['uptime'] ?? 0);
 
-            return $uptime > 0 ? 'Up since ' . self::when(now()->subMillis($uptime)) : null;
+            return $uptime > 0 ? 'Up since ' . self::when(now()->subMillis($uptime)) . (Recovery::of($server, $status) === null ? '' : ', after a crash') : null;
         }
 
         // What is being done to it, or was since anyone last pressed one of its buttons, after which it may start by itself.
@@ -137,7 +138,14 @@ final class Power
         }
 
         if (!$status->isStartable()) {
-            return $did ?? self::pressed($last);
+            // Its machine may start it by itself, after it went down by itself: then whoever last pressed something did before that.
+            $again = $did === null ? Recovery::told($server, $status) : null;
+
+            return $did ?? match (true) {
+                $again === null => self::pressed($last),
+                $again->sure => 'Crashed ' . self::when($again->at, 'at ') . ', starting again',
+                default => null,
+            };
         }
 
         if ($crashed = self::crashed($server, $status)) {

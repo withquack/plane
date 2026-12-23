@@ -21,8 +21,8 @@ use QuackHost\Livery\People;
  */
 class Mending extends Component
 {
-    /** How often it looks, two seconds apart, before it says no more than that the server is down. */
-    private const LOOKS = 15;
+    /** How often it looks, two seconds apart, before it says no more than that the server is down: its machine takes up to a minute to tell some of it. */
+    private const LOOKS = 45;
 
     #[Locked]
     public Server $server;

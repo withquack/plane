@@ -26,6 +26,7 @@ use QuackHost\Livery\NewServer;
 use QuackHost\Livery\People;
 use QuackHost\Livery\Players;
 use QuackHost\Livery\Power;
+use QuackHost\Livery\Recovery;
 use QuackHost\Livery\SetUpAgain;
 use QuackHost\Livery\Standing;
 use QuackHost\Livery\Storage;
@@ -45,7 +46,8 @@ use QuackHost\Livery\Whose;
  * nothing, and, in a restart, that the server starts again after. Staff who may not start and stop it see no buttons.
  *
  * What is wrong with one that runs all the same is said there too, as nothing else on those screens would tell: that its
- * storage is almost full, with the way to Files (Storage), and that it can't keep up, with the way to its console (Ticks).
+ * storage is almost full, with the way to Files (Storage), and that it can't keep up, with the way to its console (Ticks);
+ * and so is why it had crashed, where its machine started it again after that (Recovery).
  *
  * While it runs it says how many are on, in a place kept for it, so nothing moves as it comes; then whose it is, to others,
  * and last what the line leads to, as that is long. A new server's line says that it was never started, and on every screen
@@ -260,6 +262,14 @@ class ServerHead extends Component
         $fix = Fix::of($this->server);
 
         return $fix === null || in_array($this->screen(), $fix->on, true) ? [] : $fix->lead;
+    }
+
+    /** Whether this screen leads to the console for why the server had crashed, before it was started again. */
+    private function recalls(ContainerStatus $status): bool
+    {
+        $had = $this->onConsole ? null : Recovery::of($this->server, $status);
+
+        return $had?->cause !== null && !in_array($this->screen(), $had->on, true);
     }
 
     /** Which screen this is, by its route: "files", "mods". */
@@ -500,6 +510,7 @@ class ServerHead extends Component
             'address' => $ended ? null : Game::address($this->server),
             'port' => $ended ? null : Game::port($this->server),
             'since' => Power::since($this->server, $status) ?? ($full ? 'Stopped, as its storage is full' : null),
+            'recalls' => $free && $status === ContainerStatus::Running && $this->recalls($status),
             // As its machine says it is, not as a press leads to: until it has begun, its log is that of the start before.
             'needs' => !$this->onConsole && $this->expects === null ? Login::of($this->server, $status)?->to : null,
             'owner' => $this->server->owner_id === user()?->id ? null : ($this->server->user ? People::name($this->server->user) : null),
