@@ -6,8 +6,10 @@ use App\Enums\ContainerStatus;
 use App\Enums\ServerState;
 use App\Models\ActivityLog;
 use App\Models\Server;
+use App\Models\User;
 use Closure;
 use DateTimeInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 
 /**
@@ -66,9 +68,10 @@ final class Power
     }
 
     /**
-     * "Up since 01:23", from how long Wings says it has run; "Crashed at 00:52"; "Stopped yesterday at 22:14", when the
-     * last thing anyone did to its power was to stop it. A suspended server's or an ended one's own line (Standing), which
-     * its machine isn't asked for, and a new one's (NewServer). Nothing where none is known.
+     * "Up since 01:23", from how long Wings says it has run; "Gus pressed Start at 01:29", on its way up or down;
+     * "Crashed at 00:52"; "Stopped yesterday at 22:14", when the last thing anyone did to its power was to stop it, and
+     * "Stopped at 01:49: nobody logged in to Hytale" (Login). A suspended server's or an ended one's own line (Standing),
+     * which its machine isn't asked for, and a new one's (NewServer). Nothing where none is known.
      */
     public static function since(Server $server, ContainerStatus $status): ?string
     {
@@ -91,7 +94,7 @@ final class Power
         }
 
         if (!$status->isStartable()) {
-            return null;
+            return self::pressed($server);
         }
 
         if ($crashed = self::crashed($server, $status)) {
@@ -104,7 +107,23 @@ final class Power
 
         $last = self::last($server);
 
-        return in_array($last?->event, ['server:power.stop', 'server:power.kill'], true) ? 'Stopped ' . self::when($last->timestamp, 'at ') : null;
+        return match ($last?->event) {
+            'server:power.stop', 'server:power.kill' => 'Stopped ' . self::when($last->timestamp, 'at '),
+            Login::MISSED => 'Stopped ' . self::when($last->timestamp, 'at ') . ": nobody logged in to {$last->properties['to']}",
+            default => null,
+        };
+    }
+
+    /** Who pressed what, for as long as it can still be under way from that. Nothing of what a schedule or its machine began, or a program with a key. */
+    private static function pressed(Server $server): ?string
+    {
+        $last = self::last($server);
+        $button = ['server:power.start' => 'Start', 'server:power.restart' => 'Restart', 'server:power.stop' => 'Stop'][$last?->event] ?? null;
+        if (!$button || $last->api_key_id !== null || !$last->actor instanceof User || Carbon::instance($last->timestamp)->isBefore(now()->subMinutes(30))) {
+            return null;
+        }
+
+        return People::name($last->actor) . " pressed $button " . self::when($last->timestamp, 'at ');
     }
 
     /** Whether the stop under way is a restart's, after which the server starts again: Wings gives one ten minutes. */
@@ -121,15 +140,26 @@ final class Power
         return $server->created_at?->isAfter(now()->subDays((int) config('activity.prune_days', 90))) && self::last($server) === null;
     }
 
-    /** The last thing anyone, or a schedule, did to its power. */
-    private static function last(Server $server): ?ActivityLog
+    /** The last thing anyone, or a schedule, did to its power, or that ended a start nobody logged in for (Login). */
+    public static function last(Server $server): ?ActivityLog
+    {
+        return self::acts($server)->where('event', 'like', 'server:power.%')->first();
+    }
+
+    /** The last Start or Restart anyone, or a schedule, pressed. */
+    public static function press(Server $server): ?ActivityLog
+    {
+        return self::acts($server)->whereIn('event', ['server:power.start', 'server:power.restart'])->first();
+    }
+
+    /** @return Builder<ActivityLog> what was done to it, the last first */
+    private static function acts(Server $server): Builder
     {
         return ActivityLog::query()
+            ->select(['id', 'event', 'timestamp', 'properties', 'actor_id', 'actor_type', 'api_key_id'])
             ->whereHas('subjects', fn ($query) => $query->where('subject_id', $server->id)->where('subject_type', $server->getMorphClass()))
-            ->where('event', 'like', 'server:power.%')
             ->latest('timestamp')
-            ->latest('id')
-            ->first(['id', 'event', 'timestamp']);
+            ->latest('id');
     }
 
     /** A time in a sentence, on the reader's own clock: "01:23" today, "yesterday at 22:14", "on December 6 at 22:14". */

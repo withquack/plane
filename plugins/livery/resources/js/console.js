@@ -3,17 +3,18 @@
  * its foot and what the server uses under it, as the drawing has them, over the one connection to the server's machine
  * that Pelican opens (Wings' websocket).
  *
- * The log is the page's own text, so it is searched, selected and read aloud as any text is, and its links are links. It
- * follows its foot until the reader scrolls up to read; then it stays, and a button says how many lines came since. A
- * line is its stamp, quiet, then its words, in the color of its kind, or in the colors the game gave it. Its time is
- * shown in the reader's own, whatever clock the server writes by (makeClock).
+ * The log is the page's own text, so it is searched, selected and read aloud as any text is, and an address a server gives
+ * its owner to open is a link (LINKED). It follows its foot until the reader scrolls up to read; then it stays, and a button
+ * says how many lines came since. A line is its stamp, quiet, then its words, in the color of its kind, or in the colors
+ * the game gave it. Its time is shown in the reader's own, whatever clock the server writes by (makeClock).
  *
  * The log and the figures are one clock: a moment pointed at in a figure is marked in all three, and what the server
  * wrote then is lit in the log; pressed, the log goes there. A stretch dragged over fills all three figures, and the log
  * goes to what was written in it.
  *
  * A suspended server has no connection, and neither has one that has ended: its last log comes with the page. A new
- * server has no log until it is first started: QuackPlane says in it how it was set up.
+ * server has no log until it is first started: QuackPlane says in it how it was set up. Why one got no further than its
+ * login, it says under the log's last line, and a line about that login has the part under the log drawn anew.
  */
 
 /** How many lines are kept: more than anyone scrolls through, and few enough to stay quick. */
@@ -30,6 +31,12 @@ const FOOT = 8;
 const CORNER = 240;
 /** What Wings closes the connection to a suspended server with. */
 const SUSPENDED = 4409;
+/** How long after it is asked for the log is there, in milliseconds. */
+const THERE = 1500;
+/** What the script of a game that wants a login writes as it asks for one, and as that comes to something (Login.php). */
+const ASKS = /^(?: {2}Waiting for authorization|\[auth\] |\[startup\] Launching)/;
+/** How long after such a line its machine has it to read, and after which the panel is asked once more, should the first answer have been lost, in milliseconds. */
+const WRITTEN = [300, 5000];
 
 /* A line -------------------------------------------------------------------------------------------------------------- */
 
@@ -41,7 +48,7 @@ const KINDS = [
     ['error', /[ /](ERROR|SEVERE|FATAL)\]/],
     ['warn', /[ /]WARN(ING)?\]/],
     ['chat', /\]:? <[^>]+> /],
-    ['done', /Done \([0-9.,]+s\)|Server started\.?$|Game server connected/],
+    ['done', /Done \([0-9.,]+s\)|Server started\.?$|Game server connected|Server Booted!/],
 ];
 
 /** The stamp each software starts a line with: what is before the time, the time, and what is after it, with its level. */
@@ -58,8 +65,22 @@ const MOVES = /\u001b(?:\[[0-9;?]*[ -/]*[@-ln-~]|\][^\u0007\u001b]*(?:\u0007|\u0
 const UNSEEN = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
 /** A word too long to keep whole: longer than most of a phone's row. */
 const LONG = /\S{25,}/g;
-/** A web address, less what ends the sentence around it. */
-const LINK = /https?:\/\/[^\s"'<>]*[^\s"'<>.,;:!?)\]]/g;
+/**
+ * The sites whose addresses are links where the log has one, with all that is under them: those a server and its plugins
+ * write for whoever runs it to open, such as where Hytale's is logged in, LuckPerms' editor or a report of spark's. What
+ * players say is in the log too, in whatever shape a chat plugin gives it, so a link is told by where it leads, never by who
+ * seems to have written it. Any other address stays text, to copy.
+ */
+const LINKED = ['hytale.com', 'luckperms.net', 'spark.lucko.me', 'mclo.gs', 'papermc.io', 'modrinth.com', 'geysermc.org'];
+/** Such an address, less what ends the sentence around it. */
+const LINK = new RegExp(`https://(?:[\\w-]+\\.)*(?:${LINKED.join('|').replaceAll('.', '\\.')})(?![\\w:@-]|\\.\\w)(?:[/?#](?:[^\\s<>"]*[^\\s<>".,:;!?)\\]'])?)?`, 'g');
+
+/**
+ * What Geyser writes as someone on Bedrock Edition comes, with their gamertag, by its mark on Paper, Fabric and NeoForge: right
+ * after the stamp, where no player's own words are. And how many lines back it may be from the one that turns them away.
+ */
+const GEYSER = /^\[\d\d:\d\d:\d\d(?:(?: INFO\]:|\] \[[^\]]*\/INFO\]:) (?:\[Geyser-\w+\]|\(geyser[\w-]*\))|\] \[[^\]]*\/INFO\] \[geyser[\w-]*\/[^\]]*\]:) Player connected with username ([\p{L}\p{N}](?:[\p{L}\p{N} ]{0,18}[\p{L}\p{N}])?) \(\w+\)$/iu;
+const GEYSER_BEFORE = 30;
 
 const plain = (words) => words.replace(MOVES, '').replace(COLOR, '').replace(UNSEEN, '');
 const pad = (number) => String(number).padStart(2, '0');
@@ -218,12 +239,12 @@ const spell = (into, text) => {
     into.append(text.slice(at));
 };
 
-/** The same, with the web addresses in them as links. */
+/** The same, with such addresses in them as links, in a new tab, as the console stays where it is. */
 const write = (into, text) => {
     let at = 0;
     for (const link of text.matchAll(LINK)) {
         spell(into, text.slice(at, link.index));
-        into.append(Object.assign(element('a', 'lv-link lv-long', link[0]), { href: link[0], target: '_blank', rel: 'noopener noreferrer' }));
+        into.append(Object.assign(element('a', 'lv-link lv-long', link[0]), { href: link[0], target: '_blank', rel: 'noopener noreferrer', ariaLabel: `${link[0]}, in a new tab` }));
         at = link.index + link[0].length;
     }
     spell(into, text.slice(at));
@@ -285,9 +306,16 @@ const makeLog = (root, clock) => {
     let timer = 0;
     let unseen = 0;
     let away = false;
-    let touched = false;
+    /** Whether it was at its foot when it last moved, and how tall it was. */
+    let foot = true;
+    let tall = 0;
 
     const atFoot = () => log.scrollHeight - log.scrollTop - log.clientHeight < FOOT;
+    /** It keeps to its foot, unless it was scrolled from it, as the fonts arrive, and as the window or what stands under it takes room or gives it back. */
+    const settle = () => {
+        if (foot) log.scrollTop = log.scrollHeight;
+        tall = log.clientHeight;
+    };
     const fills = () => {
         const last = log.lastElementChild;
         log.classList.toggle('lv-log-long', !!last && last.offsetTop + last.offsetHeight > log.offsetHeight - CORNER);
@@ -300,6 +328,7 @@ const makeLog = (root, clock) => {
     };
     const flush = () => {
         timer = 0;
+        if (log.clientHeight !== tall) settle();
         const follow = atFoot();
         log.append(...waiting);
         if (!follow) unseen += waiting.length;
@@ -368,7 +397,8 @@ const makeLog = (root, clock) => {
     };
 
     log.addEventListener('scroll', () => {
-        if ((!unseen && !away) || !atFoot()) return;
+        foot = atFoot();
+        if ((!unseen && !away) || !foot) return;
         unseen = 0;
         away = false;
         say();
@@ -378,9 +408,8 @@ const makeLog = (root, clock) => {
         self.onleave();
     });
 
-    // It opens at its foot, and stays there while the fonts arrive, until it is scrolled.
-    for (const name of ['wheel', 'touchstart', 'keydown']) log.addEventListener(name, () => (touched = true), { once: true, passive: true });
-    new ResizeObserver(() => touched || (log.scrollTop = log.scrollHeight)).observe(log);
+    new ResizeObserver(settle).observe(log);
+    document.fonts?.ready.then(settle);
 
     return self;
 };
@@ -793,30 +822,35 @@ const makePrompt = (root, uuid, send) => {
 };
 
 /**
- * A player the whitelist turned away, offered in over the log's foot, as Minecraft turns it on for every new server, so
- * its owner is turned away on their first join. The name is read from the line that says so: letters, digits and "_",
- * or one through Geyser, which starts with "."; only such a name goes into a command.
+ * A player the whitelist turned away, offered in at the log's foot, as Minecraft turns it on for every new server, so
+ * its owner is turned away on their first join. The name is read from the line that says so: letters, digits and "_"; only
+ * such a name goes into a command.
+ *
+ * Someone on Bedrock Edition, who comes through Geyser, has no name in that line until they have been on: Geyser gave it as
+ * they came (GEYSER), or it starts with ".", as Floodgate writes it. Minecraft can't look a gamertag up, so what lets them
+ * in is Floodgate's own whitelist command.
  */
-const makeOffer = (root, send) => {
+const makeOffer = (root, send, lines) => {
     const strip = root.querySelector('.lv-offer');
     if (!strip) return () => {};
     const letIn = strip.querySelector('[data-let]');
-    let who = '';
+    let letsIn = '';
     const answer = (command) => {
         if (command) send(command);
         strip.hidden = true;
-        root.classList.remove('lv-offering');
     };
-    letIn.addEventListener('click', () => answer(`whitelist add ${who}`));
+    letIn.addEventListener('click', () => answer(letsIn));
     strip.querySelector('[data-off]').addEventListener('click', () => answer('whitelist off'));
     strip.querySelector('[data-no]').addEventListener('click', () => answer());
     return (line) => {
-        who = plain(line).match(/(?:^|\s)(\.?\w{1,32})(?: \([^)]*\))? lost connection: you are not white-?listed/i)?.[1] ?? '';
+        const name = plain(line).match(/(?:^|\s)(\.?\w{1,32})(?: \([^)]*\))? lost connection: you are not white-?listed/i)?.[1] ?? '';
+        const gamertag = name ? name.match(/^\.(.+)/)?.[1].replaceAll('_', ' ') : lines().map((one) => plain(one).match(GEYSER)?.[1]).findLast(Boolean);
+        const who = gamertag ?? name;
+        letsIn = gamertag ? `fwhitelist add "${gamertag}"` : `whitelist add ${name}`;
         strip.querySelector('p').textContent = `The whitelist turned ${who || 'a player'} away.`;
         letIn.textContent = `Let ${who} in`;
         letIn.hidden = !who;
         strip.hidden = false;
-        root.classList.add('lv-offering');
     };
 };
 
@@ -840,6 +874,8 @@ window.LiveryConsole = ($wire, about) => {
     let opened = Infinity;
     const waiting = [];
     let counting = 0;
+    let asking = 0;
+    let asksAgain = 0;
     let known = null;
     /** The last lines as they came, so those Wings sends again once a lost connection is back aren't drawn twice. */
     let recent = [];
@@ -852,7 +888,7 @@ window.LiveryConsole = ($wire, about) => {
         log.toFoot();
         ask('send command', [command]);
     };
-    const offer = makeOffer(root, send);
+    const offer = makeOffer(root, send, () => recent.slice(-GEYSER_BEFORE));
     makePrompt(root, about.uuid, send);
 
     const came = (raw) => {
@@ -871,6 +907,14 @@ window.LiveryConsole = ($wire, about) => {
             counting = 0;
             window.Livewire.dispatch('livery-players');
         }, COUNTED);
+        // Its login is asked for, or given: the page asks the panel, which reads the log itself.
+        if (about.login && known === 'starting' && ASKS.test(plain(raw))) asking ||= setTimeout(() => {
+            const look = () => $wire.dispatch('console-status');
+            asking = 0;
+            look();
+            clearTimeout(asksAgain);
+            asksAgain = setTimeout(() => known === 'starting' && look(), WRITTEN[1]);
+        }, WRITTEN[0]);
     };
 
     const heard = {
@@ -963,6 +1007,28 @@ window.LiveryConsole = ($wire, about) => {
         ready.observe($wire.$el, { attributes: true, attributeFilter: ['data-ready'] });
     }
 
+    // Why the server is down is on the part at the log's foot, once that is known: said once for each time it went down,
+    // under the log, so not before that is there.
+    let told = '';
+    let telling = 0;
+    const tellWhy = (_, watching) => {
+        const { of, cause } = root.querySelector('.lv-mending')?.dataset ?? {};
+        if (!cause || told === of) return;
+        told = of;
+        const say = () => (telling = Date.now() < opened + THERE ? setTimeout(say, 250) : (log.own(cause, false, !watching), 0));
+        say();
+    };
+    const why = new MutationObserver(tellWhy);
+    why.observe(root.querySelector('.lv-prompt'), { childList: true, subtree: true, attributes: true, attributeFilter: ['data-cause'] });
+    tellWhy();
+
+    // What stands at the log's foot goes once it is done with, and its button with it, as someone has logged in or pressed what
+    // puts the server right: the log goes on, so it has the focus then, and is followed from such a press.
+    root.querySelector('.lv-prompt').addEventListener('click', ({ target }) => target.closest('.lv-mend button') && log.toFoot());
+    const unhook = window.Livewire.hook('morph.removing', ({ el }) => {
+        if (el.matches?.('.lv-log-foot, .lv-mending, .lv-mend') && root.contains(el) && el.contains(document.activeElement)) root.querySelector('.lv-log').focus({ preventScroll: true });
+    });
+
     if (about.standing) {
         const { log: lines, says } = about.standing;
         if (lines) lines.forEach((line) => log.line(line, 0));
@@ -981,6 +1047,11 @@ window.LiveryConsole = ($wire, about) => {
         gone = true;
         clearTimeout(retry);
         clearTimeout(counting);
+        clearTimeout(asking);
+        clearTimeout(asksAgain);
+        clearTimeout(telling);
+        why.disconnect();
+        unhook();
         ready?.disconnect();
         deaf();
         mute();

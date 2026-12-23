@@ -24,6 +24,9 @@
             @if ($owner)
                 <span>{{ $owner }}'s server</span>
             @endif
+            @if ($needs)
+                <a {{ \Filament\Support\generate_href_html(\App\Filament\Server\Pages\Console::getUrl(panel: 'server', tenant: $server)) }} class="lv-link">Needs a {{ $needs }} login</a>
+            @endif
             @if ($playing !== '')
                 <span>{{ $playing }}</span>
             @elseif ($room)
@@ -39,7 +42,7 @@
                 @if ($press === 'stop' && $stopping)
                     <button type="button" class="lv-btn lv-btn-second" wire:click="askForce" aria-expanded="{{ $forcing ? 'true' : 'false' }}" aria-controls="lv-force-stop">Force stop</button>
                 @else
-                    <button type="button" @class(['lv-btn', $press === 'start' ? 'lv-btn-main' : 'lv-btn-second', 'lv-head-spare' => $press === $spare]) wire:click="{{ $press }}" wire:loading.attr="aria-disabled" @if (! $on) aria-disabled="true" @endif>{{ $label }}</button>
+                    <button type="button" @class(['lv-btn', $press === 'start' && $main ? 'lv-btn-main' : 'lv-btn-second', 'lv-head-spare' => $press === $spare]) wire:click="{{ $press }}" wire:loading.attr="aria-disabled" @if (! $on) aria-disabled="true" @endif>{{ $label }}</button>
                 @endif
             @endforeach
         </div>

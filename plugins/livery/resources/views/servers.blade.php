@@ -22,6 +22,9 @@
                                 @if ($row['asking'])
                                     <span class="lv-secondary">{{ $row['asking'] }} asking to join</span>
                                 @endif
+                                @if ($row['needs'])
+                                    <span class="lv-secondary">Needs a {{ $row['needs'] }} login</span>
+                                @endif
                             </span>
                         </span>
                         <span class="lv-server-facts">

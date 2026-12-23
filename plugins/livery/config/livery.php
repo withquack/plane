@@ -17,8 +17,10 @@ return [
     // game's usual one, as the game finds it by itself. "apart": the port after the address, as the game asks for it in
     // a field of its own. "with": the port always in the address, as the game takes none without it. And how often it
     // saves its world by itself, in minutes, as it ships, which is the most play a forced stop can lose (Minecraft's 6000
-    // ticks, Valheim's 1800 seconds); left out where the game gives no figure we are sure of. An egg not named here goes
-    // by its own name, with its port in its address, and has files but no world we know of.
+    // ticks, Valheim's 1800 seconds); left out where the game gives no figure we are sure of. And, where the game's maker
+    // wants whoever runs a server logged in before anyone can join it (Login.php), the page for that, up to the code the
+    // server's log gives, the file the server keeps the login in, and how many days each start renews it for. An egg not
+    // named here goes by its own name, with its port in its address, and has files but no world we know of.
     'games' => [
         // Paper, Fabric, NeoForge and Forge
         '5da37ef6-58da-4169-90a6-e683e1721247' => ['name' => 'Minecraft: Java Edition', 'port' => 25565, 'says' => 'own', 'saves' => 5],
@@ -27,7 +29,9 @@ return [
         '1a8f6e1b-03d6-4db0-b9ef-f989c7a0cfcd' => ['name' => 'Minecraft: Java Edition', 'port' => 25565, 'says' => 'own', 'saves' => 5],
         'a03036b8-8c1b-4c8a-80be-018baad3dcaf' => ['name' => 'Minecraft: Bedrock Edition', 'port' => 19132, 'says' => 'apart'],
         'e83700ed-d145-454a-add1-230e027c72ee' => ['name' => 'Terraria', 'port' => 7777, 'says' => 'own'],
-        '6dfb0986-d542-47a4-aea6-c89255926d64' => ['name' => 'Hytale', 'port' => 5520, 'says' => 'with'],
+        '6dfb0986-d542-47a4-aea6-c89255926d64' => ['name' => 'Hytale', 'port' => 5520, 'says' => 'with', 'login' => [
+            'page' => 'https://oauth.accounts.hytale.com/oauth2/device/verify?user_code=', 'keeps' => '.hytale-auth.json', 'days' => 30,
+        ]],
         'af693402-1618-49e0-8678-0818aae9b92e' => ['name' => 'Valheim', 'port' => 2456, 'says' => 'with', 'saves' => 30],
     ],
 ];

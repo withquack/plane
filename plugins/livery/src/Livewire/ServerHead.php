@@ -5,6 +5,7 @@ namespace QuackHost\Livery\Livewire;
 use App\Enums\ContainerStatus;
 use App\Enums\ServerState;
 use App\Enums\SubuserPermission;
+use App\Facades\Activity;
 use App\Filament\Server\Pages\Console;
 use App\Models\Server;
 use App\Repositories\Daemon\DaemonServerRepository;
@@ -18,6 +19,7 @@ use Livewire\Component;
 use QuackHost\Livery\Eula;
 use QuackHost\Livery\FollowRestart;
 use QuackHost\Livery\Game;
+use QuackHost\Livery\Login;
 use QuackHost\Livery\People;
 use QuackHost\Livery\Players;
 use QuackHost\Livery\Power;
@@ -37,6 +39,11 @@ use QuackHost\Livery\Standing;
  *
  * While it runs it says how many are on, last on its line, so nothing moves as it comes. A new server's line says that it
  * was never started, and on every screen but the console, whose foot has it, what its first Start accepts (Eula).
+ *
+ * A start that waits for a login to its game's maker (Login) says so there, and leads to the console, where it is given:
+ * whoever pressed Start on Files would otherwise see a start that never ends. Stop ends it at once, as nothing is open yet.
+ * Where the account may not own the game, the console offers another in orange, so Start, which tries the same one again,
+ * is outlined.
  *
  * A press goes to Wings from here, on whichever screen it was made, and the state beside the name follows it: asked for
  * every two seconds while the server starts or stops, or told by the console's own connection where that is open.
@@ -125,22 +132,33 @@ class ServerHead extends Component
         $this->awaiting = true;
     }
 
-    /** The console's connection says each change as it happens. */
+    /** The console's connection says each change as it happens; without a state, that something else of the server has changed. */
     #[On('console-status')]
     public function told(?string $state = null): void
     {
-        if ($state && ($status = ContainerStatus::tryFrom($state))) {
-            cache()->put("servers.{$this->server->uuid}.status", $status, now()->addSeconds(15));
-            cache()->forget("servers.{$this->server->uuid}.resources");
+        $status = $state ? ContainerStatus::tryFrom($state) : null;
+        if (!$status) {
+            $this->server->refresh();
 
-            if ($this->expects !== null && time() < $this->deaf) {
-                return;
-            }
+            return;
+        }
 
-            // On its way up it may still be said to be down, until Wings has acted on the press.
-            if ($this->expects === ContainerStatus::Starting->value && $status->isOffline() && time() <= $this->until) {
-                return;
-            }
+        cache()->put("servers.{$this->server->uuid}.status", $status, now()->addSeconds(15));
+        cache()->forget("servers.{$this->server->uuid}.resources");
+
+        if ($this->expects !== null && time() < $this->deaf) {
+            return;
+        }
+
+        // On its way up it may still be said to be down, until Wings has acted on the press; and one that is ended there and
+        // then to be stopping, for the second or two that takes.
+        $before = match ($this->expects) {
+            ContainerStatus::Starting->value => $status->isOffline(),
+            ContainerStatus::Offline->value => $status === ContainerStatus::Stopping,
+            default => false,
+        };
+        if ($before && time() <= $this->until) {
+            return;
         }
 
         $this->expects = null;
@@ -199,7 +217,33 @@ class ServerHead extends Component
 
     public function stop(): void
     {
-        $this->power('stop', SubuserPermission::ControlStop, ContainerStatus::Stopping);
+        $waits = Login::of($this->server) !== null;
+        $this->power('stop', SubuserPermission::ControlStop, $waits ? ContainerStatus::Offline : ContainerStatus::Stopping, $waits);
+    }
+
+    /** "Log in with another account", at the foot of the log of a server whose login's account may not own the game. */
+    #[On('livery-other-login')]
+    public function another(): void
+    {
+        abort_unless(user()?->can(SubuserPermission::ControlStart, $this->server), 403);
+        $this->server->refresh();
+        $this->server->forgetStatus();
+
+        // Someone else may have started it again since it was drawn.
+        if (!Login::refused($this->server)) {
+            return;
+        }
+
+        try {
+            Login::forget($this->server);
+        } catch (ConnectionException|RequestException $exception) {
+            $this->unanswered($exception);
+
+            return;
+        }
+
+        $this->dispatch('livery-says', words: People::name(user()) . ' had the server forget its ' . Game::name($this->server) . ' login');
+        $this->start();
     }
 
     public function askForce(): void
@@ -237,7 +281,8 @@ class ServerHead extends Component
         }
     }
 
-    private function power(string $signal, SubuserPermission $permission, ContainerStatus $leadsTo): void
+    /** @param bool $waits whether it is a start that waits for a login, which doesn't hear a stop: it is ended there and then */
+    private function power(string $signal, SubuserPermission $permission, ContainerStatus $leadsTo, bool $waits = false): void
     {
         abort_unless(user()?->can($permission, $this->server), 403);
 
@@ -251,10 +296,14 @@ class ServerHead extends Component
 
         try {
             $accepted = $signal === 'start' && $this->accepts && Eula::accept($this->server);
-            app(DaemonServerRepository::class)->setServer($this->server)->power($signal);
+            if ($waits) {
+                Login::end($this->server);
+                Activity::event("server:power.$signal")->subject($this->server)->log();
+            } else {
+                app(DaemonServerRepository::class)->setServer($this->server)->power($signal);
+            }
         } catch (ConnectionException|RequestException $exception) {
-            report($exception);
-            $this->fault = "The machine {$this->server->name} runs on didn't answer, so nothing changed. Try again in a minute.";
+            $this->unanswered($exception);
 
             return;
         }
@@ -266,6 +315,12 @@ class ServerHead extends Component
         if ($accepted) {
             $this->dispatch('livery-says', words: People::name(user()) . ' accepted the Minecraft EULA by starting the server: eula.txt says eula=true');
         }
+    }
+
+    private function unanswered(ConnectionException|RequestException $exception): void
+    {
+        report($exception);
+        $this->fault = "The machine {$this->server->name} runs on didn't answer, so nothing changed. Try again in a minute.";
     }
 
     public function render(): View
@@ -313,12 +368,15 @@ class ServerHead extends Component
             'room' => $counts && Players::counts($this->server),
             'word' => $word,
             'color' => $color,
+            'main' => $busy || !Login::refused($this->server),
             'lost' => $lost,
             'wait' => $wait . ($this->restarts ? ' The restart then goes on, so the server starts again by itself.' : ''),
             'game' => Game::name($this->server),
             'address' => $ended ? null : Game::address($this->server),
             'port' => $ended ? null : Game::port($this->server),
-            'since' => $busy && !$standing ? null : Power::since($this->server, $status),
+            'since' => Power::since($this->server, $status),
+            // As its machine says it is, not as a press leads to: until it has begun, its log is that of the start before.
+            'needs' => !$this->onConsole && $this->expects === null ? Login::of($this->server, $status)?->to : null,
             'owner' => $this->server->owner_id === user()?->id ? null : ($this->server->user ? People::name($this->server->user) : null),
             'back' => $standing?->back,
             'look' => match (true) {

@@ -73,6 +73,12 @@
         letter-spacing: 0.16px;
     }
 
+    .lv-btn-wraps {
+        height: auto;
+        min-height: 2.5rem;
+        padding-block: 0.625rem;
+    }
+
     .lv-field {
         height: 3rem;
         font-size: 1rem;

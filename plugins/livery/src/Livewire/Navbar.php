@@ -21,6 +21,7 @@ use Illuminate\Support\Collection;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Component;
+use QuackHost\Livery\Login;
 use QuackHost\Livery\Pages\ServerSettings;
 use QuackHost\Livery\Standing;
 
@@ -106,6 +107,8 @@ class Navbar extends Component implements HasActions, HasSchemas
         $current = self::UNDER[$this->here] ?? [$this->here];
         $server = Filament::getTenant();
         $standing = Standing::of($server) !== null;
+        // Beside Console, where it is given.
+        $login = $server instanceof Server ? Login::of($server)?->to : null;
 
         // Pelican takes these two away from a server it holds, for whatever reason: a page in their place may stay open.
         if ($server instanceof Server && $server->isInConflictState()) {
@@ -122,7 +125,11 @@ class Navbar extends Component implements HasActions, HasSchemas
         return $items
             ->map(fn (NavigationItem $item) => ['screen' => self::screenOf((string) $item->getUrl()), 'item' => $item])
             ->reject(fn (array $item) => $item['screen'] === '' || in_array($item['screen'], self::LEFT_OUT, true) || ($standing && !in_array($item['screen'], Standing::SCREENS, true)))
-            ->map(fn (array $item) => ['screen' => $item['screen'], 'label' => $item['item']->getLabel(), 'url' => $item['item']->getUrl(), 'note' => in_array($item['screen'], self::NOTED, true) ? (string) $item['item']->getBadge() : ''])
+            ->map(fn (array $item) => ['screen' => $item['screen'], 'label' => $item['item']->getLabel(), 'url' => $item['item']->getUrl(), 'note' => match (true) {
+                $item['screen'] === 'console' && $login !== null => "Needs a $login login",
+                in_array($item['screen'], self::NOTED, true) => (string) $item['item']->getBadge(),
+                default => '',
+            }])
             // Filament asks Pelican's own page who may open it, which lets everyone into Settings; ours has the say.
             ->reject(fn (array $item) => $item['screen'] === 'settings' && !ServerSettings::canAccess())
             // A page some other plugin adds stands after ours, rather than nowhere.

@@ -52,6 +52,11 @@ return [
                 ],
                 'power' => [
                     'kill' => 'Killed the server',
+                    // By nobody: a start that waited for a login to its game's maker (Login).
+                    'no-login' => 'Stopped the server, as nobody logged in to <b>:to</b>',
+                ],
+                'login' => [
+                    'forget' => 'Had the server forget its <b>:to</b> login',
                 ],
                 'eula' => [
                     'accept' => 'Accepted the Minecraft EULA by starting the server',

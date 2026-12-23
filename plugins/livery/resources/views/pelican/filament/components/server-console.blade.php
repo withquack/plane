@@ -9,6 +9,14 @@
     picture of its state stands in the empty corner: the crane as it is set up, then the goose asleep by the dark rack.
     Under it stands what its first Start accepts (Eula).
 
+    A start that waits for a login to its game's maker (Login) asks for it at the log's foot, of whoever may start the
+    server: what it needs, until when it waits, and the way to the maker's own page, in a new tab, so the log is there to come
+    back to, where it says how the start goes on. Whoever may not is told whose it is to do. Under it stands that commands go
+    in once it has started. A login whose account may not own the game is offered another where commands went, and the log
+    says why the last start got no further.
+
+    What stands at the log's foot takes its room from the log, which keeps to its last lines, so nothing under it moves.
+
     A suspended server's machine keeps no connection open, so its last log is drawn into the page, and QuackPlane's lines
     on why it is suspended after it. One that has ended says so there, and where commands went it says where to download
     what is left, and until when; nothing runs on it, so it has no figures (Standing).
@@ -21,8 +29,10 @@
     use App\Filament\Server\Resources\Backups\Pages\ListBackups;
     use App\Filament\Server\Resources\Files\Pages\ListFiles;
     use QuackHost\Livery\Eula;
+    use QuackHost\Livery\Login;
     use QuackHost\Livery\NewServer;
     use QuackHost\Livery\Pages\ServerSettings;
+    use QuackHost\Livery\People;
     use QuackHost\Livery\Power;
     use QuackHost\Livery\SetUpAgain;
     use QuackHost\Livery\Standing;
@@ -30,14 +40,20 @@
     $server = $this->server;
     $standing = Standing::of($server);
     $ended = (bool) $standing?->ended;
+    $login = Login::of($server);
+    $mayStart = (bool) user()?->can(SubuserPermission::ControlStart, $server);
     $maySend = $this->authorizeSendCommand();
-    $running = $this->canSendCommand();
+    $running = $this->canSendCommand() && ! $login;
     $status = $server->retrieveStatus();
     $now = $server->retrieveResources();
 
     $down = ! $standing && $status->isStartable();
     $new = $down && NewServer::waits($server);
-    $accepts = $down && user()?->can(SubuserPermission::ControlStart, $server) && Eula::asks($server);
+    $accepts = $down && $mayStart && Eula::asks($server);
+    // Why its last start got no further than its login, and what the next one goes by.
+    $stuck = $down ? Login::why($server) : null;
+    $refused = $down && $mayStart && Login::refused($server);
+    $asks = $down && $mayStart ? Login::next($server) : null;
     $picture = match (true) {
         $server->status === ServerState::Installing => 'setup',
         $new => 'stopped',
@@ -60,7 +76,8 @@
 
     $why = match (true) {
         $ended => 'The server has ended.',
-        ! $maySend => "{$server->user->username} hasn't let you send commands to {$server->name}.",
+        ! $maySend => People::name($server->user) . " hasn't let you send commands to {$server->name}.",
+        $login !== null => 'Commands go in once the server has started.',
         NewServer::comes($server) => 'The server is being set up. Commands go in once it has started.',
         $server->status === ServerState::Installing => 'The server is being set up.' . ($settings ? '' : ' Commands go in once it has started.'),
         in_array($server->status, SetUpAgain::STATES, true) => "The server's software couldn't be put on.",
@@ -84,26 +101,51 @@
 
     <div @class(['lv-console', 'lv-console-last' => $ended])>
         <section class="lv-console-box" aria-label="Console">
-            <div class="lv-log" role="log" tabindex="0" aria-label="Server log" wire:ignore></div>
+            <div class="lv-log-box">
+                <div class="lv-log-part">
+                    <div class="lv-log" role="log" tabindex="0" aria-label="Server log" wire:ignore></div>
 
-            @if ($picture)
-                @include('livery::picture', ['name' => $picture, 'class' => 'lv-scene lv-log-picture', 'width' => 192])
-            @endif
+                    @if ($picture)
+                        @include('livery::picture', ['name' => $picture, 'class' => 'lv-scene lv-log-picture', 'width' => 192])
+                    @endif
 
-            @if ($maySend && ! $standing)
-                {{-- A player turned away by the whitelist, offered in, over the log's foot. --}}
-                <div class="lv-offer" role="alert" hidden wire:ignore>
-                    <p></p>
-                    <span class="lv-buttons">
-                        <button type="button" class="lv-btn lv-btn-sm lv-btn-main" data-let></button>
-                        <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet lv-offer-wide" data-off>Turn the whitelist off</button>
-                        <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet" data-no>Not now</button>
-                    </span>
+                    {{-- Back to the log's foot: past lines that came meanwhile, or from a moment a figure led to. --}}
+                    <button type="button" class="lv-btn lv-btn-sm lv-btn-main lv-log-newest" hidden wire:ignore>Newest lines</button>
                 </div>
-            @endif
 
-            {{-- Back to the log's foot: past lines that came meanwhile, or from a moment a figure led to. --}}
-            <button type="button" class="lv-btn lv-btn-sm lv-btn-main lv-log-newest" hidden wire:ignore>Newest lines</button>
+                @if (Login::asks($server))
+                    {{-- There before it speaks, so that it is read aloud as it does. --}}
+                    <div role="status">
+                        @if ($login)
+                            <div class="lv-log-foot">
+                                <div>
+                                    <p>To finish starting, this server needs a {{ $login->to }} login{{ $mayStart ? ', with an account that owns the game' : '' }}. Nobody can join until it has one.</p>
+                                    @if ($mayStart)
+                                        <p class="lv-secondary">The server waits until {{ Power::when($login->until) }}. {{ $login->another ? "If your browser is still logged in to {$login->to} with the other account, log out there first." : "Later starts don't ask, unless the last was more than {$login->days} days ago." }}</p>
+                                    @else
+                                        <p class="lv-secondary">{{ People::name($server->user) }} can log it in.</p>
+                                    @endif
+                                </div>
+                                @if ($mayStart)
+                                    <a href="{{ $login->link }}" target="_blank" rel="noopener noreferrer" class="lv-btn lv-btn-sm lv-btn-main lv-btn-leads" aria-label="Log in to {{ $login->to }}, in a new tab">Log in to {{ $login->to }} {{ \QuackHost\Livery\Icon::of('arrow') }}</a>
+                                @endif
+                            </div>
+                        @endif
+                    </div>
+                @endif
+
+                @if ($maySend && ! $standing)
+                    {{-- A player turned away by the whitelist, offered in. --}}
+                    <div class="lv-offer" role="alert" hidden wire:ignore>
+                        <p></p>
+                        <span class="lv-buttons">
+                            <button type="button" class="lv-btn lv-btn-sm lv-btn-main" data-let></button>
+                            <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet lv-offer-wide" data-off>Turn the whitelist off</button>
+                            <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet" data-no>Not now</button>
+                        </span>
+                    </div>
+                @endif
+            </div>
 
             {{-- Where commands go in while the server runs, or why none do. The line for them stays in the page while it is
                  not shown, as the script listens to it. --}}
@@ -126,6 +168,19 @@
                     <p>Pay the invoice in the <a href="{{ $standing->pay }}" class="lv-link">Client Portal</a>, and the server is back as it was.</p>
                 @elseif ($accepts)
                     <p>{{ $new ? 'It has never run. Starting it the first time accepts the' : 'The server stopped, as nobody has accepted the' }} <a href="{{ Eula::URL }}" class="lv-link">Minecraft EULA</a>{{ $new ? '.' : ' yet. Start accepts it.' }}</p>
+                @elseif ($stuck || $asks)
+                    <div class="lv-mending" data-of="{{ $stuck['of'] ?? '' }}" data-cause="{{ $stuck['says'] ?? '' }}">
+                        @if ($refused)
+                            <div class="lv-mend">
+                                <p>Start tries the same account again.</p>
+                                <span class="lv-buttons">
+                                    <button type="button" class="lv-btn lv-btn-sm lv-btn-wraps lv-btn-main" wire:click="$dispatch('livery-other-login')">Log in with another account</button>
+                                </span>
+                            </div>
+                        @else
+                            <p>{{ $asks ?? $why }}</p>
+                        @endif
+                    </div>
                 @elseif (! $running)
                     <p>{{ $why }}@if ($maySend && $backups) <a href="{{ $backups }}" class="lv-link">Backups</a> says how far it has got.@endif @if ($maySend && $settings)<a href="{{ $settings }}" class="lv-link">Settings</a> {{ $server->status === ServerState::Installing ? 'says how far it has got' : 'sets it up again' }}.@endif</p>
                 @endif
@@ -210,6 +265,7 @@
                 uuid: @js($server->uuid),
                 socket: @js($this->getSocket()),
                 file: @js(str($server->name)->slug()->toString() ?: 'server'),
+                login: @js(Login::asks($server)),
                 offline: @js($standing !== null || ($server->status === null && $status->isOffline())),
                 started: @js(! $standing && ($now['uptime'] ?? 0) > 0 ? (int) now()->subMillis((int) $now['uptime'])->valueOf() : null),
                 standing: @js($standing ? ['log' => Standing::lastLog($server), 'says' => $standing->log] : null),

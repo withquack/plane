@@ -567,6 +567,14 @@
     & .lv-mono {
         color: #f4f4f4;
     }
+
+    /* One that stands by itself has 24px to press on its 20px line. */
+    & > .lv-link {
+        display: inline-flex;
+        align-items: center;
+        min-height: 1.5rem;
+        margin-block: -0.125rem;
+    }
 }
 
 .lv-head-room {
@@ -872,10 +880,27 @@
     }
 }
 
+/* One whose words have a name in them, which can be longer than a phone is wide, goes on over a second line. */
+.lv-btn-wraps {
+    flex-shrink: 1;
+    height: auto;
+    min-height: 2rem;
+    max-width: 100%;
+    padding-block: 0.375rem;
+    white-space: normal;
+
+    &:not(.lv-btn-quiet) {
+        width: calc-size(fit-content, round(up, size, 4px));
+        min-width: 0;
+    }
+}
+
 /* One that leaves QuackPlane has the arrow, which moves a little as it is pointed at. */
 .lv-btn-leaves {
     width: 100%;
+}
 
+:is(.lv-btn-leaves, .lv-btn-leads) {
     & > svg {
         transition: transform 110ms cubic-bezier(0.2, 0, 0.38, 0.9);
     }
@@ -892,11 +917,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .lv-btn-leaves > svg {
+    :is(.lv-btn-leaves, .lv-btn-leads) > svg {
         transition: none;
     }
 
-    .lv-btn-leaves:hover > svg {
+    :is(.lv-btn-leaves, .lv-btn-leads):hover > svg {
         transform: none;
     }
 }
@@ -1249,7 +1274,8 @@ select.lv-field {
 /* ---- The console -----------------------------------------------------------------------------------------------
  * The log, black, in Plex Mono on 20px lines: a whole number of them, with 12px over and under, so at its foot it never
  * shows half a line; as many as the window has room for with the line for commands and the tiles under it, so the whole
- * console fits the window. */
+ * console fits the window. What stands at its foot, such as a player to let in, takes its room from the log, so nothing
+ * under it moves: the log is then the whole lines that fit in what is left, six at least, which is all the box grows for. */
 
 .fi-console-page .fi-page-content,
 .fi-console-page .fi-wi {
@@ -1263,8 +1289,22 @@ select.lv-field {
     background: #000000;
 }
 
+.lv-log-box {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(20 * 20px + 12px);
+}
+
+.lv-log-part {
+    position: relative;
+    flex: 1;
+    min-height: calc(6 * 20px + 12px);
+}
+
 .lv-log {
-    height: calc(20 * 20px + 12px);
+    position: absolute;
+    inset: auto 0 0;
+    height: calc(round(down, 100% - 12px, 20px) + 12px);
     padding-block: 12px;
     overflow-y: auto;
     overflow-wrap: anywhere;
@@ -1334,21 +1374,21 @@ select.lv-field {
 }
 
 @media (min-width: 42rem) {
-    .lv-log {
-        height: calc(round(down, max(16rem, 100dvh - 532px), 20px) + 12px);
+    .lv-log-box {
+        min-height: calc(round(down, max(16rem, 100dvh - 532px), 20px) + 12px);
     }
 }
 
 @media (min-width: 66rem) {
-    .lv-log {
-        height: calc(round(down, max(16rem, 100dvh - 384px), 20px) + 12px);
+    .lv-log-box {
+        min-height: calc(round(down, max(16rem, 100dvh - 384px), 20px) + 12px);
     }
 }
 
 /* An ended server has no figures, so its last log takes their room too. */
 @media (min-width: 42rem) {
-    .lv-console-last .lv-log {
-        height: calc(round(down, max(16rem, 100dvh - 224px), 20px) + 12px);
+    .lv-console-last .lv-log-box {
+        min-height: calc(round(down, max(16rem, 100dvh - 224px), 20px) + 12px);
     }
 }
 
@@ -1356,8 +1396,13 @@ select.lv-field {
    the small viewport's height, so a browser's bars coming and going never change it. An ordinary line's stamp is its time
    alone there, any other its time and its level, as the whole is half a line. */
 @media (max-width: 41.99rem) {
-    .lv-log {
-        height: calc(round(down, max(12rem, 100svh - 304px), 20px) + 12px);
+    .lv-log-box {
+        min-height: calc(round(down, max(12rem, 100svh - 304px), 20px) + 12px);
+    }
+
+    /* What puts a server that is down right is taller than the line for commands, and has to be in sight as well. */
+    .lv-console:has(.lv-mend) .lv-log-box {
+        min-height: calc(round(down, max(12rem, 100svh - 404px), 20px) + 12px);
     }
 
     .lv-log .lv-stamp {
@@ -1380,7 +1425,7 @@ select.lv-field {
     .lv-log-picture {
         position: absolute;
         right: 1.5rem;
-        bottom: 4rem;
+        bottom: 1.5rem;
         display: block;
         pointer-events: none;
     }
@@ -1390,11 +1435,44 @@ select.lv-field {
     }
 }
 
-/* Over the log's foot, which makes room for it. */
-.lv-offer {
-    position: absolute;
-    inset: auto 0 2.5rem;
+/* What a start waits for: two lines of words with their button beside them, in 56px, and under them below 1056px. */
+.lv-log-foot {
     display: flex;
+    flex-direction: column;
+    gap: 0.75rem 2rem;
+    padding: 0.75rem 1rem calc(0.75rem - 1px);
+    border-bottom: 1px solid #393939;
+    background: #262626;
+    color: #f4f4f4;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    letter-spacing: 0.16px;
+
+    & > div {
+        min-width: 0;
+        margin-inline-end: auto;
+        text-wrap: pretty;
+    }
+
+    & > .lv-btn {
+        align-self: flex-start;
+    }
+}
+
+@media (min-width: 66rem) {
+    .lv-log-foot {
+        flex-direction: row;
+        padding-block: 0.5rem calc(0.5rem - 1px);
+
+        & > .lv-btn {
+            margin-top: 0.25rem;
+        }
+    }
+}
+
+.lv-offer {
+    display: flex;
+    flex: none;
     align-items: center;
     gap: 1rem;
     height: 2.5rem;
@@ -1426,10 +1504,6 @@ select.lv-field {
     }
 }
 
-.lv-offering .lv-log {
-    padding-bottom: 52px;
-}
-
 @media (max-width: 41.99rem) {
     .lv-offer-wide {
         display: none;
@@ -1439,15 +1513,11 @@ select.lv-field {
 .lv-log-newest {
     position: absolute;
     right: 1rem;
-    bottom: 3.5rem;
+    bottom: 1rem;
 
     &[hidden] {
         display: none;
     }
-}
-
-.lv-offering .lv-log-newest {
-    bottom: 6rem;
 }
 
 .lv-prompt {
@@ -1460,10 +1530,41 @@ select.lv-field {
     line-height: 1.25rem;
     letter-spacing: 0.16px;
 
-    & > p {
+    & > p,
+    & > .lv-mending > p {
         flex: 1;
         min-width: 0;
         padding: 0.625rem 1rem;
+    }
+}
+
+/* What puts a server that is down right, there instead: what the press goes by, then the press, and a quieter way beside
+   it. Words too long for one line with them, and a phone, have the presses under the words. */
+.lv-mending {
+    display: contents;
+}
+
+.lv-mend {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 1rem;
+    min-width: 0;
+    padding-block: 0.25rem;
+    padding-inline-start: 1rem;
+
+    & > p {
+        min-width: 0;
+        padding-block: 0.375rem;
+        color: #f4f4f4;
+        text-wrap: pretty;
+    }
+
+    & > .lv-buttons {
+        flex: 0 1 auto;
+        max-width: 100%;
+        min-width: 0;
     }
 }
 
@@ -1558,21 +1659,15 @@ select.lv-field {
         padding-inline: 0.75rem;
     }
 
+    .lv-log-foot,
+    .lv-mend > p {
+        font-size: 1rem;
+        line-height: 1.5rem;
+        letter-spacing: 0;
+    }
+
     .lv-offer {
-        bottom: 3rem;
         height: 3rem;
-    }
-
-    .lv-offering .lv-log {
-        padding-bottom: 60px;
-    }
-
-    .lv-log-newest {
-        bottom: 4rem;
-    }
-
-    .lv-offering .lv-log-newest {
-        bottom: 7rem;
     }
 
     .lv-prompt-line:not(.lv-prompt-off) ~ .lv-prompt-log {
@@ -1582,10 +1677,18 @@ select.lv-field {
     .lv-prompt {
         flex-wrap: wrap;
 
-        & > p {
+        & > p,
+        & > .lv-mending > p {
             flex-basis: 100%;
             padding-bottom: 0.125rem;
         }
+    }
+
+    .lv-mend {
+        flex-basis: 100%;
+        row-gap: 0.25rem;
+        padding-block: 0.5rem;
+        padding-inline-end: 1rem;
     }
 }
 

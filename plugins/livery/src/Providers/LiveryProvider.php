@@ -66,6 +66,7 @@ use QuackHost\Livery\Livewire\Corner;
 use QuackHost\Livery\Livewire\Navbar;
 use QuackHost\Livery\Livewire\ServerHead;
 use QuackHost\Livery\LockedBackups;
+use QuackHost\Livery\Login;
 use QuackHost\Livery\Pages\AdminEggs;
 use QuackHost\Livery\Pages\AdminLogs;
 use QuackHost\Livery\Pages\AdminNodes;
@@ -286,6 +287,9 @@ class LiveryProvider extends ServiceProvider
 
         // Setting a server up again goes on as Wings says each step is done, without the page (SetUpAgain).
         SetUpAgain::boot();
+
+        // A game whose maker wants a login first: each start that asks for one is watched (Login).
+        Login::boot();
 
         // A locked backup's tag beside its name, in place of Pelican's padlocks (LockedBackups).
         LockedBackups::boot();

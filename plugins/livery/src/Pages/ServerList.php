@@ -12,6 +12,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Collection;
 use QuackHost\Livery\Game;
+use QuackHost\Livery\Login;
 use QuackHost\Livery\People;
 use QuackHost\Livery\Players;
 use QuackHost\Livery\Power;
@@ -102,6 +103,7 @@ class ServerList extends ListServers
                 'since' => Power::since($server, $status),
                 'owner' => $names[$server->owner_id] ?? null,
                 'asking' => $players['asking'],
+                'needs' => Login::of($server, $status)?->to,
                 'address' => $ended ? null : Game::address($server),
                 'port' => $ended ? null : Game::port($server),
                 'game' => Game::name($server),
