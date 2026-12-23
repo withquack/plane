@@ -1,0 +1,137 @@
+/*
+ * A contrast theme of the reader's own, such as Windows has (design.md, under People). It takes every fill and shadow
+ * away and puts its own few colors in place of ours. What only they told is told here in their place, as on the family's
+ * other sites (land's src/styles/global.css): a line around what is typed in or pressed, and the theme's own color on
+ * what is chosen. Chrome shows it with --force-high-contrast.
+ *
+ * livery.css's own rules come after it, and a plugin's own styles after those: what has to hold against them is
+ * important, and what has to reach a plugin's parts goes by what a part is, not by its class.
+ */
+@media (forced-colors: active) {
+    /* What is typed in. The panel's own fields have their line around more than the field itself. */
+    :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), select, textarea):not(.fi-input-wrp *, .lv-editor > textarea),
+    .fi-input-wrp,
+    .lv-editor {
+        border: 1px solid !important;
+    }
+
+    /* A command is typed right after the sign before it, where there is no line. */
+    .lv-prompt-input {
+        padding-inline: 0.5rem;
+    }
+
+    /* The arrow of a list to choose from is a light picture. The browser's own is in the theme's color, and it keeps 4px before the words and room for its arrow itself. */
+    select {
+        appearance: auto !important;
+        background-image: none !important;
+        padding-inline: 0.75rem 0 !important;
+    }
+
+    /* The panel's own lists have no such arrow: theirs is in a gray that shows on black and on white. */
+    .fi-select-input .fi-select-input-btn {
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-.1 -.1 16 16' fill='%23767676' shape-rendering='crispEdges'%3E%3Cpath d='M3 5h2v2h-2zM11 5h2v2h-2zM5 7h2v2h-2zM9 7h2v2h-2zM7 9h2v2h-2z'/%3E%3C/svg%3E") !important;
+    }
+
+    /* The one thing to press has a line too, and what is out of use is in the theme's gray. */
+    .lv-button,
+    .lv-btn-main,
+    .fi-btn,
+    .fi-sc-wizard-footer .fi-icon-btn,
+    [class*="-button-primary"] {
+        border: 1px solid !important;
+    }
+
+    :is(a, button):is(:disabled, [aria-disabled="true"], .lv-btn-off, .fi-disabled):not([aria-current]) {
+        border-color: GrayText !important;
+        color: GrayText !important;
+    }
+
+    /* What is chosen, with the quieter words in it, and the screen its reader is on. */
+    [aria-current]:not([aria-current="false"]),
+    [aria-selected="true"],
+    .fi-sidebar-item.fi-active > .fi-sidebar-item-btn,
+    .fi-fo-toggle-buttons-input:checked + .fi-btn {
+        forced-color-adjust: none;
+        background-color: Highlight !important;
+        color: HighlightText !important;
+        outline-color: HighlightText;
+
+        & *,
+        & *::before {
+            color: inherit !important;
+        }
+    }
+
+    /* A box says by its tick that it is ticked. The tick is a dark picture, so it keeps its white box in a black theme too. */
+    .lv-check:is(:checked, :indeterminate) {
+        forced-color-adjust: none;
+        border-color: CanvasText;
+    }
+
+    .fi-checkbox-input {
+        border: 1px solid !important;
+
+        &:checked {
+            forced-color-adjust: none;
+            border-color: CanvasText !important;
+        }
+    }
+
+    /* Many of the panel's own parts have an outline that is only there for what has the focus, and a contrast theme shows it on them all. */
+    [class*="fi-"]:not(:focus-visible) {
+        outline: none;
+    }
+
+    /* What lies over the page. */
+    .fi-dropdown-panel,
+    .fi-modal-window,
+    .fi-no-notification,
+    .lv-unanswered {
+        border: 1px solid !important;
+    }
+
+    /* An icon with a color of its own would keep it, and ours are light ones: it takes the color of the words it stands with. */
+    svg {
+        color: inherit !important;
+    }
+
+    /* The arrows cut out of a fill, on what leads on and, on a phone, on a row that opens. */
+    :is(.lv-button, .fi-simple-layout form .fi-btn, [class*="-opens"])::after {
+        forced-color-adjust: none;
+        background: CanvasText !important;
+    }
+
+    /* Pictures keep their colors: how full something is, the color of a line in a figure, and a switch. */
+    .lv-figure-bar > span,
+    .lv-figure-at > *,
+    .lv-figure-now i,
+    .lv-server-memory > span:first-child,
+    .fi-toggle {
+        forced-color-adjust: none;
+    }
+
+    /* The moment pointed at in a figure: its line there, and its lines in the log. */
+    .lv-figure-at > span {
+        background: CanvasText;
+    }
+
+    .lv-log > .lit {
+        forced-color-adjust: none;
+        background-color: Highlight;
+        color: HighlightText;
+
+        & * {
+            color: inherit !important;
+        }
+    }
+
+    /* The editor's words are the field's own, as the colored ones over them would be a second time the same. The line with a mistake in it has a line around it. */
+    .lv-editor > pre {
+        visibility: hidden;
+    }
+
+    .lv-editor-mark {
+        outline: 1px solid;
+        outline-offset: -1px;
+    }
+}
