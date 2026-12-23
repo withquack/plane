@@ -243,9 +243,9 @@ class LiveryTheme implements HasTheme
             PanelsRenderHook::USER_MENU_BEFORE => fn () => view('livery::fly-home')->render(),
             // Pelican's uploads (file-uploader.js) with every page, not only with the upload manager: the script names its
             // parts as Alpine starts, so one first brought in by a change of page (the list of servers to a server) came
-            // too late, and uploading and dropping files did nothing until a reload. Where the focus is (focus.js) is
-            // every page's too, and names a part of its own.
-            PanelsRenderHook::HEAD_END => fn () => view('livery::night')->render() . (Filament::auth()->check() ? app(Vite::class)(['resources/js/file-uploader.js', 'plugins/livery/resources/js/focus.js'])->toHtml() : ''),
+            // too late, and uploading and dropping files did nothing until a reload. Where the focus is (focus.js), and what
+            // keeps a number with what it counts (kept.js), are every page's too, and name parts of their own.
+            PanelsRenderHook::HEAD_END => fn () => view('livery::night')->render() . (Filament::auth()->check() ? app(Vite::class)(['resources/js/file-uploader.js', 'plugins/livery/resources/js/focus.js', 'plugins/livery/resources/js/kept.js'])->toHtml() : ''),
             PanelsRenderHook::BODY_END => fn () => view('livery::keys')->render() . view('livery::confirm')->render() . view('livery::fresh')->render() . (app()->isLocal() ? '' : view('livery::warm')->render()),
             PanelsRenderHook::CONTENT_BEFORE => fn () => Filament::auth()->check() && Filament::getCurrentPanel()?->getId() === 'admin' ? Livewire::mount('livery-corner') : '',
             PanelsRenderHook::CONTENT_START => fn () => Filament::getCurrentPanel()?->getId() === 'server' && ($server = Filament::getTenant())

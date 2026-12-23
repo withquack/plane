@@ -481,7 +481,7 @@ const ofLimit = (value, limit) => `${value ? bytes(value) : '0'}${limit ? ` of $
 const inUse = (used, limit) => {
     const [size, unit] = bytes(limit).split('\u00a0');
     const amount = used / 1024 ** ['B', 'KiB', 'MiB', 'GiB', 'TiB'].indexOf(unit);
-    return `${Math.round(10 * Math.min(amount, used > limit ? size : size - 0.1)) / 10} of ${size} ${unit}`;
+    return `${Math.round(10 * Math.min(amount, used > limit ? size : size - 0.1)) / 10} of ${size}\u00a0${unit}`;
 };
 
 /**
@@ -656,7 +656,7 @@ const makeFigures = (root, log, about) => {
     const ticks = tick && makeTicks(root, tick, about, () => draw());
     const figures = [
         // What a tick has is halfway up, so what is over it is off the top once it is twice that.
-        { name: 'ticks', top: () => 2 * ticks.of(), lines: ['ticks'], say: (one) => [one.rests ?? `${Math.round(one.ticks).toLocaleString('en-US')} of ${ticks.of()} ms`] },
+        { name: 'ticks', top: () => 2 * ticks.of(), lines: ['ticks'], say: (one) => [one.rests ?? `${Math.round(one.ticks).toLocaleString('en-US')} of ${ticks.of()}\u00a0ms`] },
         { name: 'cpu', top: () => 100, lines: ['cpu'], say: (one) => [`${Math.round(one.cpu)}%`] },
         { name: 'memory', top: () => limits.memory || Math.max(...history.map((one) => one.memory), 1), lines: ['memory'], say: (one) => [ofLimit(one.memory, limits.memory)] },
         { name: 'network', top: () => Math.max(100000, ...history.flatMap((one) => [one.in, one.out])) * 1.1, lines: ['in', 'out'], say: (one) => [speed(one.in), speed(one.out)] },

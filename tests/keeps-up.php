@@ -141,7 +141,8 @@ $open = function (User $user, ?Server $server = null, string $screen = 'console'
     $app->instance('request', $request);
     $response = $kernel->handle($request);
     $kernel->terminate($request, $response);
-    $html = (string) preg_replace('/<!--.*?-->/s', '', (string) $response->getContent()); // Livewire's own marks
+    // Without Livewire's own marks, and with a space that doesn't break (Kept) as any other.
+    $html = str_replace("\u{00A0}", ' ', (string) preg_replace('/<!--.*?-->/s', '', (string) $response->getContent()));
     $part = fn (string $from, string $to) => preg_match("#$from.*?$to#s", $html, $match) ? $match[0] : '';
     preg_match_all('#<figure data-figure="(\w+)"([^>]*)>#', $html, $figures, PREG_SET_ORDER);
     $slow = $part('<div class="lv-log-foot lv-slow">', '</div>\s*(?:<(a|button) .*?</\1>\s*)?</div>');

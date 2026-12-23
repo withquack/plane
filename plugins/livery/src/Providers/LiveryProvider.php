@@ -62,6 +62,7 @@ use QuackHost\Livery\Features;
 use QuackHost\Livery\HostCookies;
 use QuackHost\Livery\Icon;
 use QuackHost\Livery\InstallNotice;
+use QuackHost\Livery\Kept;
 use QuackHost\Livery\Language;
 use QuackHost\Livery\LiveryAvatar;
 use QuackHost\Livery\Livewire\Corner;
@@ -180,6 +181,9 @@ class LiveryProvider extends ServiceProvider
         if (str_starts_with((string) config('app.url'), 'https://')) {
             $this->callAfterResolving(Kernel::class, fn (Kernel $kernel) => $kernel->prependMiddleware(HostCookies::class));
         }
+
+        // A number stays on the line of what it counts, on every page and in what Livewire draws of one again.
+        $this->callAfterResolving(Kernel::class, fn (Kernel $kernel) => $kernel->pushMiddleware(Kept::class));
 
         // Times as the reader's own clock has them: Pelican keeps them in UTC and writes them in each account's
         // timezone, which here is the one the browser says it is in (the lv_tz cookie, set by keys.blade.php). The account
