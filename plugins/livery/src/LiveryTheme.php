@@ -261,7 +261,7 @@ class LiveryTheme implements HasTheme
             // too late, and uploading and dropping files did nothing until a reload. Where the focus is (focus.js), what
             // keeps a number with what it counts (kept.js), what is said while an answer is waited for (meanwhile.js), and what
             // the tab sends (sends.js), are every page's too, and name parts of their own. What isn't answered is said on the
-            // login page as well.
+            // login page as well; with it comes what says that nothing answers a page at all any more (still.js).
             PanelsRenderHook::HEAD_END => fn () => '<meta name="livery" content="' . self::version() . '">' . view('livery::night')->render() . app(Vite::class)([
                 'plugins/livery/resources/js/unanswered.js',
                 ...(Filament::auth()->check() ? ['resources/js/file-uploader.js', 'plugins/livery/resources/js/focus.js', 'plugins/livery/resources/js/kept.js', 'plugins/livery/resources/js/meanwhile.js', 'plugins/livery/resources/js/sends.js'] : []),
