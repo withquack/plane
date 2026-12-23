@@ -172,6 +172,24 @@ try {
     $results['it is found by its name and address, and by its owner\'s name and email address'] = array_filter(['harbor lights', "marina o'reyes", "marina-$suffix@example.com", '203.0.113.77'], fn (string $words) => !str_contains($find, $words)) === [];
     $results['each machine is asked once, for all of its servers'] = ($asked["near-$suffix.test"] ?? 0) === 1 && ($asked["far-$suffix.test"] ?? 0) === 1;
 
+    /* What it asks of the database -------------------------------------------------------------------------------------- */
+
+    $calls = function (User $user, string $path) use ($get) {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $get($user, $path);
+        DB::disableQueryLog();
+
+        return count(DB::getQueryLog());
+    };
+    $before = [$calls($admin, '/all'), $calls($customer, '/')];
+    foreach (range(1, 5) as $each) {
+        $serverOf($customer, "Customer Corner $each", $near);
+    }
+    $more = [$calls($admin, '/all') - $before[0], $calls($customer, '/') - $before[1]];
+    // What was done to it last, and once more for one nothing was ever pressed for.
+    $results['five servers more are ten calls more, in either list'] = max($more) <= 10 ?: ['before' => $before, 'more' => $more];
+
     /* A machine that doesn't answer -------------------------------------------------------------------------------------- */
 
     cache()->flush();

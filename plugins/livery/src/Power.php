@@ -188,7 +188,8 @@ final class Power
             return $did;
         }
 
-        if (NewServer::waits($server)) {
+        // Looked up again only for one nothing was ever pressed for: a list asks this of every server in it.
+        if ($last === null && NewServer::waits($server)) {
             return NewServer::since($server);
         }
 
@@ -270,6 +271,7 @@ final class Power
     private static function acts(Server $server): Builder
     {
         return ActivityLog::query()
+            ->without('subjects')
             ->select(['id', 'event', 'timestamp', 'properties', 'actor_id', 'actor_type', 'api_key_id'])
             ->whereHas('subjects', fn ($query) => $query->where('subject_id', $server->id)->where('subject_type', $server->getMorphClass()))
             ->latest('timestamp')
