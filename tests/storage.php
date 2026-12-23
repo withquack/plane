@@ -271,7 +271,7 @@ try {
     $page = $files($owner, $server);
     $page->page->call('remove', '/', 'old.zip');
     $told = $page->page->effects['returns'][0];
-    $results['something deleted from it, Files has what is in use now'] = [$told['disk'], $told['storage']] === ['32 of 36 GiB in use.', ['room' => '', 'said' => '32 of 36 GiB', 'down' => false, 'starts' => false]] ?: json_encode($told);
+    $results['something deleted from it, Files has what is in use now'] = [$told['disk'], $told['storage']] === ['32 of 36 GiB in use.', ['room' => '', 'said' => '32 of 36 GiB', 'free' => 4 * GIB, 'down' => false, 'starts' => false]] ?: json_encode($told);
     $page->page->assertNotDispatched('livery-mends')->assertNotDispatched('livery-changed');
 
     /* Full, and stopped for it ---------------------------------------------------------------------------------------------- */
@@ -289,7 +289,7 @@ try {
     $results['and Files says so over the folder, in red, with what takes the most'] = str_starts_with($page->says, "Its storage is full, 36 of 36 GiB, so it can't start.") && str_contains($page->says, 'Delete what it can do without') && !str_contains($page->says, 'almost') ?: $page->says;
     $page->page->call('remove', '/', 'old.zip');
     $told = $page->page->effects['returns'][0];
-    $results['deleted enough, it can start'] = [$told['amiss'], $told['storage']] === [null, ['room' => '', 'said' => '31.4 of 36 GiB', 'down' => true, 'starts' => true]] ?: json_encode($told);
+    $results['deleted enough, it can start'] = [$told['amiss'], $told['storage']] === [null, ['room' => '', 'said' => '31.4 of 36 GiB', 'free' => 36 * GIB - (int) (31.4 * GIB), 'down' => true, 'starts' => true]] ?: json_encode($told);
     $results['and its last stop was for a storage that was full'] = $since() === 'Stopped at 04:29, as its storage was full' ?: $since();
     $stopped = null;
 

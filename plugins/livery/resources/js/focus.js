@@ -29,15 +29,18 @@ const CHANGES = [
 const PATIENCE = 12000;
 const SENDING = 100;
 
+/** What another has the place of for now, as Upload while files go up, keeps its room and isn't there. */
+const unseen = (element) => getComputedStyle(element).visibility === 'hidden';
+
 /** Whether it is on the page and has something in it to see, so it can have the focus. */
-const shown = (element) => element instanceof HTMLElement && element.isConnected && element.offsetHeight > 0 && element.checkVisibility?.({ visibilityProperty: true }) !== false;
+const shown = (element) => element instanceof HTMLElement && element.isConnected && element.offsetHeight > 0 && !unseen(element);
 
 const inUse = (element) => !element.disabled && element.getAttribute('aria-disabled') !== 'true' && getComputedStyle(element).pointerEvents !== 'none';
 
 /** Whether nothing has the focus. What was just hidden has it in name only, until the browser draws the page again. */
 const nowhere = () => {
     const one = document.activeElement;
-    return !one || one === document.body || one.checkVisibility?.({ visibilityProperty: true }) === false;
+    return !one || one === document.body || one.checkVisibility?.() === false || unseen(one);
 };
 
 /** The focus given to something: to words too, such as a title, which a reader who hears the page is then read. */
@@ -140,7 +143,7 @@ document.addEventListener('focusin', ({ target }) => {
 });
 document.addEventListener('focusout', ({ relatedTarget }) => relatedTarget || setTimeout(look));
 // Not every browser says that what had it was taken away or put out of use.
-new MutationObserver(look).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['disabled', 'hidden', 'style'] });
+new MutationObserver(look).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['disabled', 'hidden', 'style', 'class'] });
 // The reader does something else while it is nowhere: it is theirs.
 document.addEventListener('pointerdown', () => nowhere() && (had = null), true);
 

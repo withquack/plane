@@ -239,6 +239,13 @@ const watching = () => {
     });
 
     window.Livewire.hook('morphed', () => said?.stand());
+
+    // An answer to a part of a page that another has taken the place of by then has nowhere to be drawn.
+    window.Livewire.interceptMessage(({ message, onSuccess }) =>
+        onSuccess(({ payload }) => {
+            if (!message.component.el.isConnected) delete payload.effects.html;
+        }),
+    );
 };
 if (window.Livewire) watching();
 else document.addEventListener('livewire:init', watching);

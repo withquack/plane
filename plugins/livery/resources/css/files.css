@@ -160,34 +160,41 @@
             display: inline-flex;
         }
 
-        /* Its own width is no measure for the columns over it. */
-        & > span[role="status"],
+        /* Its own width is no measure for the columns over it. What is asked comes before what answers it. */
+        & > .lv-files-said,
         & > .lv-buttons {
             grid-column: 1 / -1;
-            order: 1;
             contain: inline-size;
         }
 
-        & > span[role="status"] {
+        & > .lv-files-said {
             align-items: start;
         }
+
+        &:not(.lv-files-asks) > .lv-files-said {
+            order: 1;
+        }
+
+        & > .lv-files-send {
+            display: contents;
+
+            & > label {
+                grid-area: auto;
+            }
+
+            & > button {
+                grid-area: auto / 1 / auto / -1;
+            }
+
+            & > .lv-files-unsaid {
+                display: none;
+            }
+        }
     }
 
-    /* The words alone: the buttons over them are behind the bar, but for the two that so many files are asked about with, which stand under them. */
-    .lv-files .lv-files-told:has(> .lv-files-drop):not(.lv-files-asks) {
+    /* The words alone: the buttons over them are behind the bar, but for the two that answer a question. */
+    .lv-files .lv-files-told:has(> .lv-files-drop:not(.lv-files-asks)) {
         top: -0.25rem;
-    }
-
-    .lv-files .lv-files-send {
-        display: contents;
-
-        & > .lv-files-idle {
-            display: none;
-        }
-
-        & > .lv-files-stop {
-            grid-column: 1 / -1;
-        }
     }
 
     /* At 320px the three just fit. */
@@ -214,7 +221,7 @@
 
 /* ---- The folder ------------------------------------------------------------------------------------------------- */
 
-/* Where files are dropped, and what came of it. Lit while files are over the page. */
+/* Where files are dropped, how far they are and what came of them. Lit while files are over the page. */
 .lv-files-drop {
     display: flex;
     flex: none;
@@ -235,7 +242,7 @@
     }
 
     /* What it takes keeps its room while something is said in its place, so the list under it stays where it is. */
-    & > span[role="status"] {
+    & > .lv-files-said {
         display: grid;
         flex: 1 1 15rem;
         align-items: center;
@@ -246,31 +253,27 @@
             grid-area: 1 / 1;
             min-width: 0;
         }
+    }
 
-        & > .lv-files-besides {
-            grid-area: 2 / 1;
+    /* A question stays, with what came of a file that closed under it. */
+    &.lv-files-asks > .lv-files-said > span:last-child {
+        grid-row: 2;
+    }
+
+    & > .lv-files-send {
+        display: grid;
+        justify-items: end;
+
+        & > * {
+            grid-area: 1 / 1;
         }
     }
 
     & .lv-files-unsaid {
         visibility: hidden;
     }
-}
 
-/* Upload, and in its place what stops one. */
-.lv-files-send {
-    display: grid;
-    justify-items: end;
-
-    & > * {
-        grid-area: 1 / 1;
-    }
-
-    & > .lv-files-idle {
-        visibility: hidden;
-    }
-
-    & > label:focus-within {
+    & label:focus-within {
         outline: 2px solid #ffffff;
         outline-offset: -4px;
     }
@@ -650,7 +653,7 @@ button.lv-files-row:focus-visible {
     }
 }
 
-/* Pelican's uploader says how far it has got in a window of its own, which the strip does here. */
-body:has(.lv-files) [x-data^="fileUploader("] > div {
+/* Pelican's uploader says how far it has got in a window of its own, which the strip does, and the server's head elsewhere. */
+[x-data^="fileUploader("] > div {
     display: none !important;
 }

@@ -1,7 +1,9 @@
 <?php
 // Opens Files in the local panel, against a made-up Wings, for what it knows of the server's own software: which files
 // that is, by each game's start command and what else its game names (Game::startsBy); that deleting one says first what it
-// is and what brings it back; and that it keeps the name the server is started by. From .local/panel, after ./local.sh:
+// is and what brings it back; and that it keeps the name the server is started by. And for what the page knows of files on
+// their way up: how much room there is, how bigger ones come in, that every other screen has a place for how far they are,
+// and that they go on from any screen to any other. From .local/panel, after ./local.sh:
 //   ../php/php.exe ../../tests/files.php
 // It leaves no user, node, egg or server behind.
 define('LARAVEL_START', microtime(true)); // as public/index.php does; Pelican's footer reads it
@@ -11,6 +13,7 @@ $kernel = $app->make(Illuminate\Contracts\Http\Kernel::class);
 $app->instance('request', Illuminate\Http\Request::create('/'));
 $kernel->bootstrap();
 
+use App\Enums\ServerState;
 use App\Enums\SubuserPermission as May;
 use App\Models\ActivityLog;
 use App\Models\Allocation;
@@ -20,6 +23,8 @@ use App\Models\Server;
 use App\Models\Subuser;
 use App\Models\User;
 use Filament\Facades\Filament;
+use Filament\Support\Facades\FilamentView;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
@@ -81,6 +86,7 @@ $files = function (User $user, Server $server) use ($app) {
     $page = Livewire::test(ServerFiles::class);
 
     return (object) [
+        'html' => html_entity_decode($page->html(), ENT_QUOTES),
         'data' => json_decode(preg_match('#data-files>(.*?)</script>#s', $page->html(), $match) ? $match[1] : '', true),
         'rename' => function (string $path, string $from, string $to, bool $folder = false) use ($page) {
             $told = $page->call('rename', $path, $from, $to, $folder)->effects['returns'][0];
@@ -88,6 +94,27 @@ $files = function (User $user, Server $server) use ($app) {
             return $told['fault'] ?? $told['trouble'] ?? (isset($told['entries']) ? 'done' : null);
         },
     ];
+};
+
+$parts = FilamentView::getFacadeRoot();
+$first = (fn () => $this->renderHooks)->call($parts);
+/** A whole page, as a browser gets it at the panel's own address, within which another comes in its place. */
+$open = function (User $user, string $path) use ($app, $kernel, $parts, $first) {
+    Illuminate\Support\Facades\Context::flush();
+    cache()->flush();
+    $app['auth']->forgetGuards();
+    $app['session']->forgetDrivers();
+    $app->forgetInstance('session.store');
+    $app->forgetScopedInstances();
+    Illuminate\Support\Facades\Facade::clearResolvedInstance('filament');
+    (fn () => $this->renderHooks = $first)->call($parts);
+    $app['auth']->guard()->setUser($user->fresh());
+    $request = Request::create(rtrim(config('app.url'), '/') . $path, 'GET', server: ['HTTP_ACCEPT' => 'text/html']);
+    $app->instance('request', $request);
+    $response = $kernel->handle($request);
+    $kernel->terminate($request, $response);
+
+    return html_entity_decode((string) $response->getContent(), ENT_QUOTES);
 };
 
 try {
@@ -151,6 +178,51 @@ try {
     $there['/'] = ['tModLoader/', 'Worlds/'];
     $page = $files($owner, $server);
     $results['and a folder that holds it keeps its own'] = ($page->rename)('/', 'tModLoader', 'old', true) === $stays && ($page->rename)('/', 'Worlds', 'Old', true) === 'done';
+
+    $there['/'] = ['.quackplane-download-0123abcd/', '.quackplane-world-0123abcd/', '.quackplane.json', 'logs/', 'server.jar'];
+    $names = array_column($files($owner, $server)->data['first']['entries'], 'name');
+    $results['what QuackPlane keeps there for a while is not in the list'] = $names === ['logs', '.quackplane.json', 'server.jar'] ?: json_encode($names);
+
+    /* What goes up to it --------------------------------------------------------------------------------------------------------- */
+
+    $short = $server->uuid_short;
+    $server->update(['disk' => 100]);
+    $page = $files($owner, $server);
+    $results['the page knows how much room there is, and how big one may be, in bytes'] = [$page->data['storage']['free'], $page->data['uploadLimit']] === [100 * 1024 ** 2 - 5000, $node->upload_size * 1024 ** 2] ?: json_encode([$page->data['storage']['free'], $page->data['uploadLimit']]);
+    /** How bigger ones come in, as the strip says it, with what leads there. */
+    $bigger = function (object $page) {
+        preg_match('#: bigger ones over (.*?)\.</span>#s', $page->html, $match);
+
+        return trim(preg_replace('#<a [^>]*?href="[^"]*/([^"/]*)"[^>]*>(.*?)</a>#', '$2 ($1)', $match[1] ?? ''));
+    };
+    $results['bigger ones come in over SFTP, which Settings says how'] = ($said = $bigger($page)) === 'SFTP (settings#sftp)' ?: $said;
+    $lets(May::FileRead, May::FileCreate);
+    $page = $files($staff, $server);
+    $results['for staff who have no login for that too, with no way to it'] = [$bigger($page), $page->data['storage']['free']] === ['SFTP', 100 * 1024 ** 2 - 5000] ?: json_encode([$bigger($page), $page->data['storage']['free']]);
+    $lets(May::FileRead, May::FileDelete);
+    $page = $files($staff, $server);
+    $results['and staff who put nothing in are told nothing of either'] = [$bigger($page), $page->data['storage']['free']] === ['', null] ?: json_encode([$bigger($page), $page->data['storage']['free']]);
+    $server->update(['disk' => 0]);
+    $results['a storage with no end to it has room for all of it'] = array_key_exists('free', $said = $files($owner, $server)->data['storage']) && $said['free'] === null ?: json_encode($said);
+    $server->update(['disk' => 100, 'status' => ServerState::Suspended]);
+    $results['a suspended server lets nobody in over SFTP'] = ($said = $bigger($files($owner, $server))) === 'SFTP' ?: $said;
+    $server->update(['status' => null]);
+
+    /** What a page has for files on their way up: the places in its head by the screen they lead to, and what sends them, which is one and the same from page to page. */
+    $carries = fn (string $page) => [
+        preg_match_all('#href="[^"]*/server/' . $short . '/([a-z]+)"[^>]*x-text="\$store\.liverySends\.head\(\'([a-z]+)\', \'' . $server->uuid . '\'\)#', $page, $match) ? array_combine($match[2], $match[1]) : [],
+        substr_count($page, 'x-persist="file-upload-manager"'),
+    ];
+    $settings = $open($owner, "/server/$short/settings");
+    $console = $open($owner, "/server/$short/console");
+    $results['every other screen of the server has a place for how far they are, which leads to Files'] = [$carries($settings), $carries($console)] === [[['files' => 'files'], 1], [['files' => 'files'], 1]] ?: json_encode([$carries($settings), $carries($console)]);
+    $results['Files says it itself'] = ($said = $carries($open($owner, "/server/$short/files"))) === [[], 1] ?: json_encode($said);
+    $lets(May::WebsocketConnect, May::FileCreate);
+    $results['and staff who may not open Files are not led there'] = ($said = $carries($open($staff, "/server/$short/console"))) === [[], 1] ?: json_encode($said);
+    $results['the servers have what sends them too, so they go on from one server to another'] = ($said = $carries($open($owner, '/'))) === [[], 1] ?: json_encode($said);
+    $results["from the console another screen comes in the page's place, as from any other"] = (bool) preg_match('#<a (?=[^>]*href="[^"]*/server/' . $short . '/files")(?=[^>]*wire:navigate)#', $console);
+    $version = fn (string $page) => preg_match('#<meta name="livery" content="(\w+)">#', $page, $match) ? $match[1] : null;
+    $results['and each says which scripts it comes with'] = $version($console) !== null && $version($console) === $version($settings);
 } finally {
     $app['auth']->forgetGuards();
     // Its server first, as an egg stays for as long as one runs it.

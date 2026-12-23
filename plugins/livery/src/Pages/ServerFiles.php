@@ -68,8 +68,11 @@ class ServerFiles extends ListFiles
     /** What nobody may do to the files of a suspended server or an ended one, whatever they may otherwise. */
     private const CHANGES = [SubuserPermission::FileCreate, SubuserPermission::FileUpdate, SubuserPermission::FileDelete];
 
-    /** The folders a download is packed in on the server, which the list leaves out and SweepDownload deletes. */
-    public const PACKED = '.quackplane-download-';
+    /** What QuackPlane keeps in a server's folder for a while, which the list leaves out: what a download is packed in, or a world on its way in. */
+    public const OWN = '.quackplane-';
+
+    /** The folders a download is packed in on the server, which SweepDownload deletes. */
+    public const PACKED = self::OWN . 'download-';
 
     /** Endings an archive's name loses to give its folder's. */
     private const ARCHIVES = '/\.(zip|rar|7z|tar|tgz|tbz2?|txz|tar\.(gz|bz2|xz|zst|br|lz4|lz|sz)|mcworld|mcpack|mrpack)$/i';
@@ -364,6 +367,14 @@ class ServerFiles extends ListFiles
 
     /* What the page shows ------------------------------------------------------------------------------------------ */
 
+    /** Where a world comes in at any size, on a panel with a screen for them that the reader may open. */
+    public static function worlds(Server $server): ?string
+    {
+        $worlds = array_find(Filament::getPanel('server')->getPages(), fn (string $page) => $page::getSlug() === 'worlds' && $page::canAccess());
+
+        return $worlds ? $worlds::getUrl(panel: 'server', tenant: $server) : null;
+    }
+
     /** @return array<string, mixed> */
     protected function getViewData(): array
     {
@@ -394,8 +405,9 @@ class ServerFiles extends ListFiles
             // Its owner's to do, and worlds and plugins are Minecraft's.
             'moving' => !$standing && $mine && str_starts_with(Game::name($server), 'Minecraft'),
             'upload' => self::bytes($server->node->upload_size * 1024 * 1024),
-            // Where a world goes in at any size, on a panel with a screen for it that the reader may open.
-            'worlds' => collect(Filament::getCurrentPanel()?->getPages() ?? [])->contains(fn (string $page) => $page::getSlug() === 'worlds' && $page::canAccess()),
+            // How what is bigger comes in, for whoever has a login for it, though a suspended server lets nobody in; and a world.
+            'sftp' => !$standing && $this->may(SubuserPermission::FileSftp) ? Settings::getUrl() . '#sftp' : null,
+            'worlds' => self::worlds($server),
             'edit' => self::bytes($this->editLimit()),
             'disk' => $this->inUse(),
             'storage' => $storage,
@@ -409,7 +421,7 @@ class ServerFiles extends ListFiles
                 'server' => $server->uuid,
                 'base' => parse_url(ListFiles::getUrl(), PHP_URL_PATH),
                 'download' => parse_url(DownloadFiles::getUrl(['path' => '-']), PHP_URL_PATH),
-                'uploadLimit' => self::bytes($server->node->upload_size * 1024 * 1024),
+                'uploadLimit' => $server->node->upload_size * 1024 * 1024,
                 'editLimit' => self::bytes($this->editLimit()),
                 // What the server is started by, and what is said of it before it is deleted.
                 'starts' => Game::startsBy($server),
@@ -482,9 +494,10 @@ class ServerFiles extends ListFiles
 
     /**
      * How near its storage is to full (Storage::room), for whoever may delete some of what is in it, with how much is in use,
-     * whether the server is down, as it is stopped once there is none left, and whether it can start as it is now.
+     * whether the server is down, as it is stopped once there is none left, and whether it can start as it is now; and how many
+     * bytes there is room for, for whoever may put more in, if there is an end to it.
      *
-     * @return array{room: string, said: string, down: bool, starts: bool}
+     * @return array{room: string, said: string, free: ?int, down: bool, starts: bool}
      */
     private function storage(): array
     {
@@ -495,6 +508,7 @@ class ServerFiles extends ListFiles
         return [
             'room' => $told ? Storage::room($server) : '',
             'said' => $told ? Storage::said($server) : '',
+            'free' => $this->may(SubuserPermission::FileCreate) ? Storage::free($server) : null,
             'down' => $down,
             'starts' => $down && !Fix::stands($server),
         ];
@@ -561,7 +575,7 @@ class ServerFiles extends ListFiles
             'kind' => $kind = $this->kind($file),
             'size' => $kind === 'folder' ? '' : self::bytes((int) $file['size']),
             'modified' => self::when($file['modified']),
-        ] + ($kind === 'archive' ? ['into' => self::unpacked($file['name'])] : []), array_filter($files, fn (array $file) => !str_starts_with($file['name'], self::PACKED)));
+        ] + ($kind === 'archive' ? ['into' => self::unpacked($file['name'])] : []), array_filter($files, fn (array $file) => !str_starts_with($file['name'], self::OWN)));
 
         // Folders first, then files, each by name.
         usort($entries, fn (array $a, array $b) => [$a['kind'] !== 'folder', 0] <=> [$b['kind'] !== 'folder', 0] ?: strnatcasecmp($a['name'], $b['name']));

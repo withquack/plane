@@ -8,6 +8,7 @@ use App\Enums\SubuserPermission;
 use App\Facades\Activity;
 use App\Filament\Server\Pages\Console;
 use App\Filament\Server\Pages\Settings;
+use App\Filament\Server\Resources\Files\Pages\ListFiles;
 use App\Models\Server;
 use App\Repositories\Daemon\DaemonServerRepository;
 use Illuminate\Contracts\View\View;
@@ -23,6 +24,7 @@ use QuackHost\Livery\FollowRestart;
 use QuackHost\Livery\Game;
 use QuackHost\Livery\Login;
 use QuackHost\Livery\NewServer;
+use QuackHost\Livery\Pages\ServerFiles;
 use QuackHost\Livery\People;
 use QuackHost\Livery\Players;
 use QuackHost\Livery\Power;
@@ -220,10 +222,10 @@ class ServerHead extends Component
         }
 
         if (!self::keeps($this->server, $this->screen())) {
-            $this->redirect(Console::getUrl(tenant: $this->server));
+            $this->redirect(Console::getUrl(tenant: $this->server), navigate: true);
         } elseif (Standing::word($this->server) !== $this->standing) {
             // Every part of the page is another now. The browser has the address: Files writes it as folders are opened.
-            $this->js('window.location.reload()');
+            $this->js('window.Livery.again()');
         } else {
             $this->awaiting = SetUpAgain::asked($this->server) !== null;
             // What is at the foot of the log says so too, as a set-up begun elsewhere takes the server, or lets go of it.
@@ -503,6 +505,11 @@ class ServerHead extends Component
             'main' => $busy || !$status->isStartable() || !(Fix::stands($this->server) || Login::refused($this->server)),
             'lead' => !$standing && (in_array($this->server->status, SetUpAgain::FAILED, true) || ($free && !$busy && $status->isStartable())) ? $this->lead() : [],
             'almost' => $free && !$standing && !in_array($this->screen(), ['console', 'files'], true) && Storage::room($this->server) === 'little' ? Storage::files($this->server, user()) : null,
+            // What this tab may be sending, by the screen it is sent from: the way there, for whoever may open it.
+            'sends' => $ended ? [] : array_filter([
+                'worlds' => $this->screen() === 'worlds' ? null : ServerFiles::worlds($this->server),
+                'files' => $this->screen() !== 'files' && $may(SubuserPermission::FileRead) ? ListFiles::getUrl(panel: 'server', tenant: $this->server) : null,
+            ]),
             'slow' => $free && !$this->onConsole && $status === ContainerStatus::Running && Ticks::slow($this->server),
             'lost' => $lost,
             'wait' => $wait . ($this->restarts ? ' The restart then goes on, so the server starts again by itself.' : ''),

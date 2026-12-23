@@ -1,0 +1,274 @@
+/*
+ * Files on their way up to a server, from Files: chosen with Upload, or dropped on the folder that is open, a folder with all
+ * that is in it. Pelican's own uploader sends them, three at a time, and goes on with that while its reader is on another
+ * screen, as it is kept from page to page. How far they are and what came of them is said where they were dropped
+ * (files.blade.php), and under the server's name on every other screen until Files is opened (sends.js).
+ *
+ * What the server has no room for isn't begun, and what is bigger than the browser takes here is turned away. Both are said
+ * once the rest is there, as they are what is left to do then. What didn't arrive is sent again by a press, and not by itself:
+ * it would go over whatever has its name by then, which somebody may have changed since.
+ */
+
+import { bytes, clock, counted } from './says.js';
+import { sends } from './sends.js';
+
+/** A file's name as one word, which no line ends in the middle of. */
+const whole = (name) => name.replaceAll(' ', '\u00a0').replaceAll('-', '-\u2060');
+
+/** "builds.zip", or "12 files". */
+const some = (files) => (files.length === 1 ? whole(files[0].name) : counted(files.length, 'file'));
+
+const total = (files) => files.reduce((sum, { size }) => sum + size, 0);
+
+/** Files that were stopped, and those it has been said of what came of them; and the servers where Stop waits for some that are all sent. */
+const quit = new WeakSet();
+const over = new WeakSet();
+const waits = new Set();
+
+/** A folder's way as it is said, with a slash at its end. */
+const into = (path) => path.replace(/\/?$/, '/');
+
+/** Whether some of them ended otherwise than by a press on Stop, and can be sent again. */
+const lost = ({ rest, stopped }) => rest.length > 0 && !stopped;
+
+/** Pelican's reason where a machine has no room for a file. */
+const FULL = /not enough disk space/i;
+
+const NOTHING = { stands: '', says: '', far: '', lacks: '', again: '', turned: '', turns: '', head: '' };
+
+/** What there was no room for: in how much, or, where its machine turned it away, just that. */
+const without = ({ files, free }) => {
+    if (free === null) return `There was no room for ${some(files)}. Delete what the server can do without first.`;
+    if (free <= 0) return `There is no room for ${some(files)}: the server's storage is full.`;
+    const had = free < 2 ** 30 ? bytes(free) : `${(free / 2 ** 30).toFixed(1)} GiB`;
+    return `${some(files)} ${files.length === 1 ? 'is' : 'are'} ${bytes(total(files))}, and the server had ${had} free. Delete what it can do without first.`;
+};
+
+const store = {
+    /** Whether the uploader is there to be asked: on a page just loaded, it starts after what asks it. */
+    linked: false,
+    /** What isn't in the uploader's queue yet, as it makes the empty folders sent with it first. */
+    begun: [],
+    /** By a server's uuid: what came of the last that were sent to it, what of those now on their way isn't sent, and how big one may be. */
+    past: {},
+    kept: {},
+    limits: {},
+
+    link() {
+        this.linked = false;
+        setTimeout(() => (this.linked = true));
+    },
+
+    uploader() {
+        const element = this.linked && document.querySelector('[x-data^="fileUploader("]');
+        return element ? window.Alpine.$data(element) : null;
+    },
+
+    /** Those on their way to a server now, or to any, until it is told what came of them all. */
+    going(server = null) {
+        const begun = new Set(this.begun.map(({ file }) => file));
+        const queue = (this.uploader()?.queue ?? []).filter(({ file }) => !begun.has(file));
+        return [...queue, ...this.begun].filter((one) => !one.gone && !quit.has(one.file) && (server === null || one.serverUuid === server));
+    },
+
+    /**
+     * What is said of a server's: in the strip, how far they are apart from what they are, as a screen reader says that once
+     * and not every step; what is wrong (lacks), and what puts it right (again); those turned away for their size (turned), and
+     * how they do come: a world on Worlds, or it, or them, over SFTP (turns). And all of it in a few words, for its head.
+     */
+    said(server) {
+        const asked = this.uploader()?.confirming?.files;
+        if (asked?.[0].serverUuid === server) return { ...NOTHING, stands: 'asks', says: `That is ${counted(asked.length, 'file')}. Upload them all to ${into(asked[0].basePath)}?` };
+
+        const going = this.going(server);
+        if (going.length) {
+            const far = `: ${Math.floor(going.reduce((sum, { size, progress }) => sum + size * progress, 0) / (total(going) || 1))}%`;
+            return { ...NOTHING, stands: 'going', says: `Uploading ${some(going)}`, far, head: `Uploading ${some(going)}${far}` };
+        }
+
+        const past = this.past[server];
+        if (!past) return NOTHING;
+        const { to, at, came, rest, big, none, stopped, seen } = past;
+        const one = rest.length === 1;
+        const gone = lost(past);
+        return {
+            stands: gone ? 'lost' : 'said',
+            says: [came.length && `Uploaded ${some(came)}${to && ` to ${to}`} at ${at}.`, rest.length && stopped && `Stopped: ${some(rest)} ${one ? 'was' : 'were'} left out.`].filter(Boolean).join(' '),
+            far: '',
+            lacks: [gone && `${some(rest)} didn't arrive.`, none && without(none)].filter(Boolean).join(' '),
+            again: gone ? `Upload ${one ? 'it' : 'them'} again` : '',
+            turned: big.length ? `${big.length === 1 ? `${whole(big[0].name)} is ${bytes(big[0].size)},` : `${counted(big.length, 'file')} are`} more than the ${bytes(this.limits[server])} the browser takes here` : '',
+            turns: big.length > 1 ? 'them' : !big.length ? '' : /\.(zip|mcworld)$/i.test(big[0].name) ? 'world' : 'it',
+            head: seen ? '' : gone ? `${some(rest)} didn't arrive` : came.length && !stopped ? `Uploaded ${some(came)}` : '',
+        };
+    },
+
+    /** How much room a server has for more, once those on their way are there: free is as its page last heard, or null where there is no end to it. */
+    room(server, free) {
+        return free === null ? Infinity : free - this.going(server).reduce((sum, { size, progress, status }) => sum + (status === 'error' ? 0 : size * (1 - progress / 100)), 0);
+    },
+
+    fits(server, files, { limit, free }) {
+        return total(files.map(({ file }) => file).filter(({ size }) => size <= limit)) <= this.room(server, free);
+    },
+
+    /**
+     * Sends files to a server, with those on their way if there are any, each to a folder (basePath) by the folders it was
+     * in where it was dropped (path), and makes those with nothing in them. Done once they are on their way.
+     */
+    async send(server, files, folders, { limit, free }) {
+        const uploader = this.uploader();
+        if (!uploader) return;
+        this.listen(uploader);
+
+        const alone = !this.going(server).length;
+        if (alone) this.forget(server);
+        const those = files.map(({ file, path, basePath }) => ({ file, path, basePath, name: file.name, size: file.size }));
+        const fit = this.fits(server, files, { limit, free });
+        const takes = those.filter(({ size }) => size <= limit);
+        const { big, none } = this.kept[server] ?? { big: [], none: null };
+        for (const { file } of those) {
+            quit.delete(file);
+            over.delete(file);
+        }
+        waits.delete(server);
+        this.limits[server] = limit;
+        this.kept[server] = {
+            big: [...big, ...those.filter(({ size }) => size > limit)],
+            none: fit ? none : { files: takes, free: this.room(server, free) },
+        };
+
+        const to = { serverUuid: server };
+        const goes = fit ? takes : [];
+        if (goes.length || (fit && folders.length)) {
+            await uploader.enqueue({ files: goes.map(({ file, path, basePath }) => ({ file, path, basePath, ...to })), directories: folders.map((one) => ({ ...one, ...to })) });
+        }
+        // With nothing on its way, there is no end of it to wait for.
+        if (alone && !goes.length) this.told(server, []);
+    },
+
+    /**
+     * What of the uploader's own is done here, or not left to it. Its window is hidden (files.css), and would hold the keyboard
+     * where it isn't minimized. Each file first asks where it goes to, and one that was stopped goes nowhere from there. What
+     * came of them is told here, in place of a notice; and it empties itself after, which may take neither what was dropped
+     * meanwhile nor what is being asked. The tab is minded for it from the start, and for all that it sends (sends.js).
+     */
+    listen(uploader) {
+        if (uploader.liveryTells) return;
+        const { enqueue, upload, fetchUploadUrl, close } = uploader;
+        let asks = null;
+        Object.assign(uploader, {
+            liveryTells: true,
+            enqueue: async (those, confirmed) => {
+                const queued = enqueue.call(uploader, those, confirmed);
+                uploader.minimized = true;
+                if (uploader.confirming) return;
+                const files = new Set(those.files.map(({ file }) => file));
+                this.begun.push(...those.files.map((one) => ({ ...one, name: one.file.name, size: one.file.size, progress: 0 })));
+                await queued;
+                this.begun = this.begun.filter(({ file }) => !files.has(file));
+            },
+            upload: (one) => {
+                asks = one.file;
+                return upload.call(uploader, one);
+            },
+            fetchUploadUrl: async (server) => {
+                const file = asks;
+                const url = quit.has(file) ? '' : await fetchUploadUrl.call(uploader, server);
+                if (quit.has(file)) throw new Error('It was stopped.');
+                return url;
+            },
+            notify: (batch) => {
+                const those = batch.filter(({ file }) => !over.has(file));
+                for (const server of new Set(those.map(({ serverUuid }) => serverUuid))) this.told(server, those.filter(({ serverUuid }) => serverUuid === server));
+                uploader.close();
+            },
+            close: () => uploader.busy || uploader.confirming || close.call(uploader),
+            guardUnload() {},
+        });
+    },
+
+    /** What came in, and what did not and why. */
+    told(server, batch) {
+        const { big, none } = this.kept[server] ?? { big: [], none: null };
+        delete this.kept[server];
+        waits.delete(server);
+        for (const one of batch) {
+            over.add(one.file);
+            one.gone = true;
+        }
+        const those = (which) => batch.filter(which).map(({ file, path, basePath, name, size }) => ({ file, path, basePath, name, size }));
+        const failed = (one) => one.status !== 'complete';
+        const full = those((one) => failed(one) && FULL.test(one.error));
+        const past = {
+            to: new Set(batch.map(({ basePath }) => basePath)).size === 1 ? into(batch[0].basePath) : '',
+            at: clock(),
+            came: those((one) => !failed(one)),
+            rest: those((one) => failed(one) && !one.tooLarge && !FULL.test(one.error)),
+            big: [...big, ...those((one) => failed(one) && one.tooLarge)],
+            none: full.length ? { files: full, free: null } : none,
+            stopped: batch.some(({ file }) => quit.has(file)),
+            seen: false,
+        };
+        if (past.came.length || past.rest.length || past.big.length || past.none) this.past[server] = past;
+        window.dispatchEvent(new CustomEvent('livery-uploaded', { detail: { server, came: past.came, rest: past.rest } }));
+    },
+
+    /**
+     * Those to this server, not another's. One that is all sent, and only waits for its answer, has most likely come, so that is
+     * waited for, unless Stop is pressed again. Where there is none, what is left out is known, and is said at once.
+     */
+    stop(server) {
+        const those = this.going(server);
+        for (const one of those) {
+            if (one.status === 'complete' || (one.progress === 100 && !waits.has(server))) continue;
+            quit.add(one.file);
+            one.gone = true;
+            one.xhr?.abort();
+        }
+        if (this.going(server).every(({ status }) => status === 'complete')) this.told(server, those);
+        else waits.add(server);
+    },
+
+    /** So many are asked about first, as they are seldom meant: a whole game's folder, for the one thing in it. */
+    sendMany() {
+        this.uploader().confirmLargeBatch();
+    },
+
+    leaveMany() {
+        const uploader = this.uploader();
+        if (!uploader?.confirming) return;
+        const [{ serverUuid }] = uploader.confirming.files;
+        uploader.confirming = null;
+        uploader.close();
+        if (!this.going(serverUuid).length) delete this.kept[serverUuid];
+    },
+
+    /** Files is open, which says all of it: the next time it is, that has been read, but for what can still be sent again. */
+    see(server) {
+        const past = this.past[server];
+        if (past?.seen && !lost(past)) delete this.past[server];
+        else if (past) past.seen = true;
+    },
+
+    forget(server) {
+        delete this.past[server];
+        delete this.kept[server];
+    },
+
+    /** Something else is said in its place, unless some of it is still to be put right. */
+    giveWay(server) {
+        const { stands, lacks, turns } = this.said(server);
+        if (stands === 'said' && !lacks && !turns) this.forget(server);
+    },
+};
+
+export const uploads = () => window.Alpine.store('liveryUploads');
+
+const register = () => {
+    if (uploads()) return;
+    window.Alpine.store('liveryUploads', store);
+    sends('files', { head: (server) => uploads().said(server).head, going: () => uploads().going().length > 0 });
+};
+if (window.Alpine) register();
+else document.addEventListener('alpine:init', register);

@@ -72,8 +72,8 @@ const THERE = 1500;
 const ASKS = /^(?: {2}Waiting for authorization|\[auth\] |\[startup\] Launching)/;
 /** How long after such a line its machine has it to read, and after which the panel is asked once more, should the first answer have been lost, in milliseconds. */
 const WRITTEN = [300, 5000];
-/** A sentence as a line of QuackPlane's own in the log, which ends in no full stop. */
-const lineOf = (said) => said.replace(/\.$/, '');
+/** A sentence as a line of QuackPlane's own in the log, which ends in no full stop, unless there is another before it. */
+const lineOf = (said) => (/\. /.test(said) ? said : said.replace(/\.$/, ''));
 /** What a server's machine says in its log by itself, after its own name. */
 const MACHINE = /^\[[^\]]+ Daemon\]: (.*)/;
 /**

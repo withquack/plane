@@ -19,6 +19,7 @@ use Filament\Navigation\NavigationItem;
 use Filament\Panel;
 use Filament\View\PanelsRenderHook;
 use Illuminate\Foundation\Vite;
+use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\HtmlString;
 use Livewire\Livewire;
 use QuackHost\Livery\Livewire\Navbar;
@@ -37,6 +38,9 @@ use QuackHost\Livery\Widgets\NeedsYou;
  */
 class LiveryTheme implements HasTheme
 {
+    /** What every page has at its end for a tab to run once: the keys, "Saved" where it was pressed, and pages kept fresh and fetched ahead. */
+    private const ONCE = ['keys', 'confirm', 'fresh', 'warm'];
+
     public function getId(): string
     {
         return 'livery';
@@ -51,9 +55,10 @@ class LiveryTheme implements HasTheme
             // Gray 100 is a dark theme, and QuackPlane has no other.
             ->darkMode(true, isForced: true)
             ->userMenu(true, position: UserMenuPosition::Topbar)
-            // Pelican's single-page mode, kept as it has it (off on the console, whose socket a page swap would
-            // break), and a page is fetched while its link is pointed at, so it is there when clicked.
-            ->spa(fn () => !request()->routeIs('filament.server.pages.console'), hasPrefetching: true)
+            // Another page takes this one's place without a new one being loaded, so what is on its way up to a server goes on
+            // (sends.js), and it is fetched while its link is pointed at, so it is there when clicked. Pelican leaves its
+            // console out, which would keep its connection open: ours ends with its page (console.js).
+            ->spa(hasPrefetching: true)
 
             // What would land in the notifications list shows as a toast while it happens; the bell had nothing to add.
             ->databaseNotifications(false)
@@ -234,6 +239,12 @@ class LiveryTheme implements HasTheme
         return 'plugins/livery/resources/css/livery.css';
     }
 
+    /** Which scripts a page comes with, as what was built and what is at its end: another in a tab open since before they changed (fresh.blade.php). */
+    private static function version(): string
+    {
+        return substr(md5(app(Vite::class)->manifestHash() . implode(array_map(fn (string $once) => md5_file(view("livery::$once")->getPath()), self::ONCE))), 0, 12);
+    }
+
     /**
      * The header along the top of the login page, and its picture; on the admin side, Fly home and the account in the
      * top right corner; on a server's screens, the server's head, over whatever the screen is; and at the foot of the
@@ -249,13 +260,17 @@ class LiveryTheme implements HasTheme
             // Pelican's uploads (file-uploader.js) with every page, not only with the upload manager: the script names its
             // parts as Alpine starts, so one first brought in by a change of page (the list of servers to a server) came
             // too late, and uploading and dropping files did nothing until a reload. Where the focus is (focus.js), what
-            // keeps a number with what it counts (kept.js), and what is said while an answer is waited for (meanwhile.js), are
-            // every page's too, and name parts of their own. What isn't answered is said on the login page as well.
-            PanelsRenderHook::HEAD_END => fn () => view('livery::night')->render() . app(Vite::class)([
+            // keeps a number with what it counts (kept.js), what is said while an answer is waited for (meanwhile.js), and what
+            // the tab sends (sends.js), are every page's too, and name parts of their own. What isn't answered is said on the
+            // login page as well.
+            PanelsRenderHook::HEAD_END => fn () => '<meta name="livery" content="' . self::version() . '">' . view('livery::night')->render() . app(Vite::class)([
                 'plugins/livery/resources/js/unanswered.js',
-                ...(Filament::auth()->check() ? ['resources/js/file-uploader.js', 'plugins/livery/resources/js/focus.js', 'plugins/livery/resources/js/kept.js', 'plugins/livery/resources/js/meanwhile.js'] : []),
+                ...(Filament::auth()->check() ? ['resources/js/file-uploader.js', 'plugins/livery/resources/js/focus.js', 'plugins/livery/resources/js/kept.js', 'plugins/livery/resources/js/meanwhile.js', 'plugins/livery/resources/js/sends.js'] : []),
             ])->toHtml(),
-            PanelsRenderHook::BODY_END => fn () => view('livery::keys')->render() . view('livery::confirm')->render() . view('livery::fresh')->render() . (app()->isLocal() ? '' : view('livery::warm')->render()),
+            PanelsRenderHook::BODY_END => fn () => implode(array_map(fn (string $once) => view("livery::$once")->render(), array_diff(self::ONCE, app()->isLocal() ? ['warm'] : [])))
+                // Pelican keeps what sends files up on a server's screens alone. On the list of servers too, a way to another
+                // server doesn't end what is on its way to this one (resources/js/uploads.js).
+                . (Filament::auth()->check() && Filament::getCurrentPanel()?->getId() === 'app' ? Blade::render('@persist("file-upload-manager") @livewire(\App\Livewire\FileUploadManager::class) @endpersist') : ''),
             PanelsRenderHook::CONTENT_BEFORE => fn () => Filament::auth()->check() && Filament::getCurrentPanel()?->getId() === 'admin' ? Livewire::mount('livery-corner') : '',
             PanelsRenderHook::CONTENT_START => fn () => Filament::getCurrentPanel()?->getId() === 'server' && ($server = Filament::getTenant())
                 ? Livewire::mount('livery-server-head', ['server' => $server])

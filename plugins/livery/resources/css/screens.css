@@ -596,6 +596,11 @@
         color: #f4f4f4;
     }
 
+    /* What this tab sends up is said by its script, while it does. */
+    & > a:empty {
+        display: none !important;
+    }
+
     /* One that stands by itself has 24px to press on its 20px line, on however many lines it is. */
     & .lv-link:not(.lv-copy-link) {
         display: inline-flex;

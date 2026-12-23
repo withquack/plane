@@ -6,6 +6,9 @@
      list, in sight wherever that was left. On a phone nothing is dropped, so the strip is three
      buttons side by side, and what is done to an open file stands under it, where a thumb is.
 
+     The strip says how far what was dropped on it is, with a way to stop where Upload was, and what came of it after
+     (resources/js/uploads.js).
+
      A file of YAML or JSON with a mistake in it says so over its text, with the line marked ($wrong). One that keeps the
      server from starting is said over the folder too, unless it is the one open; and so is that the files take all of its
      storage ($amiss), or almost ($storage), with what takes the most ($most), whose size is then in the list.
@@ -14,13 +17,17 @@
      suspended they stay where they are, out of use, and once it has ended they are gone, with the strip, and the first
      folder says until when it all is there and where to have it in one file ($has beside $may, $ends). --}}
 @php
+    use Illuminate\Support\HtmlString;
     use QuackHost\Livery\Pages\ServerFiles;
+
+    use function Filament\Support\generate_href_html;
 
     $path = $first['path'];
     $open = $first['open'];
     $entries = $first['entries'] ?? [];
     $count = count($entries) === 1 ? '1 item' : count($entries) . ' items';
-    $hint = "to $upload each: bigger ones over SFTP" . ($worlds ? ', and worlds on Worlds.' : '.');
+    // Where what the browser doesn't take comes in: over SFTP, which Settings says how, and a world, where the server has them.
+    $leads = fn (?string $url, string $words) => new HtmlString($url ? '<a ' . generate_href_html($url) . ' class="lv-link">' . $words . '</a>' : $words);
     $data = ['first' => $first, 'may' => $may, 'disk' => $disk, 'unzips' => $has['create'], 'amiss' => $amiss, 'storage' => $storage, 'most' => $most] + $about;
     $faulty = $amiss['path'] ?? null;
     $inIt = $faulty !== null && $open && implode('/', [...$path, $open['name']]) === $faulty;
@@ -71,27 +78,28 @@
             @endif
 
             @if ($has['create'])
-                {{-- What it takes, until an upload is answered here, in its place, or below 1056px a file that has closed: under what is asked of so many, as that stays. --}}
-                <div x-bind:class="{ 'lv-files-told': told(), 'lv-files-asks': many() }">
-                    <div class="lv-files-drop" x-bind:class="{ 'lv-files-lit': dragging && may.create }">
-                        <span role="status">
-                            <span x-bind:class="{ 'lv-files-unsaid': strip().text }"><span class="lv-files-mouse">Drop files here, up</span><span class="lv-files-finger">Files up</span> {{ $hint }}</span>
-                            <span x-bind:class="{ 'lv-wrong': strip().wrong }" x-text="strip().text"></span>
-                            <span class="lv-files-besides" x-bind:class="{ 'lv-wrong': told()?.wrong }" x-text="many() && told() ? told().text : ''"></span>
-                        </span>
-                        <button type="button" class="lv-btn lv-btn-sm lv-btn-second lv-files-phone" @disabled(! $may['create']) x-show="! sending() && ! many()" x-on:click="create('folder')">New folder</button>
-                        <button type="button" class="lv-btn lv-btn-sm lv-btn-second lv-files-phone" @disabled(! $may['create']) x-show="! sending() && ! many()" x-on:click="create('file')">New file</button>
-                        {{-- One place for the two from 672px, as wide as the wider, so what stands beside them has as many lines with either. On a phone the second has the three's. --}}
-                        <span class="lv-files-send" x-show="! many()">
-                            <label @class(['lv-btn lv-btn-sm lv-btn-second', 'lv-btn-off' => ! $may['create']]) x-bind:class="{ 'lv-files-idle': sending() }">
+                {{-- What it takes, until something is on its way up or has come of it, which is said in its place, or below 1056px
+                     what came of a file that has closed. The spaces are in the words, as each part may have none. --}}
+                <div x-bind:class="{ 'lv-files-told': told() }">
+                    <div class="lv-files-drop" x-bind:class="{ 'lv-files-lit': dragging && may.create, 'lv-files-asks': ups.stands === 'asks' }">
+                        <p class="lv-files-said">
+                            <span x-bind:class="{ 'lv-files-unsaid': ups.stands || told() }"><span class="lv-files-mouse">Drop files here, up</span><span class="lv-files-finger">Files up</span> to {{ $upload }} each: bigger ones over {{ $leads($sftp, 'SFTP') }}{{ $worlds ? ', and worlds on Worlds' : '' }}.</span>
+                            <span x-bind:class="{ 'lv-files-unsaid': told() && ups.stands !== 'asks' }"><span role="status"><span x-text="ups.says"></span><span class="lv-wrong" x-text="ups.lacks && ` ${ups.lacks}`"></span><span class="lv-wrong" x-show="ups.turns" x-cloak> <span x-text="ups.turned"></span>: @if ($worlds)<span x-show="ups.turns === 'world'">a world comes in on {{ $leads($worlds, 'Worlds') }}, at any size, and anything else</span><span x-show="ups.turns !== 'world'" x-text="`send ${ups.turns}`"></span>@else<span x-text="`send ${ups.turns === 'them' ? 'them' : 'it'}`"></span>@endif over SFTP, from {{ $leads($sftp, 'Settings') }}.</span></span><span x-text="ups.far"></span><span x-show="ups.again" x-cloak> <button type="button" class="lv-link" x-text="ups.again" x-on:click="sendAgain()"></button>.</span></span>
+                            <span role="status" x-bind:class="{ 'lv-wrong': told()?.wrong }" x-text="told()?.text ?? ''"></span>
+                        </p>
+                        <button type="button" class="lv-btn lv-btn-sm lv-btn-second lv-files-phone" @disabled(! $may['create']) x-show="! ['asks', 'going'].includes(ups.stands)" x-on:click="create('folder')">New folder</button>
+                        <button type="button" class="lv-btn lv-btn-sm lv-btn-second lv-files-phone" @disabled(! $may['create']) x-show="! ['asks', 'going'].includes(ups.stands)" x-on:click="create('file')">New file</button>
+                        {{-- One place for the two, as wide as the wider, so what stands beside them has as many lines with either. --}}
+                        <span class="lv-files-send" x-show="ups.stands !== 'asks'">
+                            <label @class(['lv-btn lv-btn-sm lv-btn-second', 'lv-btn-off' => ! $may['create']]) x-bind:class="{ 'lv-files-unsaid': ups.stands === 'going' }">
                                 Upload
                                 <input type="file" multiple class="fi-sr-only" @disabled(! $may['create']) x-on:change="chosen($event)" />
                             </label>
-                            <button type="button" class="lv-btn lv-btn-sm lv-btn-second lv-files-stop lv-files-idle" x-bind:class="{ 'lv-files-idle': ! sending() }" x-on:click="manager().cancelAll()">Stop uploading</button>
+                            <button type="button" class="lv-btn lv-btn-sm lv-btn-second lv-files-unsaid" x-bind:class="{ 'lv-files-unsaid': ups.stands !== 'going' }" x-on:click="$store.liveryUploads.stop(about.server)">Stop uploading</button>
                         </span>
-                        <span class="lv-buttons" x-show="many()" x-cloak>
-                            <button type="button" class="lv-btn lv-btn-sm lv-btn-main" x-on:click="takeMany()">Upload them</button>
-                            <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet" x-on:click="manager().close()">Cancel</button>
+                        <span class="lv-buttons" x-show="ups.stands === 'asks'" x-cloak x-question>
+                            <button type="button" class="lv-btn lv-btn-sm lv-btn-main" x-on:click="$store.liveryUploads.sendMany()">Upload them</button>
+                            <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet" x-on:click="$store.liveryUploads.leaveMany()">Cancel</button>
                         </span>
                     </div>
                 </div>

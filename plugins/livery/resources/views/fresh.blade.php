@@ -3,7 +3,14 @@
      was made. Livewire shows a copy in three ways: Back and Forward bring a page back as it was left; a link is fetched
      while it is pointed at (or by warm.blade.php), and a click within the next 30 seconds shows that copy; and the
      browser may keep a whole page in memory for Back. A copy fetched less than two seconds before it is shown is taken
-     as it is. Kept across page changes (data-navigate-once). --}}
+     as it is. A console has no use for a copy, with Back or Forward either: a server that is down sends no log, so its last
+     one comes with the page as that is fetched. And a page all of which is another now, as its server's state is, is fetched
+     again and comes in its own place, by window.Livery.again(): loaded anew, it would end what its tab sends
+     (resources/js/sends.js).
+
+     A tab that was open as QuackPlane was updated has the scripts of before, and a page's newer ones would run beside
+     them. The next page its reader goes to is loaded anew, or, while the tab sends something, the first after that.
+     Kept across page changes (data-navigate-once). --}}
 <script data-navigate-once>
     (() => {
         // When each link was first pointed at, so when Livewire fetched its page: it fetches a link's page once and
@@ -24,7 +31,11 @@
             restored = Boolean(event.detail?.history && event.detail?.cached);
         });
 
+        const version = () => document.querySelector('meta[name="livery"]')?.content;
+        const own = version();
+
         document.addEventListener('livewire:navigated', () => {
+            if (version() !== own && !window.Alpine?.store('liverySends')?.going()) return window.location.reload();
             const at = fetched.get(window.location.href);
             fetched.delete(window.location.href);
             const age = at ? Date.now() - at : 0;
@@ -33,5 +44,17 @@
         });
 
         window.addEventListener('pageshow', (event) => event.persisted && refresh());
+
+        // Livewire fetches a page it has no copy of as its reader goes back to it, so it is told of one that there is none of.
+        const fetchAnew = (state) => window.dispatchEvent(new PopStateEvent('popstate', { state: { ...state, alpine: { ...state?.alpine, snapshotIdx: 'none' } } }));
+
+        window.addEventListener('popstate', (event) => {
+            const { state } = event;
+            if (!event.isTrusted || !state?.alpine || !/^\/server\/[^/]+\/console\/?$/.test(window.location.pathname)) return;
+            event.stopImmediatePropagation();
+            fetchAnew(state);
+        }, { capture: true });
+
+        window.Livery = { ...window.Livery, again: () => fetchAnew({ alpine: { url: window.location.href } }) };
     })();
 </script>

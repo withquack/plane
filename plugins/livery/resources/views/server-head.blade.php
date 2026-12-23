@@ -46,6 +46,11 @@
             @if ($needs)
                 <a {{ \Filament\Support\generate_href_html(\App\Filament\Server\Pages\Console::getUrl(panel: 'server', tenant: $server)) }} class="lv-link">Needs a {{ $needs }} login</a>
             @endif
+            {{-- What this tab sends, on every screen but the one it is sent from, as the tab is to stay open for it: how far it is, and
+                 once it is there, or some of it isn't, that, until that screen is opened (resources/js/sends.js). --}}
+            @foreach ($sends as $from => $url)
+                <a {{ \Filament\Support\generate_href_html($url) }} class="lv-link" wire:key="sends-{{ $from }}" wire:ignore x-data x-text="$store.liverySends.head('{{ $from }}', '{{ $server->uuid }}')"></a>
+            @endforeach
         </p>
     </div>
 

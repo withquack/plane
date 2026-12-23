@@ -21,8 +21,9 @@
                 const menu = document.querySelector('.lv-account')?.closest('.fi-dropdown');
                 if (menu && window.Alpine) window.Alpine.$data(menu).toggle(event);
             },
-            c: () => (window.location.href = @js(\QuackHost\Livery\Portal::url())),
-            q: () => (window.location.href = @js(\Filament\Facades\Filament::getPanel('app')->getUrl())),
+            // While this tab sends something it stays, so another site opens beside it (resources/js/sends.js).
+            c: () => window.open(@js(\QuackHost\Livery\Portal::url()), window.Alpine?.store('liverySends')?.going() ? '_blank' : '_self'),
+            q: () => window.Livewire.navigate(@js(\Filament\Facades\Filament::getPanel('app')->getUrl())),
         }[event.key.toLowerCase()];
         const screen = /^[1-9]$/.test(event.key) ? document.querySelector(`.lv-screens [data-screen-key="${event.key}"]`) : null;
         if (screen) screen.click();

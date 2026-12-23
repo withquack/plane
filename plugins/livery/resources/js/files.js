@@ -6,8 +6,7 @@
  * The address follows what was opened last, so it can be kept, sent or loaded again, and Back goes back through it, the
  * phone's own too, as does the arrow at the start of a panel's head where one panel takes the other's place. An
  * open file stays open while the reader looks in other folders; going anywhere it would be lost with changes in it asks
- * first. Uploads go through Pelican's own uploader, which outlives the page, with its window left out: the drop strip
- * says how far it has got.
+ * first. What is dropped on the folder goes up to it while the reader goes on, here or on another screen (uploads.js).
  *
  * A file of YAML or JSON with a mistake in it says so over its text as it is opened, and as it is saved, before a start
  * meets it: on which line, which is marked, what is wrong there, and what that comes to (mistakes.js). From then on it is
@@ -18,8 +17,11 @@
 
 import { mistakeIn } from './mistakes.js';
 import { cover } from './opened.js';
+import { clock, counted } from './says.js';
+import { asksOf, download as fetchDown } from './sends.js';
 import { saysOf } from './silent.js';
 import { under } from './unanswered.js';
+import { uploads } from './uploads.js';
 
 /** Below this an open file takes the folder's place. */
 const wide = matchMedia('(width >= 66rem)');
@@ -39,11 +41,9 @@ const quiet = () => ({ text: '', wrong: false });
 const done = (text) => ({ text, wrong: false });
 const refused = (text) => ({ text, wrong: true });
 const same = (one, other) => one.length === other.length && one.every((step, at) => step === other[at]);
-const counted = (count, one, many = `${one}s`) => `${count.toLocaleString('en-US')} ${count === 1 ? one : many}`;
 /** How a folder's rows are in order, as ServerFiles::listing has them. */
 const byName = new Intl.Collator('en', { numeric: true, sensitivity: 'base' }).compare;
 const escape = (text) => text.replace(/[&<>]/g, (mark) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[mark]);
-const clock = () => new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 
 /** "Today, 01:19" as a sentence has it: "today at 01:19"; "Saturday, 18:20", "on Saturday at 18:20". */
 const inSentence = (when) => {
@@ -52,16 +52,9 @@ const inSentence = (when) => {
     return time ? `${said} at ${time}` : said;
 };
 
-/** A size in words, as ServerFiles::bytes. */
-const bytes = (size) => {
-    const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
-    let step = 0;
-    while (size >= 1024 && step < units.length - 1) {
-        size /= 1024;
-        step += 1;
-    }
-    return `${step && size < 100 && size.toFixed(1) !== `${Math.round(size)}.0` ? size.toFixed(1) : Math.round(size)} ${units[step]}`;
-};
+/** A log, which is read from its end, where what was written last is; and what has no keys, whatever colons are in it: a log, and a page of notes. */
+const LOG = /\.log$/i;
+const PLAIN = /\.(?:log|md)$/i;
 
 /** A line of a config, colored: a comment, or a key, its = or :, and its value. */
 const colored = (line) => {
@@ -97,7 +90,7 @@ const walk = async (entry, path, files, directories) => {
 
 const files = () => {
     // What Alpine need not watch, as none of it is drawn by it.
-    const quietly = { list: null, peeked: new Map(), tops: new Map(), press: null, hovering: 0, pending: null, leaving: false, off: new AbortController(), depth: 0, of: null, lines: [], looked: null, asked: 0 };
+    const quietly = { list: null, peeked: new Map(), places: new Map(), press: null, hovering: 0, pending: null, leaving: false, off: new AbortController(), depth: 0, of: null, lines: [], looked: null, asked: 0 };
 
     return {
         about: {},
@@ -121,10 +114,8 @@ const files = () => {
         renamed: '',
         renameFault: '',
         dragging: false,
-        /** Whether Pelican's uploader is there to be asked: on a page just loaded, it starts after this does. */
-        linked: false,
-        /** The drop strip's answer to an upload, in place of what it says until then. */
-        upload: quiet(),
+        /** What the strip says of files on their way up (uploads.js), in place of what it says until then. */
+        ups: {},
         /** The answer to a press in the panel on the right, and what came of a file that has closed since. */
         here: quiet(),
         /** Whether there is room for one panel alone, and the row that is being opened there, once that takes a while. */
@@ -135,7 +126,7 @@ const files = () => {
         /** Whether the open file has a mistake in it as it was opened or saved: from then on it is looked for as the file is typed in. */
         faulty: false,
         /** How near its storage is to full (ServerFiles::storage). */
-        storage: { room: '', said: '', down: false, starts: false },
+        storage: { room: '', said: '', free: null, down: false, starts: false },
         /** What takes the most of it, in words, or null while that is asked for, and how much each large folder does, by the way to it. */
         most: null,
         sizes: {},
@@ -165,12 +156,13 @@ const files = () => {
 
             // Ahead of Livewire's own, which would put back the page as it was first drawn.
             on(window, 'popstate', (event) => {
-                if (location.pathname !== this.base && !location.pathname.startsWith(`${this.base}/`)) return;
+                // One made by a script asks for the page itself, anew (fresh.blade.php).
+                if (!event.isTrusted || (location.pathname !== this.base && !location.pathname.startsWith(`${this.base}/`))) return;
                 event.stopImmediatePropagation();
                 this.arrive();
             }, { capture: true });
             on(window, 'beforeunload', (event) => {
-                if (this.dirty() && !quietly.leaving) event.preventDefault();
+                if (this.dirty() && !quietly.leaving) asksOf(event);
             });
             on(document, 'livewire:navigate', (event) => {
                 if (!this.dirty() || quietly.leaving) return;
@@ -182,6 +174,7 @@ const files = () => {
                 });
             });
             on(window, 'livery-files-again', () => this.again());
+            on(window, 'livery-uploaded', ({ detail }) => detail.server === about.server && this.uploaded(detail));
             on(wide, 'change', () => {
                 this.narrow = !wide.matches;
                 cover(this.narrow && !!this.open);
@@ -202,7 +195,10 @@ const files = () => {
             sized.observe(this.$refs.editor);
             signal.addEventListener('abort', () => sized.disconnect());
 
-            setTimeout(() => (this.linked = true));
+            // Watched, as one effect that sets what another reads is missed where the other has had its turn by then.
+            this.$watch(() => uploads().said(about.server), (said) => (this.ups = said));
+            uploads().link();
+            uploads().see(about.server);
 
             // A page brought back with Back is drawn as it first was, at the address it was left at.
             const { path, file } = this.address();
@@ -212,6 +208,7 @@ const files = () => {
 
         destroy() {
             quietly.off.abort();
+            uploads().leaveMany();
             document.documentElement.removeAttribute('data-opened');
         },
 
@@ -308,31 +305,33 @@ const files = () => {
                 else this.trouble = found.trouble;
                 return false;
             }
-            this.bringIn(path, from);
-            Object.assign(this, { path, changed, entries: found.entries, shown: ROWS, trouble: '', here: quiet() });
+            this.bringIn(path, from, found.entries);
+            Object.assign(this, { path, changed, entries: found.entries, trouble: '', here: quiet() });
             if (!this.open) Object.assign(this, { renaming: false, asking: null });
-            this.$refs.list.scrollTop = 0;
             if (push) this.remember(false, instead);
             if (path.length < from.length && same(path, from.slice(0, path.length))) this.onRow(from[path.length]);
             return true;
         },
 
         /**
-         * Below 1056px, where the page scrolls and not the list: another folder is read from its first row, and one the reader
-         * comes back to is where it was, or has the row they come from in sight.
+         * Another folder is read from its first row, and one the reader comes back to stands where they left it, with as many
+         * rows, or has the one they come from in sight. A list scrolls by itself beside the other panel, and with the page
+         * below 1056px.
          */
-        bringIn(path, from) {
-            if (!this.narrow) return;
-            quietly.tops.set(this.where(from), window.scrollY);
+        bringIn(path, from, entries) {
+            const { list, places } = quietly;
+            places.set(this.where(from), { top: this.narrow ? window.scrollY : list.scrollTop, shown: this.shown });
             const back = path.length < from.length && same(path, from.slice(0, path.length));
-            const top = back ? quietly.tops.get(this.where(path)) : undefined;
-            const name = from[path.length];
+            const at = back ? entries.findIndex(({ name }) => name === from[path.length]) : -1;
+            const { top, shown = ROWS } = (back && places.get(this.where(path))) || {};
+            this.shown = Math.max(shown, at + 1);
             this.$nextTick(() =>
                 requestAnimationFrame(() => {
-                    const head = quietly.list.closest('section');
-                    if (top !== undefined) window.scrollTo({ top, behavior: 'instant' });
+                    const head = list.closest('section');
+                    if (!this.narrow) list.scrollTop = top ?? 0;
+                    else if (top !== undefined) window.scrollTo({ top, behavior: 'instant' });
                     else if (head.getBoundingClientRect().top < BAR) head.scrollIntoView({ block: 'start', behavior: 'instant' });
-                    if (back && top === undefined) [...quietly.list.querySelectorAll('.lv-opens')][this.entries.findIndex((entry) => entry.name === name)]?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+                    if (top === undefined) list.querySelectorAll('.lv-opens')[at]?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
                 }),
             );
         },
@@ -452,7 +451,7 @@ const files = () => {
             Object.assign(this, { draft: this.open.text ?? '', savedAt: '', mended: '', renaming: false, renameFault: '', asking: null, here: quiet() });
             this.faulty = this.hasMistake();
             this.$nextTick(() => {
-                Object.assign(this.$refs.text, { scrollTop: this.above(), scrollLeft: 0 });
+                Object.assign(this.$refs.text, { scrollTop: LOG.test(file.name) ? this.$refs.text.scrollHeight : this.above(), scrollLeft: 0 });
                 this.paint();
             });
         },
@@ -466,6 +465,7 @@ const files = () => {
                 if (!same(path, this.path) && !(await this.goTo(path, { from }))) return;
                 const entry = this.entries.find((one) => one.name === name);
                 if (entry) await this.show(entry, { from });
+                else this.closed(refused(`${way} is not there any more.`));
             });
         },
 
@@ -730,8 +730,8 @@ const files = () => {
             }
             this.lift();
             if (!file) {
-                this.bringIn(dir, this.path);
-                Object.assign(this, { path: dir, changed: this.changed.slice(0, -1), shown: ROWS });
+                this.bringIn(dir, this.path, told.entries);
+                Object.assign(this, { path: dir, changed: this.changed.slice(0, -1) });
             }
             this.take(told.entries, dir);
             this.settle(told);
@@ -741,19 +741,12 @@ const files = () => {
             this.remember(false, true);
         },
 
-        /** An address that downloads doesn't leave the page, though the browser asks as if it did. */
-        fetchDown(url) {
-            quietly.leaving = true;
-            window.location.assign(url);
-            setTimeout(() => (quietly.leaving = false), 2000);
-        },
-
         async download() {
             if (!this.open) {
                 const where = this.where();
                 const packed = await this.ask('right', `Packing ${this.title()} into a .zip file`, () => this.$wire.pack(this.where(this.path.slice(0, -1)), this.path.at(-1)), { long: true });
                 this.here = packed.url ? done(`Downloading ${where} as a .zip file.`) : refused(packed.trouble);
-                if (packed.url) this.fetchDown(packed.url);
+                if (packed.url) fetchDown(packed.url);
                 return;
             }
             // With changes, what is downloaded is what is on the screen.
@@ -766,7 +759,7 @@ const files = () => {
                 return;
             }
             if (!this.isText()) this.here = done(`Downloading ${this.open.name}, ${this.open.size}.`);
-            this.fetchDown(`${this.about.download.replace(/-\/?$/, '')}${[...this.open.dir, this.open.name].map(encodeURIComponent).join('/')}`);
+            fetchDown(`${this.about.download.replace(/-\/?$/, '')}${[...this.open.dir, this.open.name].map(encodeURIComponent).join('/')}`);
         },
 
         async unzip() {
@@ -791,7 +784,7 @@ const files = () => {
          */
         closed(said) {
             this.here = { ...said, closed: true };
-            if (this.narrow && !this.upload.wrong) this.upload = quiet();
+            if (this.narrow) uploads().giveWay(this.about.server);
         },
 
         /** That, where it is said over the list. */
@@ -888,39 +881,6 @@ const files = () => {
 
         /* Uploads ------------------------------------------------------------------------------------------------------ */
 
-        /** Pelican's uploader, which is on every screen of a server and goes on while the reader is on another. */
-        manager() {
-            const element = this.linked && document.querySelector('[x-data^="fileUploader("]');
-            return element ? window.Alpine.$data(element) : null;
-        },
-
-        sending() {
-            return !!this.manager()?.busy;
-        },
-
-        /** Whether it asks if so many files were meant. */
-        many() {
-            return !!this.manager()?.confirming;
-        },
-
-        /**
-         * What is said where files are dropped: what is asked of so many, how far they are, or what came of them. What came of
-         * a file that has closed goes before all but the question, until the next press, or until that upload comes to
-         * something.
-         */
-        strip() {
-            const manager = this.manager();
-            if (manager?.confirming) return done(`That is ${counted(manager.confirming.files.length, 'file')}. Upload them all to ${this.where()}?`);
-            if (this.told()) return this.told();
-            if (manager?.busy) {
-                const sent = manager.queue.filter((entry) => !entry.reported && entry.status !== 'error');
-                const size = sent.reduce((sum, entry) => sum + entry.size, 0);
-                const share = size ? sent.reduce((sum, entry) => sum + (entry.size * entry.progress) / 100, 0) / size : 0;
-                return done(`Uploading ${sent.length === 1 ? sent[0].name : counted(sent.length, 'file')}: ${Math.floor(share * 100)}%`);
-            }
-            return this.upload;
-        },
-
         chosen(event) {
             this.send([...event.target.files].map((file) => ({ file, path: '' })));
             event.target.value = '';
@@ -939,57 +899,35 @@ const files = () => {
             this.send(files, directories);
         },
 
-        send(files, directories = []) {
-            const manager = this.manager();
-            if (!manager || (!files.length && !directories.length)) return;
-            // Told here while Files is open, in the strip; on another screen, by the uploader itself.
-            if (!manager.liveryTells) {
-                const tell = manager.notify;
-                manager.liveryTells = true;
-                manager.notify = (batch) => {
-                    const screen = document.querySelector('.lv-files');
-                    return screen ? window.Alpine.$data(screen).sent(batch) : tell.call(manager, batch);
-                };
-            }
-            this.upload = quiet();
+        /** Into the folder that is open. */
+        async send(files, directories = []) {
+            if (!files.length && !directories.length) return;
             this.past();
+            const path = this.path;
             const basePath = this.where().replace(/(.)\/$/, '$1');
-            const to = { basePath, serverUuid: this.about.server };
-            manager.minimized = true;
-            this.$root.dispatchEvent(new CustomEvent('server-file-upload', {
-                bubbles: true,
-                detail: { files: files.map((one) => ({ ...one, ...to })), directories: directories.map((path) => ({ path, ...to })) },
-            }));
-            // Asking about many files, it opens its window, which would hold the keyboard unseen.
-            manager.minimized = true;
-            if (!files.length) this.again();
+            await this.sends(files.map((one) => ({ ...one, basePath })), directories.map((one) => ({ path: one, basePath })));
+            if (directories.length && same(path, this.path)) this.again();
         },
 
-        takeMany() {
-            const manager = this.manager();
-            manager.confirmLargeBatch();
-            manager.minimized = true;
+        /** Where there seems to be no room for them, that is asked once more first: some of what was there may have gone since. */
+        async sends(files, directories = []) {
+            const { server, uploadLimit: limit } = this.about;
+            if (!uploads().fits(server, files, { limit, free: this.storage.free })) await this.$wire.changed().then((said) => this.settle(said), () => {});
+            await uploads().send(server, files, directories, { limit, free: this.storage.free });
         },
 
-        /** The uploader is through with what it was given: what came in, and what did not and why. */
-        sent(batch) {
-            const came = batch.filter((entry) => entry.status === 'complete');
-            const big = batch.filter((entry) => entry.tooLarge);
-            const lost = batch.filter((entry) => entry.status === 'error' && !entry.tooLarge);
-            const stopped = this.manager().stopped;
-            const where = batch[0].basePath.replace(/\/?$/, '/');
-            const limit = this.about.uploadLimit;
-            const said = [
-                came.length && `Uploaded ${counted(came.length, 'file')} to ${where} at ${clock()}.`,
-                big.length === 1 && `${big[0].name} is ${bytes(big[0].size)}, more than the ${limit} the browser takes here: send it over SFTP, from Settings.`,
-                big.length > 1 && `${counted(big.length, 'file')} are more than the ${limit} the browser takes here: send them over SFTP, from Settings.`,
-                lost.length && (stopped ? `Stopped: ${counted(lost.length, 'file')} ${lost.length === 1 ? 'was' : 'were'} left out.` : `${lost.length === 1 ? lost[0].name : counted(lost.length, 'file')} didn't arrive. Upload ${lost.length === 1 ? 'it' : 'them'} again.`),
-            ].filter(Boolean).join(' ');
-            this.upload = big.length || (lost.length && !stopped) ? refused(said) : done(said);
+        /** Those that didn't arrive, once more. Its press goes with it, so the focus is on what stops them. */
+        sendAgain() {
+            this.sends(uploads().past[this.about.server].rest);
+            window.Livery.giveNext(() => this.$root.querySelector('.lv-files-send > button'));
+        },
+
+        /** Some have come, or haven't, which the strip says: those in this folder are in its list then, one too whose answer was lost and not the file. */
+        uploaded({ came, rest }) {
+            uploads().see(this.about.server);
             this.past();
-            this.manager().close();
-            if (came.length) this.$wire.changed().then((answer) => this.settle(answer));
-            if (came.length && where === this.where()) this.again();
+            if (came.length) this.$wire.changed().then((said) => this.settle(said), () => {});
+            if ([...came, ...rest].some(({ basePath, path }) => `${basePath}/${path}/`.replace(/\/+/g, '/').startsWith(this.where()))) this.again();
         },
 
         /* The editor --------------------------------------------------------------------------------------------------- */
@@ -1015,7 +953,7 @@ const files = () => {
             const to = Math.min(lines.length, from + Math.ceil(text.clientHeight / LINE) + 11);
             const top = ROOM + from * LINE - text.scrollTop;
             text.parentElement.style.setProperty('--lv-digits', Math.max(0, String(lines.length).length - 3));
-            paint.innerHTML = lines.slice(from, to).map(colored).join('\n');
+            paint.innerHTML = lines.slice(from, to).map(PLAIN.test(this.open.name) ? escape : colored).join('\n');
             paint.style.transform = `translate(${-text.scrollLeft}px, ${top}px)`;
             gutter.innerHTML = Array.from({ length: to - from }, (_, at) => (from + at + 1 === wrong ? `<b>${wrong}</b>` : from + at + 1)).join('\n');
             gutter.style.transform = `translateY(${top}px)`;

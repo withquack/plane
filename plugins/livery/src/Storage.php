@@ -67,6 +67,12 @@ final class Storage
         return $server->disk > 0 ? self::used($server) / ($server->disk * 1024 ** 2) : 0.0;
     }
 
+    /** How many bytes of it are left, fewer than none where its files take more than there is, or null where it has no end. */
+    public static function free(Server $server): ?int
+    {
+        return $server->disk > 0 ? $server->disk * 1024 ** 2 - self::used($server) : null;
+    }
+
     /** "20 of 20 GiB", where its files take more than it has, or null. */
     public static function full(Server $server): ?string
     {
@@ -125,8 +131,8 @@ final class Storage
         $least = min(self::LEAST, $server->disk * 1024 ** 2 / 10);
         $named = [];
         foreach ($sizes as $way => $size) {
-            // What a download is packed in goes by itself, and isn't in the list.
-            if ($size < $least || str_contains(rtrim($way, '/'), '/') || str_starts_with($way, ServerFiles::PACKED)) {
+            // What QuackPlane keeps there for a while goes by itself, and isn't in the list.
+            if ($size < $least || str_contains(rtrim($way, '/'), '/') || str_starts_with($way, ServerFiles::OWN)) {
                 continue;
             }
             $one = in_array($way, self::MANY, true) ? array_filter($sizes, fn (int $part, string $of) => $part >= $size * self::NEARLY && dirname($of) . '/' === $way, ARRAY_FILTER_USE_BOTH) : [];
