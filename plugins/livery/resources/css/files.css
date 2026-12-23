@@ -63,13 +63,6 @@
     .lv-files-finger {
         display: inline;
     }
-
-    .lv-editor {
-        & > textarea,
-        & pre {
-            font-size: 1rem;
-        }
-    }
 }
 
 @media (min-width: 66rem) {
@@ -118,6 +111,21 @@
     /* The arrow leads up. */
     .lv-files .lv-files-up {
         display: none;
+    }
+
+    /* And so is what somebody else has done to the open file, over its text. */
+    .lv-files-news {
+        position: sticky;
+        top: 3rem;
+        z-index: 1;
+        background: #262626;
+    }
+}
+
+/* Both lines under what is said and its button, where there is room for the button beside it. */
+@media (min-width: 42rem) {
+    .lv-files-news > dl {
+        order: 1;
     }
 }
 
@@ -481,6 +489,61 @@ button.lv-files-row:focus-visible {
     border-bottom: 1px solid #393939;
 }
 
+/* What somebody else has done to the open file: no room is taken until there is something to say. */
+.lv-files-news {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 1rem;
+
+    & > p {
+        display: flex;
+        flex: 1 1 16rem;
+        align-items: center;
+        min-width: 0;
+        overflow-wrap: anywhere;
+        text-wrap: pretty;
+    }
+
+    /* Both of a line that both changed, each on four lines at most. */
+    & > dl {
+        row-gap: 0.25rem;
+        width: 100%;
+
+        & > div {
+            display: contents;
+        }
+
+        & dd {
+            display: -webkit-box;
+            overflow: hidden;
+            overflow-wrap: anywhere;
+            -webkit-box-orient: vertical;
+            -webkit-line-clamp: 4;
+
+            &.lv-mono {
+                white-space: pre-wrap;
+            }
+        }
+    }
+
+    & > .lv-files-off {
+        display: none;
+    }
+}
+
+.lv-files-says-so {
+    row-gap: 0.5rem;
+    padding: 0.75rem 1rem 0.6875rem;
+    border-bottom: 1px solid #393939;
+
+    /* As tall as the button beside it, which not all it says has. */
+    & > p {
+        min-height: 2rem;
+    }
+}
+
 .lv-files-side > .lv-panel-body > p {
     overflow-wrap: anywhere;
 }
@@ -533,6 +596,8 @@ button.lv-files-row:focus-visible {
         width: 100%;
         height: 100%;
         padding: 0.75rem 1rem 0.75rem var(--lv-in);
+        /* With as much room under the text as it takes to scroll it further than it is long, as something is said over it (files.js, steady). */
+        padding-bottom: calc(0.75rem + var(--lv-room, 0px));
         overflow: auto;
         color: transparent;
         caret-color: #ff9c20;
@@ -559,6 +624,18 @@ button.lv-files-row:focus-visible {
     }
 }
 
+/* An iPhone zooms the page in on a field whose text is under 16px, and leaves it there. */
+@media (pointer: coarse) {
+    .lv-editor {
+        --lv-in: calc(3.5rem + var(--lv-digits, 0) * 0.6rem);
+
+        & > textarea,
+        & pre {
+            font-size: 1rem;
+        }
+    }
+}
+
 /* The line with a mistake in it, from edge to edge, and the tab it begins with, which can't be seen. */
 .lv-editor-mark {
     position: absolute;
@@ -570,6 +647,18 @@ button.lv-files-row:focus-visible {
 
     & > pre > i {
         background: #da1e28;
+    }
+}
+
+/* The lines somebody else has changed since the file was opened, from edge to edge too. */
+.lv-editor-theirs {
+    position: absolute;
+    inset: 0;
+
+    & > i {
+        position: absolute;
+        inset-inline: 0;
+        background: #001d6c;
     }
 }
 
@@ -593,6 +682,20 @@ button.lv-files-row:focus-visible {
     & b {
         color: #ff8389;
         font-weight: 400;
+    }
+
+    & i {
+        color: #78a9ff;
+        font-style: normal;
+    }
+}
+
+/* A contrast theme takes those fills away, so there it is the numbers of both that are marked. */
+@media (forced-colors: active) {
+    .lv-editor-gutter :is(b, i) {
+        forced-color-adjust: none;
+        background: Highlight;
+        color: HighlightText;
     }
 }
 

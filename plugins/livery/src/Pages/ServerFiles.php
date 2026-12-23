@@ -17,17 +17,22 @@ use Closure;
 use Filament\Facades\Filament;
 use Filament\Support\Components\Attributes\Unexposed;
 use Filament\Tables\Table;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Contracts\Filesystem\FileNotFoundException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Async;
 use Livewire\Attributes\Renderless;
+use QuackHost\Livery\FileNews;
 use QuackHost\Livery\Fix;
 use QuackHost\Livery\Game;
 use QuackHost\Livery\Mistake;
 use QuackHost\Livery\People;
+use QuackHost\Livery\Power;
 use QuackHost\Livery\Standing;
 use QuackHost\Livery\Storage;
 use QuackHost\Livery\SweepDownload;
@@ -50,6 +55,9 @@ use QuackHost\Livery\Whose;
  * Where one of them, or all they take, keeps the server from starting (Fix), it is said here as well, and put right here.
  * So is that they are about to take all there is (Storage), and in both what takes the most. A file that has a mistake in
  * it says so over its text, whatever reads it (Mistake): the first frame from here, and the script from then on.
+ *
+ * A file has more than one who may change it, and the server as well. So the page looks at the open one now and then
+ * (meanwhile), and one that isn't any more as the page had it isn't saved over: what it is now is the answer (FileNews).
  *
  * The server's own software is here too (Game::startsBy). It runs on without it, and can't start once it is stopped, so
  * deleting it says first what it is and what brings it back; and it keeps the name it is started by.
@@ -135,17 +143,19 @@ class ServerFiles extends ListFiles
     }
 
     /**
-     * A file's text, with what a mistake in it comes to, or why the editor doesn't open it.
+     * A file's text, with what a mistake in it comes to and the mark of how it is now (FileNews), or why the editor doesn't
+     * open it.
      *
-     * @return array{text?: string, comes?: string, kind?: string, trouble?: string, gone?: bool}
+     * @return array{text?: string, comes?: string, mark?: string, kind?: string, trouble?: string, gone?: bool}
      */
     #[Renderless]
     public function read(string $path): array
     {
         $this->allow(SubuserPermission::FileReadContent);
+        [$known, $at] = [FileNews::known(), now()];
 
         try {
-            $text = convert_to_utf8((string) $this->wings()->getContent($path, $this->editLimit()));
+            $raw = (string) $this->wings()->getContent($path, $this->editLimit());
         } catch (FileSizeTooLargeException) {
             return ['kind' => 'big'];
         } catch (FileNotFoundException|FileNotEditableException) {
@@ -155,27 +165,66 @@ class ServerFiles extends ListFiles
         }
 
         // Wings tells text by a file's first bytes, so one that only starts as text is found out here.
+        $text = convert_to_utf8($raw);
         if (str_contains($text, "\0")) {
             return ['kind' => 'other'];
         }
 
         Activity::event('server:file.read')->property('file', ltrim(self::clean($path), '/'))->log();
 
-        return ['text' => $text, 'comes' => Mistake::comesOf($this->server(), self::clean($path))];
+        return ['text' => $text, 'comes' => Mistake::comesOf($this->server(), self::clean($path)), 'mark' => FileNews::mark($raw, $known, $at)];
     }
 
-    /** @return array{size?: string, modified?: string, at?: string, trouble?: string} */
+    /**
+     * What has come of the open file since the page had it (FileNews): the page asks by itself, so where there is no answer
+     * nothing is said of it, and it asks again.
+     *
+     * @return array<string, mixed>
+     */
+    #[Async]
     #[Renderless]
-    public function save(string $path, string $text): array
+    public function meanwhile(string $path, string $mark): array
+    {
+        $this->allow(SubuserPermission::FileReadContent);
+        if ($this->server()->node->isUnreachable()) {
+            return [];
+        }
+
+        try {
+            $news = $this->told($path, FileNews::since($this->server(), self::clean($path), $mark, $this->editLimit()));
+
+            return array_intersect_key($news, ['gone' => 0, 'named' => 0, 'text' => 0]) ? $news + $this->changed() : $news;
+        } catch (ConnectionException|RequestException) {
+            return [];
+        }
+    }
+
+    /**
+     * What is in the editor, into its file, unless that isn't as the page had it any more (mark): then what has come of it is
+     * the answer, for the page to put the two together and save it again. One at a time, or two would find it as it was.
+     *
+     * @return array<string, mixed> size, modified, at and mark, or trouble, or what has come of it
+     */
+    #[Renderless]
+    public function save(string $path, string $text, string $mark = ''): array
     {
         $this->allow(SubuserPermission::FileUpdate);
-        $name = basename($path);
+        $not = basename($path) . " wasn't saved";
+        $busy = ['trouble' => "$not: something is writing to it right now. Try again in a moment."];
 
-        return $this->attempt("$name wasn't saved", function () use ($path, $text) {
-            $this->write($path, $text);
+        try {
+            return $this->attempt($not, fn () => Cache::lock("livery.file.{$this->server()->id}." . md5(self::clean($path)), 60)->block(10, function () use ($path, $text, $mark, $busy) {
+                $news = $this->before($path, $text, $mark);
+                if ($news) {
+                    return isset($news['busy']) ? $busy : $news;
+                }
+                $this->write($path, $text);
 
-            return ['size' => self::bytes(strlen($text)), 'modified' => self::when(now()), 'at' => $this->now()];
-        });
+                return ['size' => self::bytes(strlen($text)), 'modified' => self::when(now()), 'at' => $this->now(), 'mark' => FileNews::mark($text)];
+            }));
+        } catch (LockTimeoutException) {
+            return $busy;
+        }
     }
 
     /**
@@ -669,6 +718,62 @@ class ServerFiles extends ListFiles
 
             return ['trouble' => "$not: the server's machine didn't answer. Try again in a minute."];
         }
+    }
+
+    /**
+     * What has come of a file that is about to be saved, or null where nothing has, or it is just what it is to be, as where
+     * the answer to saving it was lost. Something that is writing to it is given a few seconds. Whoever may not read it is
+     * told nothing of it.
+     *
+     * @return ?array<string, mixed>
+     */
+    private function before(string $path, string $text, string $mark): ?array
+    {
+        if ($mark === '' || !$this->may(SubuserPermission::FileReadContent)) {
+            return null;
+        }
+
+        $looks = fn () => FileNews::since($this->server(), self::clean($path), $mark, $this->editLimit());
+        for ($news = $looks(), $tries = 0; isset($news['busy']) && $tries < 3; $tries++) {
+            Sleep::for(1)->second();
+            $news = $looks();
+        }
+        if (isset($news['busy'])) {
+            return $news;
+        }
+        if ($held = $news['held'] ?? null) {
+            // Without the mark, the next is saved as it is.
+            return ['mark' => '', 'trouble' => basename($path) . " isn't saved yet: on the server it is " . ($held === 'big' ? 'bigger than the editor opens' : 'no text any more') . '. Save once more puts yours in its place.'];
+        }
+        $new = array_intersect_key($news, ['gone' => 0, 'named' => 0, 'text' => 0]);
+
+        return $new === [] || $new === ['text' => $text] ? null : $this->told($path, $news);
+    }
+
+    /**
+     * That, as the page's script has it: times in words, each on the reader's own clock, the text in what a browser reads, and
+     * where another file is in the folder by it, or one less, what is there now.
+     *
+     * @param array<string, mixed> $news
+     * @return array<string, mixed>
+     */
+    private function told(string $path, array $news): array
+    {
+        $at = fn (array $what) => isset($what['at']) ? Power::when($what['at'], 'at ') : '';
+        $path = $news['named']['path'] ?? $path;
+        $dir = self::steps($path);
+        $name = array_pop($dir);
+        if (isset($news['named'])) {
+            $news['named'] = ['at' => $at($news['named']), 'comes' => Mistake::comesOf($this->server(), self::clean($path))] + compact('name', 'dir') + array_diff_key($news['named'], ['path' => 0]);
+        }
+        if (isset($news['text'])) {
+            $news = ['text' => convert_to_utf8($news['text']), 'size' => self::bytes($news['size']), 'modified' => self::when($news['modified'])] + $news;
+        }
+        if (isset($news['named']) || isset($news['gone']) || ($news['back'] ?? false)) {
+            $news['entries'] = $this->listing(implode('/', $dir))['entries'] ?? null;
+        }
+
+        return array_intersect_key($news, ['gone' => 0, 'text' => 0]) ? ['at' => $at($news)] + $news : $news;
     }
 
     /** Wings says a full server in words, with the same code as other refusals. */

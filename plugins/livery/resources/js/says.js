@@ -1,4 +1,4 @@
-/* How a size, a number of things and the time of day are said. */
+/* How a size, a number of things, a few of them and the time of day are said. */
 
 /** A size in words, as ServerFiles::bytes. */
 export const bytes = (size) => {
@@ -12,5 +12,8 @@ export const bytes = (size) => {
 };
 
 export const counted = (count, one, many = `${one}s`) => `${count.toLocaleString('en-US')} ${count === 1 ? one : many}`;
+
+/** "one, two and three". */
+export const listed = (all) => (all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : `${all[0] ?? ''}`);
 
 export const clock = () => new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });

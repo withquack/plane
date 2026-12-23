@@ -98,7 +98,7 @@
     }
 
     /* A fact's name is quieter than the fact, on one line with it. */
-    .lv-pairs > dt {
+    .lv-pairs dt {
         font-size: 0.875rem;
         line-height: 1.5rem;
         letter-spacing: 0.16px;
@@ -195,12 +195,15 @@
         }
     }
 
-    /* What is opened has the whole page: the server's head is one press back. */
-    [data-opened] .lv-head {
-        display: none;
-    }
+    /* What is opened has the whole page: the server's head is one press back. A file opened by its address, as from the
+       console, has it before the script starts too, which says so from then on. */
+    :root:is([data-opened], :has(.lv-files-away [data-first-draw])) {
+        & .lv-head {
+            display: none;
+        }
 
-    [data-opened] .fi-main {
-        padding-top: 1rem;
+        & .fi-main {
+            padding-top: 1rem;
+        }
     }
 }

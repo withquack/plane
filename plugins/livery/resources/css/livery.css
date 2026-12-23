@@ -1526,6 +1526,11 @@ select.fi-select-input,
     padding-inline-start: 1rem;
     font-size: 0.875rem;
     line-height: 1.25rem;
+
+    /* An iPhone zooms the page in on a field whose text is under 16px, and leaves it there. */
+    @media (pointer: coarse) {
+        font-size: 1rem;
+    }
 }
 
 div.fi-select-input {
@@ -2577,11 +2582,16 @@ select.fi-select-input,
     }
 }
 
-@media (prefers-reduced-motion: reduce) {
-    *,
-    *::before,
-    *::after {
-        transition-duration: 0s !important;
+/* Without motion a change takes no time: not the shortest either, which is a frame or two still, in which a script that
+   measures the page finds it as it was. It is in the layer Filament has its own rule for this in, 0.01ms, which would win
+   over one outside it. A tooltip keeps that, as it is taken off the page once its change has ended. */
+@layer base {
+    @media (prefers-reduced-motion: reduce) {
+        :not(.tippy-box),
+        :not(.tippy-box)::before,
+        :not(.tippy-box)::after {
+            transition-duration: 0s !important;
+        }
     }
 }
 

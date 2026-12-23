@@ -25,16 +25,27 @@
     $path = $first['path'];
     $open = $first['open'];
     $entries = $first['entries'] ?? [];
-    $count = count($entries) === 1 ? '1 item' : count($entries) . ' items';
+    $counted = fn (int $count, string $one) => number_format($count) . " $one" . ($count === 1 ? '' : 's');
+    $count = $counted(count($entries), 'item');
     // Where what the browser doesn't take comes in: over SFTP, which Settings says how, and a world, where the server has them.
     $leads = fn (?string $url, string $words) => new HtmlString($url ? '<a ' . generate_href_html($url) . ' class="lv-link">' . $words . '</a>' : $words);
     $data = ['first' => $first, 'may' => $may, 'disk' => $disk, 'unzips' => $has['create'], 'amiss' => $amiss, 'storage' => $storage, 'most' => $most] + $about;
     $faulty = $amiss['path'] ?? null;
     $inIt = $faulty !== null && $open && implode('/', [...$path, $open['name']]) === $faulty;
+    // What the script says of a folder, and of a file that is no text (files.js, facts and tells), from the first frame on.
+    $folders = count(array_filter($entries, fn (array $entry) => $entry['kind'] === 'folder'));
+    $inside = array_filter([$folders ? $counted($folders, 'folder') : '', count($entries) > $folders ? $counted(count($entries) - $folders, 'file') : '']);
     $says = match (true) {
-        isset($first['trouble']), (bool) $path => '',
-        default => "$count at the top." . ($disk === '' ? '' : " $disk"),
+        isset($first['trouble']) => '',
+        ! $path => "$count at the top." . ($disk === '' ? '' : " $disk"),
+        default => (implode(' and ', $inside) ?: 'Nothing') . ' in it.',
     };
+    $tells = fn (array $file) => match ($file['kind']) {
+        'big' => "$file[name] is $file[size]. The editor opens text up to $about[editLimit], so download it to read it.",
+        'archive' => "$file[name] is " . ($file['into'][1] ? 'a packed file' : 'an archive') . " of $file[size]." . ($has['create'] ? ' Unzipped, ' . ($file['into'][1] ? "it stands as {$file['into'][0]}" : "what is in it stands in {$file['into'][0]}/") . ', beside it.' : ''),
+        default => "$file[name] is not text, so it can't be opened here. It is $file[size].",
+    };
+    $other = $open && ! isset($open['text']);
 @endphp
 <x-filament-panels::page>
     @assets
@@ -179,16 +190,16 @@
                 <span role="status" class="lv-helper lv-files-says" x-text="right.says || (dirty() ? '' : savedAt)"></span>
                 <span class="lv-buttons" x-show="(open || path.length) && ! renaming && ! asking" @if (! $open && ! $path) x-cloak @endif>
                     @if ($has['update'])
-                        <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet lv-files-wide" @disabled(! $may['update']) x-bind:aria-disabled="right.busy" x-on:click="startRename()">Rename</button>
+                        <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet lv-files-wide" x-show="! news?.gone" @disabled(! $may['update']) x-bind:aria-disabled="right.busy" x-on:click="startRename()">Rename</button>
                     @endif
                     @if ($may['read'])
-                        <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet lv-files-wide" x-show="open || may.pack" x-bind:aria-disabled="right.busy" x-on:click="download()">Download</button>
+                        <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet lv-files-wide" x-show="open || may.pack" @if (! $open && ! $may['pack']) x-cloak @endif x-bind:aria-disabled="right.busy" x-on:click="download()">Download</button>
                     @endif
                     @if ($has['remove'])
-                        <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet lv-files-wide" @disabled(! $may['remove']) x-bind:aria-disabled="right.busy" x-on:click="asking = 'delete'">Delete</button>
+                        <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet lv-files-wide" x-show="! news?.gone" @disabled(! $may['remove']) x-bind:aria-disabled="right.busy" x-on:click="asking = 'delete'">Delete</button>
                     @endif
                     @if ($has['update'])
-                        <button type="button" class="lv-btn lv-btn-sm lv-btn-main" x-show="isText()" x-cloak x-bind:aria-disabled="! dirty() || right.busy" x-on:click="save()">Save</button>
+                        <button type="button" class="lv-btn lv-btn-sm lv-btn-main" x-show="isText()" @if (! $open || $other) x-cloak @endif aria-disabled="true" x-bind:aria-disabled="! savable() || right.busy" x-on:click="save()">Save</button>
                     @endif
                 </span>
             </div>
@@ -233,6 +244,28 @@
             {{-- Why the open file couldn't be saved, renamed or deleted, over its text. --}}
             <p class="lv-files-fault lv-wrong" role="alert" x-show="isText() && here.wrong" x-cloak x-text="here.text"></p>
 
+            {{--
+                What somebody else has done to the open file since it was opened (news.js): who, when and to which lines, then what
+                that means for what its reader has typed, with a press that leads to those lines one after another. Where both
+                changed the same line, both are under it, and the press takes the other's. It is there from the first frame, with
+                nothing in it and no room taken, so what it says is read out as it comes; and it stays in sight under the bar where
+                the page scrolls. Its parts are shown by a class, not by x-show, which does it a frame later: the text under it would
+                jump meanwhile.
+            --}}
+            <div class="lv-files-news" x-bind:class="{ 'lv-files-says-so': said() }">
+                <p role="status"><span><span x-text="said()?.says"></span> <span class="lv-secondary" x-text="said()?.means"></span></span></p>
+                <dl class="lv-pairs lv-files-off" x-bind:class="{ 'lv-files-off': ! both().length }">
+                    <template x-for="row in both()" x-bind:key="row.name">
+                        <div>
+                            <dt x-text="row.name"></dt>
+                            <dd x-bind:class="row.none ? 'lv-helper' : 'lv-mono'" x-text="row.none || row.text"></dd>
+                        </div>
+                    </template>
+                </dl>
+                <button type="button" class="lv-btn lv-btn-sm lv-btn-second lv-files-off" x-bind:class="{ 'lv-files-off': ! said() || both().length || ! nextMark() }" x-on:click="goToMark()" x-text="`Go to line ${nextMark()}`"></button>
+                <button type="button" class="lv-btn lv-btn-sm lv-btn-second lv-files-off" x-bind:class="{ 'lv-files-off': ! both().length }" x-on:click="useTheirs()" x-text="uses()"></button>
+            </div>
+
             <div class="lv-panel-body lv-secondary" x-show="! open" @if ($open) x-cloak @endif>
                 <p x-text="facts()" x-show="facts()" @if ($says === '') x-cloak @endif>{{ $says }}</p>
 
@@ -254,11 +287,11 @@
                 <p class="lv-answer" role="status" x-bind:class="{ 'lv-wrong': aside().wrong }" x-text="aside().text">{{ $first['missing'] ?? '' }}</p>
             </div>
 
-            <div class="lv-panel-body lv-secondary" x-show="open && ! isText()" x-cloak>
-                <p x-text="tells()"></p>
+            <div class="lv-panel-body lv-secondary" x-show="open && ! isText()" @if (! $other) x-cloak @endif>
+                <p x-text="tells()">{{ $other ? $tells($open) : '' }}</p>
                 <div class="lv-buttons lv-files-does">
                     @if ($has['create'])
-                        <button type="button" class="lv-btn lv-btn-main" x-show="open?.kind === 'archive'" @disabled(! $may['create']) x-bind:aria-disabled="right.busy" x-on:click="unzip()">Unzip here</button>
+                        <button type="button" class="lv-btn lv-btn-main" x-show="open?.kind === 'archive'" @if (! $other || $open['kind'] !== 'archive') x-cloak @endif @disabled(! $may['create']) x-bind:aria-disabled="right.busy" x-on:click="unzip()">Unzip here</button>
                     @endif
                     @if ($may['read'])
                         <button type="button" class="lv-btn lv-btn-second" x-on:click="download()">Download</button>
@@ -269,6 +302,7 @@
 
             {{-- The text, colored, drawn over a textarea whose own text is clear, so typing is the browser's own. --}}
             <div class="lv-editor" x-ref="editor" x-show="isText()" @if (! isset($open['text'])) x-cloak @endif>
+                <div class="lv-editor-theirs" x-ref="theirs" aria-hidden="true"></div>
                 <div class="lv-editor-mark" x-ref="mark" aria-hidden="true" hidden><pre></pre></div>
                 <textarea
                     x-ref="text"
@@ -279,7 +313,8 @@
                     autocomplete="off"
                     @readonly(! $may['update'])
                     x-bind:aria-label="open ? `Contents of ${open.name}` : 'Contents'"
-                    x-on:scroll="paint()"
+                    x-on:input="typed()"
+                    x-on:scroll="scrolled()"
                 ></textarea>
                 <pre x-ref="paint" aria-hidden="true"></pre>
                 <div class="lv-editor-gutter" aria-hidden="true"><pre x-ref="gutter"></pre></div>
@@ -289,13 +324,13 @@
             @if ($has['update'] || $may['read'] || $has['remove'])
                 <div class="lv-files-foot" x-show="(open || path.length) && ! renaming && ! asking" @if (! $open && ! $path) x-cloak @endif>
                     @if ($has['update'])
-                        <button type="button" class="lv-btn lv-btn-sm lv-btn-second" @disabled(! $may['update']) x-bind:aria-disabled="right.busy" x-on:click="startRename()">Rename</button>
+                        <button type="button" class="lv-btn lv-btn-sm lv-btn-second" x-show="! news?.gone" @disabled(! $may['update']) x-bind:aria-disabled="right.busy" x-on:click="startRename()">Rename</button>
                     @endif
                     @if ($may['read'])
-                        <button type="button" class="lv-btn lv-btn-sm lv-btn-second" x-show="open ? isText() : may.pack" x-bind:aria-disabled="right.busy" x-on:click="download()">Download</button>
+                        <button type="button" class="lv-btn lv-btn-sm lv-btn-second" x-show="open ? isText() : may.pack" @if ($open ? $other : ! $may['pack']) x-cloak @endif x-bind:aria-disabled="right.busy" x-on:click="download()">Download</button>
                     @endif
                     @if ($has['remove'])
-                        <button type="button" class="lv-btn lv-btn-sm lv-btn-second" @disabled(! $may['remove']) x-bind:aria-disabled="right.busy" x-on:click="asking = 'delete'">Delete</button>
+                        <button type="button" class="lv-btn lv-btn-sm lv-btn-second" x-show="! news?.gone" @disabled(! $may['remove']) x-bind:aria-disabled="right.busy" x-on:click="asking = 'delete'">Delete</button>
                     @endif
                 </div>
             @endif

@@ -13,9 +13,13 @@
  * looked for as the reader types, until there is none. A server that can't start for one leads here from its console, and
  * whoever comes by the menu has it over the folder, as they have that the files take all of its storage, or almost, with
  * what takes the most, and that there is room again once enough is deleted.
+ *
+ * The open file has more than one who may change it, so it is looked at now and then, and as it is saved, and what has come of
+ * it since is said over its text and put into it, without anything moving under the reader's eyes (news.js).
  */
 
 import { mistakeIn } from './mistakes.js';
+import { bothRows, joined, marksOf, merge, newsWords, onlyRemarks, placer, typedOn, useOther, useWords } from './news.js';
 import { cover } from './opened.js';
 import { clock, counted } from './says.js';
 import { asksOf, download as fetchDown } from './sends.js';
@@ -36,6 +40,16 @@ const ROOM = 12;
 const BAR = 48;
 /** How long a folder asked for as its row was pointed at is good for, in milliseconds. */
 const FRESH = 5000;
+/** How often the open file is looked at, how soon again where something is writing to it, how long an answer to that may take before it is asked again, and how long after its reader last did anything it isn't looked at any more. */
+const LOOKS = 10000;
+const SOON = 2000;
+const LONG = 30000;
+const AWAY = 10 * 60000;
+/** How long after the last key what has come of it goes into the text, so that no word is broken off, and how long after it was last scrolled. */
+const PAUSE = 1500;
+const STILL = 300;
+/** How long after Save has said why not another press of it was meant for the one before. */
+const TWICE = 1000;
 
 const quiet = () => ({ text: '', wrong: false });
 const done = (text) => ({ text, wrong: false });
@@ -66,6 +80,12 @@ const colored = (line) => {
     return `${escape(lead)}<span class="lv-k">${escape(key)}</span><span class="lv-p">${escape(mark)}</span>${space}<span class="lv-v">${escape(value)}</span>`;
 };
 
+/** A text as a textarea has it, and how its lines end on the server. */
+const taken = (text) => {
+    const windows = (text.match(/\r\n/g) ?? []).length;
+    return { text: text.replace(/\r\n?/g, '\n'), end: windows * 2 > (text.match(/\n/g) ?? []).length ? '\r\n' : '\n' };
+};
+
 /** What a line with a mistake begins with, where that is a tab, which can't be seen: the tab, marked. */
 const tab = (line) => line.match(/^( *)(\t+)/)?.slice(1) ?? ['', ''];
 
@@ -91,6 +111,9 @@ const walk = async (entry, path, files, directories) => {
 const files = () => {
     // What Alpine need not watch, as none of it is drawn by it.
     const quietly = { list: null, peeked: new Map(), places: new Map(), press: null, hovering: 0, pending: null, leaving: false, off: new AbortController(), depth: 0, of: null, lines: [], looked: null, asked: 0 };
+    // The open file, as it may be another by now: the text as it was before what was typed last, the look that is under way and
+    // what it found, which waits until the reader pauses, and since when they have, and when they last did anything at all.
+    Object.assign(quietly, { last: '', glances: 0, glancing: 0, waits: null, waiting: 0, rests: 0, holds: false, composes: false, here: Date.now(), up: false, found: 0, steadies: 0, still: false, said: null });
 
     return {
         about: {},
@@ -133,6 +156,9 @@ const files = () => {
         /** What came of putting either right here: said over the text, and over the folder. */
         mended: '',
         roomy: '',
+        /** What has come of the open file since it was opened, until it is saved or left (news.js), and which of the lines the other changed the button leads to next. */
+        news: null,
+        went: 0,
         /** What each side is waiting for: whether its buttons are out of use, and what it says once that takes a while. */
         left: { turn: 0, busy: false, says: '' },
         right: { turn: 0, busy: false, says: '' },
@@ -195,6 +221,16 @@ const files = () => {
             sized.observe(this.$refs.editor);
             signal.addEventListener('abort', () => sized.disconnect());
 
+            const looks = setInterval(() => this.glance(), LOOKS);
+            signal.addEventListener('abort', () => clearInterval(looks));
+            on(document, 'visibilitychange', () => this.glance());
+            on(window, 'focus', () => this.glance());
+            for (const name of ['pointermove', 'pointerdown', 'keydown', 'wheel']) on(window, name, () => this.present(), { capture: true, passive: true });
+            on(this.$refs.text, 'pointerdown', () => (quietly.holds = true));
+            for (const name of ['pointerup', 'pointercancel', 'blur']) on(window, name, () => (quietly.holds = false), { capture: true });
+            on(this.$refs.text, 'compositionstart', () => (quietly.composes = true));
+            on(this.$refs.text, 'compositionend', () => (quietly.composes = false));
+
             // Watched, as one effect that sets what another reads is missed where the other has had its turn by then.
             this.$watch(() => uploads().said(about.server), (said) => (this.ups = said));
             uploads().link();
@@ -227,6 +263,8 @@ const files = () => {
                 from.under?.(says);
             };
             Object.assign(lane, { busy: true, says: '' });
+            // What was found of the open file is found again after, if it is still open and still so.
+            if (side === 'right') quietly.waits = null;
             const timers = [setTimeout(() => mine() && (from.row ? (this.opening = from.row) : (lane.says = doing)), 1000)];
             if (!long) timers.push(setTimeout(() => mine() && over(saysOf()), 10000));
             try {
@@ -357,8 +395,9 @@ const files = () => {
             return this.goTo(this.path.slice(0, -1), { changed: this.changed.slice(0, -1) });
         },
 
-        /** The folder as it is now, and the open file, unless it has changes: after Try again, and for a copy of the page. */
+        /** The folder as it is now, and the open file, a log only without changes: after Try again, an upload, and for a copy of the page. */
         async again() {
+            this.glance(true);
             // A folder on its way is as it is now already.
             if (this.left.busy) return;
             quietly.peeked.clear();
@@ -368,7 +407,7 @@ const files = () => {
             if (found.entries) this.entries = found.entries;
             this.trouble = found.trouble ?? '';
             if (found.gone && path.length) await this.goTo([], { push: true });
-            if (this.isText() && !this.dirty()) await this.reread();
+            if (this.isText() && !this.shared() && !this.dirty()) await this.reread();
         },
 
         /** What came back from a change in a folder, if that folder is still the one open. */
@@ -431,7 +470,7 @@ const files = () => {
                     else this.here = refused(read.trouble);
                     return;
                 }
-                file = { ...file, ...(read.kind ? { kind: read.kind } : { text: read.text, comes: read.comes }) };
+                file = { ...file, ...(read.kind ? { kind: read.kind } : { text: read.text, comes: read.comes, mark: read.mark }) };
             }
             this.put(file);
             if (push) this.remember(true);
@@ -439,16 +478,12 @@ const files = () => {
 
         /** Puts a file in the panel. Its lines end as the server has them when it is saved, as a textarea ends them its own way. */
         put(file) {
-            const text = file.text;
-            const windows = (text?.match(/\r\n/g) ?? []).length;
             if (!wide.matches) cover(true);
             this.open = { name: file.name, kind: file.kind, size: file.size, into: file.into, dir: file.dir ?? this.path };
-            if (text !== undefined) {
-                this.open.end = windows * 2 > (text.match(/\n/g) ?? []).length ? '\r\n' : '\n';
-                this.open.text = text.replace(/\r\n?/g, '\n');
-                this.open.comes = file.comes;
-            }
-            Object.assign(this, { draft: this.open.text ?? '', savedAt: '', mended: '', renaming: false, renameFault: '', asking: null, here: quiet() });
+            if (file.text !== undefined) Object.assign(this.open, taken(file.text), { comes: file.comes, mark: file.mark ?? '' });
+            Object.assign(this, { draft: this.open.text ?? '', savedAt: '', mended: '', renaming: false, renameFault: '', asking: null, here: quiet(), news: null, went: 0 });
+            Object.assign(quietly, { last: this.draft, waits: null, up: false });
+            this.$refs.editor.style.removeProperty('--lv-room');
             this.faulty = this.hasMistake();
             this.$nextTick(() => {
                 Object.assign(this.$refs.text, { scrollTop: LOG.test(file.name) ? this.$refs.text.scrollHeight : this.above(), scrollLeft: 0 });
@@ -473,7 +508,7 @@ const files = () => {
             const { name, dir } = this.open;
             const read = await this.ask('right', `Opening ${name}`, () => this.$wire.read(this.full()));
             if (read.late || read.text === undefined || this.dirty() || this.open?.name !== name || !same(this.open.dir, dir)) return;
-            const text = read.text.replace(/\r\n?/g, '\n');
+            const { text } = taken(read.text);
             if (text !== this.open.text) Object.assign(this, { draft: text, open: { ...this.open, text } });
             this.faulty = this.hasMistake();
         },
@@ -482,23 +517,278 @@ const files = () => {
             return this.isText() && this.draft !== this.open.text;
         },
 
+        /** Whether there is something to save: what was typed, or a file that somebody else has deleted. */
+        savable() {
+            return this.dirty() || !!this.news?.gone;
+        },
+
+        /**
+         * Saves it, and says whether it is. Where somebody else has saved it since the page had it, it is saved with what they
+         * changed in it as well, and that is said then. It isn't saved yet where both changed the same line, or it was deleted:
+         * that is said first, or it would be gone unseen, and Save once more does it.
+         */
         async save() {
-            if (!this.dirty() || !this.may.update || this.right.busy) return false;
+            if (!this.savable() || !this.may.update || this.right.busy) return false;
+            if (this.news?.asSaved === 'not yet' && performance.now() - quietly.found < TWICE) return false;
             const file = this.open;
-            const text = this.draft;
-            const saved = await this.ask('right', `Saving ${file.name}`, () => this.$wire.save(this.full(), text.replaceAll('\n', file.end)));
-            if (!saved.at) {
-                this.here = refused(saved.trouble);
-                return false;
+            let found = null;
+            for (;;) {
+                const text = found ? merge(file.text, this.draft, taken(found.text).text).text : this.draft;
+                const { mark } = found ?? file;
+                const { end } = found ? taken(found.text) : file;
+                const saved = await this.ask('right', `Saving ${file.name}`, () => this.$wire.save(this.full(file.name, file.dir), text.replaceAll('\n', end), this.shared() ? mark : ''));
+                if (this.open !== file) return false;
+                const news = saved.text !== undefined || saved.gone || saved.named;
+                if (saved.trouble || news) {
+                    // What was found before is said without having been saved.
+                    if (found) this.bring(found);
+                    found = null;
+                }
+                if (saved.trouble) {
+                    this.here = refused(saved.trouble);
+                    if (saved.mark !== undefined) file.mark = saved.mark;
+                    return false;
+                }
+                if (!news) {
+                    this.kept(file, text, saved, found);
+                    return true;
+                }
+                if (saved.gone || (saved.text !== undefined && merge(file.text, this.draft, taken(saved.text).text).both.length)) {
+                    this.bring(saved, 'not yet');
+                    return false;
+                }
+                // Under its new name, or with what is in it by now.
+                if (saved.named) this.bring({ ...saved, text: undefined });
+                if (saved.text !== undefined) found = saved;
             }
-            file.text = text;
+        },
+
+        /** It is saved, with what somebody else had saved in it, if anything was found as it was (found). */
+        kept(file, text, saved, found) {
+            const { news } = this;
+            if (found) this.bring(found, 'both');
+            else if (news) this.steady(() => (this.news = null));
+            Object.assign(file, { text, mark: saved.mark });
             this.faulty = this.hasMistake();
             this.savedAt = `Saved at ${saved.at}`;
             this.here = quiet();
-            const entry = same(file.dir, this.path) && this.entries.find((one) => one.name === file.name);
-            if (entry) Object.assign(entry, { size: saved.size, modified: saved.modified });
+            this.rowSays(file, saved);
             this.settle(saved);
-            return true;
+            // It is in its folder again.
+            if (news?.gone) this.again();
+        },
+
+        /** Its row in the list, if its folder is the one that is open. */
+        rowSays({ name, dir }, { size, modified }) {
+            const entry = same(dir, this.path) && this.entries.find((one) => one.name === name);
+            if (entry) Object.assign(entry, { size, modified });
+        },
+
+        /* What has come of it since it was opened (news.js) ------------------------------------------------------------ */
+
+        /** Whether it is looked at for that. A log isn't, as it is written to all the time, and the console has it as it comes. */
+        shared() {
+            return this.isText() && !LOG.test(this.open.name);
+        },
+
+        /** The reader is here. After a while in which they weren't, the open file is looked at again at once. */
+        present() {
+            const away = Date.now() - quietly.here > AWAY;
+            quietly.here = Date.now();
+            if (away) this.glance();
+        },
+
+        /** Looks at the open file as the server has it: now and then while the page is in sight, and at once as it is again, or as something has gone up to its folder (at once). */
+        async glance(atOnce = false) {
+            const { open } = this;
+            if (quietly.off.signal.aborted || !this.shared() || document.hidden || this.right.busy) return;
+            if (!atOnce && (Date.now() - quietly.glancing < LONG || Date.now() - quietly.here > AWAY)) return;
+            const glance = ++quietly.glances;
+            const { mark } = open;
+            quietly.glancing = Date.now();
+            const told = await this.$wire.meanwhile(this.full(), mark).catch(() => ({}));
+            if (glance !== quietly.glances) return;
+            quietly.glancing = 0;
+            // Saved or left meanwhile, or it is being saved, which looks itself.
+            if (this.open !== open || open.mark !== mark || this.right.busy) return;
+            if (told.busy) {
+                setTimeout(() => this.glance(), SOON);
+                return;
+            }
+            const { up } = quietly;
+            quietly.up = false;
+            if (told.text === undefined && !told.gone && !told.named) {
+                if (told.mark) open.mark = told.mark;
+                return;
+            }
+            quietly.waits = up && told.text !== undefined ? { ...told, by: '', you: false, how: 'upload' } : told;
+            this.comesIn();
+        },
+
+        /** What was found goes in once nothing is moved under the reader's hands by it: they have paused in what they type, and neither hold the pointer on the text nor scroll it. */
+        comesIn() {
+            clearTimeout(quietly.waiting);
+            const { waits, holds, composes, rests } = quietly;
+            if (!waits || quietly.off.signal.aborted) return;
+            const left = holds || composes ? STILL : rests - performance.now();
+            if (left > 0) {
+                quietly.waiting = setTimeout(() => this.comesIn(), left);
+                return;
+            }
+            quietly.waits = null;
+            this.bring(waits);
+        },
+
+        /**
+         * What has come of it goes into the page: that it is gone, its new name, or what somebody else has saved in it, beside what
+         * its reader has typed. It is said, but for remarks that nobody is known to have changed, such as the date that Minecraft
+         * puts in its settings each time it starts.
+         */
+        bring({ by, you, how, at, mark, gone, named, text, ...told }, asSaved) {
+            const { open, news: old } = this;
+            const none = { by, you, how, at, marked: [], less: 0, both: [] };
+            quietly.found = performance.now();
+            this.steady(() => {
+                open.mark = mark;
+                let news = old;
+                if (named) {
+                    const { name, dir, comes, ...renamed } = named;
+                    if (same(this.path, open.dir)) this.path = dir;
+                    Object.assign(open, { name, dir, comes });
+                    news = { ...(old && !old.gone ? old : none), named: renamed };
+                }
+                if (gone) news = { ...none, gone, asSaved };
+                if (text !== undefined) {
+                    const [was, before, { text: theirs, end }] = [open.text, this.draft, taken(text)];
+                    const { text: after, ...what } = merge(was, before, theirs);
+                    const said = (what.marked.length || what.less || what.both.length) && !(!by && !you && !how && !what.both.length && onlyRemarks(was, theirs));
+                    news = joined(news, said ? { by, you, how, at, ...what, asSaved } : null, { was, before, after, theirs });
+                    Object.assign(open, { text: theirs, end });
+                    this.draft = after;
+                    this.rowSays(open, told);
+                }
+                // Not looked into by Alpine, as a whole file's lines may be in it.
+                this.news = news && Object.freeze(news);
+                this.went = 0;
+                this.faulty = this.hasMistake() || (this.faulty && this.dirty());
+                if (told.entries) this.take(told.entries, open.dir);
+                if (named) this.remember(true, true);
+                this.settle(told);
+            });
+        },
+
+        /** What is said of it over the text, but while something is asked there. */
+        said() {
+            const { news, open, asking } = this;
+            if (!news || !open || asking) return null;
+            const of = [news, this.dirty()];
+            if (!quietly.said?.of.every((one, at) => one === of[at])) quietly.said = { of, words: newsWords(news, { typed: of[1], saves: this.may.update }) };
+            return quietly.said.words;
+        },
+
+        /** Both of each line that both changed, and what takes the other's. */
+        both() {
+            return this.said() ? bothRows(this.news, this.lines()) : [];
+        },
+
+        uses() {
+            return this.news ? useWords(this.news) : '';
+        },
+
+        /** The line the button leads to: of those that the other changed one stretch after another, as it scrolls the text alone and can be pressed again. */
+        nextMark() {
+            const marks = this.news ? marksOf(this.news) : [];
+            return marks[this.went % marks.length] ?? 0;
+        },
+
+        goToMark() {
+            this.$refs.text.scrollTop = this.above(this.nextMark());
+            this.went += 1;
+            this.paint();
+        },
+
+        /** The lines both changed, as the other has them. */
+        useTheirs() {
+            const { text, news } = useOther(this.news, this.draft);
+            this.steady(() => Object.assign(this, { draft: text, news: Object.freeze(news), went: 0 }));
+        },
+
+        /** Something is typed: what is said of the lines goes with them. */
+        typed() {
+            quietly.rests = performance.now() + PAUSE;
+            const news = this.news && typedOn(this.news, quietly.last, this.draft);
+            if (news !== this.news) this.steady(() => (this.news = news && Object.freeze(news)));
+            quietly.last = this.draft;
+        },
+
+        scrolled() {
+            quietly.rests = Math.max(quietly.rests, performance.now() + STILL);
+            this.paint();
+        },
+
+        /**
+         * Something is said over the text, or goes from there, or lines come into it: what its reader looks at stays where it was, in
+         * each frame. Where they type, that is the line with the cursor, for which the text gets as much room under it as it takes,
+         * and which only moves out from under what is said. Otherwise it is the first line in sight, unless that is the text's own
+         * first, which is then further down, as nothing is over it to go by.
+         */
+        steady(change) {
+            // What is changed in one go is on the page in one.
+            if (quietly.still) {
+                change();
+                quietly.last = this.draft;
+                return;
+            }
+            const { text, editor } = this.$refs;
+            const root = document.documentElement;
+            const was = this.draft;
+            const { scrollTop, selectionStart, selectionEnd } = text;
+            const { top } = text.getBoundingClientRect();
+            const typing = document.activeElement === text;
+            const lineOf = (offset) => was.slice(0, offset).split('\n').length - 1;
+            const [first, last] = [scrollTop - ROOM, scrollTop - ROOM + text.clientHeight].map((down) => Math.floor(down / LINE));
+            const cursor = lineOf(selectionEnd);
+            const types = typing && cursor >= first && cursor <= last;
+            const line = types ? cursor : Math.max(0, first);
+            const steady = ++quietly.steadies;
+            quietly.still = true;
+            // The browser would keep something else in its place.
+            root.style.overflowAnchor = 'none';
+            change();
+            quietly.last = this.draft;
+            let place = null;
+            const settles = () => {
+                const down = scrollTop + (place(line) - line) * LINE + text.getBoundingClientRect().top - top;
+                const to = Math.max(0, types ? Math.min(down, ROOM + place(line) * LINE) : scrollTop && down);
+                const long = 2 * ROOM + this.lines().length * LINE;
+                editor.style.setProperty('--lv-room', `${to && Math.max(0, to + text.clientHeight - long)}px`);
+                text.scrollTop = to;
+                this.paint();
+            };
+            // Once Alpine has it on the page, which it does as soon as this press or this answer is done with, before any of it is drawn.
+            queueMicrotask(() =>
+                queueMicrotask(() => {
+                    quietly.still = false;
+                    if (steady !== quietly.steadies || !this.isText()) return;
+                    place = placer(was, this.draft);
+                    if (typing && this.draft !== was) {
+                        const lines = this.lines();
+                        const [from, to] = [selectionStart, selectionEnd].map((offset) => {
+                            const at = place(lineOf(offset));
+                            const along = offset - (was.lastIndexOf('\n', offset - 1) + 1);
+                            return lines.slice(0, at).reduce((sum, one) => sum + one.length + 1, 0) + Math.min(along, lines[at]?.length ?? 0);
+                        });
+                        text.setSelectionRange(from, to);
+                    }
+                    settles();
+                    // What is said of a mistake that came with it is shown as the frame is drawn (x-show).
+                    requestAnimationFrame(() => {
+                        if (steady !== quietly.steadies) return;
+                        if (this.isText()) settles();
+                        root.style.overflowAnchor = '';
+                    });
+                }),
+            );
         },
 
         /* What is wrong in a file, and what keeps the server from starting --------------------------------------------- */
@@ -596,9 +886,8 @@ const files = () => {
             return `That is right now. Save it${held ? ', and the server can start again' : ''}.`;
         },
 
-        /** How far down the text is scrolled for the line to be seen with some over it: not at all for one that is anyway. */
-        above() {
-            const line = this.mistake()?.line ?? 0;
+        /** How far down the text is scrolled for a line, the one with the mistake or another, to be seen with some over it: not at all for one that is anyway. */
+        above(line = this.mistake()?.line ?? 0) {
             const { clientHeight } = this.$refs.text;
             return line * LINE < clientHeight - 2 * LINE ? 0 : (line - 1) * LINE - Math.round(clientHeight / 3);
         },
@@ -639,6 +928,8 @@ const files = () => {
 
         async saveAndGo() {
             if (await this.save()) this.go();
+            // What was found is said over the text, in the question's place.
+            else if (this.news?.asSaved === 'not yet') this.stay();
         },
 
         discardAndGo() {
@@ -657,7 +948,8 @@ const files = () => {
         /** Takes the open file away, and gives the folder back the place it had, where it was scrolled to. */
         lift() {
             cover(false);
-            this.open = null;
+            Object.assign(this, { open: null, news: null });
+            quietly.waits = null;
         },
 
         /** The same, as the reader goes back to the folder it is in. */
@@ -749,8 +1041,8 @@ const files = () => {
                 if (packed.url) fetchDown(packed.url);
                 return;
             }
-            // With changes, what is downloaded is what is on the screen.
-            if (this.dirty()) {
+            // With changes, or gone from the server, what is downloaded is what is on the screen.
+            if (this.savable()) {
                 const link = document.createElement('a');
                 link.href = URL.createObjectURL(new Blob([this.draft.replaceAll('\n', this.open.end)], { type: 'text/plain' }));
                 link.download = this.open.name;
@@ -922,12 +1214,16 @@ const files = () => {
             window.Livery.giveNext(() => this.$root.querySelector('.lv-files-send > button'));
         },
 
-        /** Some have come, or haven't, which the strip says: those in this folder are in its list then, one too whose answer was lost and not the file. */
+        /** Some have come, or haven't, which the strip says: those in this folder are in its list then, one too whose answer was lost and not the file. One over the open file has what is new in it come into the text. */
         uploaded({ came, rest }) {
             uploads().see(this.about.server);
             this.past();
             if (came.length) this.$wire.changed().then((said) => this.settle(said), () => {});
-            if ([...came, ...rest].some(({ basePath, path }) => `${basePath}/${path}/`.replace(/\/+/g, '/').startsWith(this.where()))) this.again();
+            const wayOf = ({ basePath, path }) => `${basePath}/${path}/`.replace(/\/+/g, '/');
+            const { open } = this;
+            quietly.up = !!open && came.some((one) => `${wayOf(one)}${one.name}` === this.full());
+            if ([...came, ...rest].some((one) => wayOf(one).startsWith(this.where()))) this.again();
+            else if (quietly.up) this.glance(true);
         },
 
         /* The editor --------------------------------------------------------------------------------------------------- */
@@ -940,22 +1236,28 @@ const files = () => {
 
         /**
          * Draws the lines in sight, colored, and their numbers, where the textarea under them has them. Only those, with a
-         * few to either side, as a log of half a mebibyte has thousands, and each letter typed draws them again. The mark of
-         * a mistake is under the textarea, so the cursor and what is selected are seen on it.
+         * few to either side, as a log of half a mebibyte has thousands, and each letter typed draws them again. The marks of
+         * a mistake and of the lines somebody else changed are under the textarea, so the cursor and what is selected are seen
+         * on them.
          */
         paint() {
             const text = this.$refs.text;
             if (!this.isText() || !text?.clientHeight) return;
             const lines = this.lines();
             const wrong = this.mistake()?.line;
-            const { paint, gutter, mark } = this.$refs;
+            const { paint, gutter, mark, theirs } = this.$refs;
             const from = Math.max(0, Math.floor((text.scrollTop - ROOM) / LINE) - 5);
             const to = Math.min(lines.length, from + Math.ceil(text.clientHeight / LINE) + 11);
             const top = ROOM + from * LINE - text.scrollTop;
             text.parentElement.style.setProperty('--lv-digits', Math.max(0, String(lines.length).length - 3));
             paint.innerHTML = lines.slice(from, to).map(PLAIN.test(this.open.name) ? escape : colored).join('\n');
             paint.style.transform = `translate(${-text.scrollLeft}px, ${top}px)`;
-            gutter.innerHTML = Array.from({ length: to - from }, (_, at) => (from + at + 1 === wrong ? `<b>${wrong}</b>` : from + at + 1)).join('\n');
+            const marked = (this.news?.marked ?? []).filter(({ line, count }) => line <= to && line + count > from);
+            theirs.innerHTML = marked.map(({ line, count }) => `<i style="top: ${ROOM + (line - 1) * LINE - text.scrollTop}px; height: ${count * LINE}px"></i>`).join('');
+            const isTheirs = (number) => marked.some(({ line, count }) => number >= line && number < line + count);
+            gutter.innerHTML = Array.from({ length: to - from }, (_, at) => from + at + 1)
+                .map((line) => (line === wrong ? `<b>${line}</b>` : isTheirs(line) ? `<i>${line}</i>` : line))
+                .join('\n');
             gutter.style.transform = `translateY(${top}px)`;
             mark.hidden = !wrong;
             if (!wrong) return;
