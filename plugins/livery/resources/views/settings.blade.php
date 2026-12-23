@@ -185,7 +185,7 @@
 
         <div class="lv-column">
             @if ($mine)
-                <section class="lv-panel" aria-labelledby="size-title">
+                <section class="lv-panel" id="size" aria-labelledby="size-title">
                     <div class="lv-panel-head">
                         <h2 id="size-title">Size</h2>
                     </div>

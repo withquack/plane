@@ -11,13 +11,15 @@ use App\Extensions\Features\FeatureService;
  * would lose it again. Wings learns the line to watch for when the server next starts. LiveryProvider puts this in
  * Pelican's service's place.
  *
- * Two of Pelican's are left out. Minecraft's EULA, as the first Start accepts it (Eula.php). And a window for a newer Java,
+ * Four of Pelican's are left out. Minecraft's EULA, as the first Start accepts it (Eula.php). A window for a newer Java,
  * which opened for a plugin too that Paper runs on without, said that the server couldn't start, and changed its Java
- * among all there are, with no backup: Java is Settings', which offers what the server's version runs on.
+ * among all there are, with no backup: Java is Settings', which offers what the server's version runs on, and one press on
+ * the console after a crash for want of it (Fix). And two that open over the log to say that memory, processes or room on
+ * the machine ran out, and to tell its administrator so, which is us: the log says it, and what it crashed of (Fix).
  */
 class Features extends FeatureService
 {
-    private const LEFT_OUT = ['eula', 'java_version'];
+    private const LEFT_OUT = ['eula', 'java_version', 'pid_limit', 'steam_disk_space'];
 
     public static function from(FeatureService $pelican): self
     {

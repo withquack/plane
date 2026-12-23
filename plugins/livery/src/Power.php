@@ -162,10 +162,10 @@ final class Power
             ->latest('id');
     }
 
-    /** A time in a sentence, on the reader's own clock: "01:23" today, "yesterday at 22:14", "on December 6 at 22:14". */
-    public static function when(Carbon|\DateTimeInterface $time, string $today = ''): string
+    /** A time in a sentence, on the reader's own clock, who is whoever is logged in, or gets an email: "01:23" today, "yesterday at 22:14", "on December 6 at 22:14". */
+    public static function when(Carbon|\DateTimeInterface $time, string $today = '', ?User $reader = null): string
     {
-        $time = Carbon::instance($time)->setTimezone(user()->timezone ?? 'UTC');
+        $time = Carbon::instance($time)->setTimezone(($reader ?? user())->timezone ?? 'UTC');
         $now = now($time->getTimezone());
 
         return match (true) {

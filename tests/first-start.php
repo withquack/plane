@@ -287,7 +287,8 @@ try {
     /* Pelican's own ways of asking, and its banner ------------------------------------------------------------------------ */
 
     $features = $app->make(FeatureService::class);
-    $results['Pelican\'s windows for the EULA and for Java never open'] = $features->get('eula') === null && $features->get('java_version') === null && array_keys($features->getMappings(['eula', 'java_version', 'pid_limit'])) === ['pid_limit', 'whitelist'] ?: json_encode(array_keys($features->getMappings(['eula', 'java_version', 'pid_limit'])));
+    $left = array_keys($features->getMappings(['eula', 'java_version', 'pid_limit', 'steam_disk_space']));
+    $results['Pelican\'s windows for the EULA, for Java, and for a machine out of threads or room never open'] = $left === ['whitelist'] ?: json_encode($left);
     $foots = [
         'being set up again' => [['status' => ServerState::Installing], 'The server is being set up. Settings says how far it has got.', 'marked_as_failed'],
         'whose software couldn\'t be put on' => [['status' => ServerState::InstallFailed], "The server's software couldn't be put on. Settings sets it up again.", 'marked_as_failed'],

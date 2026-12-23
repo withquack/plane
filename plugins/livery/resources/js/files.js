@@ -8,6 +8,10 @@
  * open file stays open while the reader looks in other folders; going anywhere it would be lost with changes in it asks
  * first. Uploads go through Pelican's own uploader, which outlives the page, with its window left out: the drop strip
  * says how far it has got.
+ *
+ * A server that can't start for a mistake in one of its files leads here from its console: the file opens at that line,
+ * marked, with what is wrong with it over the text, for as long as the line is as it was. Whoever comes by the menu has it
+ * over the folder, as they have that the files take all of its storage.
  */
 
 import { cover } from './opened.js';
@@ -16,6 +20,8 @@ import { cover } from './opened.js';
 const wide = matchMedia('(width >= 66rem)');
 /** Rows drawn at first, as ServerFiles::ROWS. */
 const ROWS = 500;
+/** How long after a server crashed the panel has read why, in milliseconds. */
+const READ = 2500;
 /** The editor's lines, in pixels, and the room over them. */
 const LINE = 20;
 const ROOM = 12;
@@ -58,6 +64,9 @@ const colored = (line) => {
     return `${escape(lead)}<span class="lv-k">${escape(key)}</span><span class="lv-p">${escape(mark)}</span>${space}<span class="lv-v">${escape(value)}</span>`;
 };
 
+/** What a line with a mistake begins with, where that is a tab, which can't be seen: the tab, marked. */
+const tab = (line) => line.match(/^( *)(\t+)/)?.slice(1) ?? ['', ''];
+
 /** What is in a dropped folder, however deep: its files, each with the folders it was in, and the folders with nothing in them. */
 const walk = async (entry, path, files, directories) => {
     if (entry.isFile) {
@@ -79,7 +88,7 @@ const walk = async (entry, path, files, directories) => {
 
 const files = () => {
     // What Alpine need not watch, as none of it is drawn by it.
-    const quietly = { peeked: new Map(), hovering: 0, pending: null, leaving: false, off: new AbortController(), depth: 0, of: null, lines: [] };
+    const quietly = { peeked: new Map(), hovering: 0, pending: null, leaving: false, off: new AbortController(), depth: 0, of: null, lines: [], saved: null };
 
     return {
         about: {},
@@ -109,13 +118,18 @@ const files = () => {
         upload: quiet(),
         /** The answer to a press in the panel on the right. */
         here: quiet(),
+        /** What of the files keeps the server from starting: one with a mistake in it (path, line, why), or that they take all of its storage (full). */
+        amiss: null,
+        /** What came of putting that right here: said over the text, and over the folder. */
+        mended: '',
+        room: '',
         /** What each side is waiting for: whether its buttons are out of use, and what it says once that takes a while. */
         left: { turn: 0, busy: false, says: '' },
         right: { turn: 0, busy: false, says: '' },
 
         init() {
             const about = JSON.parse(this.$root.querySelector('[data-files]').textContent);
-            Object.assign(this, { about, base: about.base, may: about.may });
+            Object.assign(this, { about, base: about.base, may: about.may, amiss: about.amiss });
             this.path = about.first.path;
             this.entries = about.first.entries ?? [];
             this.trouble = about.first.trouble ?? '';
@@ -156,6 +170,7 @@ const files = () => {
             on(window, 'drop', (event) => carries(event) && this.dropped(event));
 
             this.$watch('draft', () => this.$nextTick(() => this.paint()));
+            this.$watch('amiss', () => this.$nextTick(() => this.paint()));
             const sized = new ResizeObserver(() => this.paint());
             sized.observe(this.$refs.editor);
             signal.addEventListener('abort', () => sized.disconnect());
@@ -305,6 +320,7 @@ const files = () => {
                 return;
             }
             this.take(made.entries, path);
+            this.settle(made);
             this.creating = null;
             const entry = made.entries.find((one) => one.name === name);
             if (!folder && entry && this.may.read && same(path, this.path)) this.leave(() => this.show(entry));
@@ -347,10 +363,21 @@ const files = () => {
                 this.open.end = windows * 2 > (text.match(/\n/g) ?? []).length ? '\r\n' : '\n';
                 this.open.text = text.replace(/\r\n?/g, '\n');
             }
-            Object.assign(this, { draft: this.open.text ?? '', savedAt: '', renaming: false, renameFault: '', asking: null, here: quiet() });
+            Object.assign(this, { draft: this.open.text ?? '', savedAt: '', mended: '', renaming: false, renameFault: '', asking: null, here: quiet() });
             this.$nextTick(() => {
-                Object.assign(this.$refs.text, { scrollTop: 0, scrollLeft: 0 });
+                Object.assign(this.$refs.text, { scrollTop: this.above(), scrollLeft: 0 });
                 this.paint();
+            });
+        },
+
+        /** Opens a file by its way from the top, in the folder it is in. */
+        openAt(way) {
+            const path = way.split('/');
+            const name = path.pop();
+            this.leave(async () => {
+                if (!same(path, this.path) && !(await this.goTo(path))) return;
+                const entry = this.entries.find((one) => one.name === name);
+                if (entry) await this.show(entry);
             });
         },
 
@@ -380,7 +407,85 @@ const files = () => {
             this.here = quiet();
             const entry = same(file.dir, this.path) && this.entries.find((one) => one.name === file.name);
             if (entry) Object.assign(entry, { size: saved.size, modified: saved.modified });
+            this.settle(saved);
             return true;
+        },
+
+        /* What keeps the server from starting ------------------------------------------------------------------------- */
+
+        /** What a change to its files came to for that, where something was in the way. */
+        settle({ amiss, disk }) {
+            if (amiss === undefined) return;
+            const was = this.amiss;
+            this.amiss = amiss;
+            this.about.disk = disk;
+            if (was?.path && !amiss) this.mended = 'The server can start again.';
+            if (was?.full && !amiss) this.room = `There is room again: ${disk} The server can start.`;
+        },
+
+        /** The server was started or stopped, so what was said of its next start is past. */
+        powered() {
+            if (this.mended !== 'The server is starting.') this.mended = '';
+            this.room = '';
+        },
+
+        /** How that ended. One that is down again may have met the next mistake. */
+        settled({ running }) {
+            if (this.mended) this.mended = running ? 'The server is running.' : '';
+            if (!running) setTimeout(() => this.$wire.changed().then((said) => this.settle(said), () => {}), READ);
+        },
+
+        /** The open file by its way from the top. */
+        openPath() {
+            return this.open ? [...this.open.dir, this.open.name].join('/') : '';
+        },
+
+        /**
+         * Which line of the open file the mistake is on now, or 0: the one it was saved on, or as many further as were put in
+         * over it, for as long as it is as it was. Whether what is typed in its place is right, the server's next start says.
+         */
+        wrongLine() {
+            const { path, line } = this.amiss ?? {};
+            if (!line || !this.isText() || path !== this.openPath()) return 0;
+            const { text } = this.open;
+            if (quietly.saved?.text !== text || quietly.saved.line !== line) {
+                const saved = text.split('\n');
+                quietly.saved = { text, line, was: saved[line - 1], count: saved.length };
+            }
+            const lines = this.lines();
+            const { was, count } = quietly.saved;
+            return [line, line + lines.length - count].find((one) => lines[one - 1] === was) ?? 0;
+        },
+
+        /** What is said over the text: what is wrong with it, or what came of saving it. */
+        faultWords() {
+            const { path, line, why } = this.amiss ?? {};
+            const now = this.wrongLine();
+            if (!path || path !== this.openPath() || (line && !now)) return this.mended;
+            return `${why.replace(new RegExp(`\\b${line}\\b(?!.*\\b${line}\\b)`), now)}, so the server can't start with it.`;
+        },
+
+        /** How far down the text is scrolled for the line to be seen with some over it: not at all for one that is anyway. */
+        above() {
+            const line = this.wrongLine();
+            const { clientHeight } = this.$refs.text;
+            return line * LINE < clientHeight - 2 * LINE ? 0 : (line - 1) * LINE - Math.round(clientHeight / 3);
+        },
+
+        /** The cursor at the start of the line, and the line in sight. */
+        goToLine() {
+            const line = this.wrongLine();
+            const { text } = this.$refs;
+            const at = this.lines().slice(0, line - 1).reduce((sum, one) => sum + one.length + 1, 0);
+            text.focus({ preventScroll: true });
+            text.setSelectionRange(at, at);
+            text.scrollTop = this.above();
+        },
+
+        /** The server's own Start, for a phone, where an open file has the place of its head. */
+        start() {
+            window.Livewire.dispatch('livery-start');
+            this.mended = 'The server is starting.';
         },
 
         /** Goes somewhere the open file would be lost, asking first if it has changes. */
@@ -476,6 +581,7 @@ const files = () => {
                 this.path = [...dir, to];
                 quietly.peeked.clear();
             }
+            this.settle(told);
             this.remember(!!file, true);
         },
 
@@ -492,6 +598,7 @@ const files = () => {
             this.lift();
             if (!file) Object.assign(this, { path: dir, changed: this.changed.slice(0, -1), shown: ROWS });
             this.take(told.entries, dir);
+            this.settle(told);
             this.here = done(`Deleted ${name}${file ? '' : '/'} at ${clock()}.`);
             this.remember(false, true);
         },
@@ -536,6 +643,7 @@ const files = () => {
                 this.lift();
                 this.remember(false, true);
             }
+            this.settle(told);
             this.here = done(told.said);
         },
 
@@ -702,27 +810,42 @@ const files = () => {
             ].filter(Boolean).join(' ');
             this.upload = big.length || (lost.length && !stopped) ? refused(said) : done(said);
             this.manager().close();
+            if (came.length) this.$wire.changed().then((answer) => this.settle(answer));
             if (came.length && where === this.where()) this.again();
         },
 
         /* The editor --------------------------------------------------------------------------------------------------- */
 
+        /** The lines of the open file as they are now, taken apart once for each change. */
+        lines() {
+            if (quietly.of !== this.draft) Object.assign(quietly, { of: this.draft, lines: this.draft.split('\n') });
+            return quietly.lines;
+        },
+
         /**
          * Draws the lines in sight, colored, and their numbers, where the textarea under them has them. Only those, with a
-         * few to either side, as a log of half a mebibyte has thousands, and each letter typed draws them again.
+         * few to either side, as a log of half a mebibyte has thousands, and each letter typed draws them again. The mark of
+         * a mistake is under the textarea, so the cursor and what is selected are seen on it.
          */
         paint() {
             const text = this.$refs.text;
             if (!this.isText() || !text?.clientHeight) return;
-            if (quietly.of !== this.draft) Object.assign(quietly, { of: this.draft, lines: this.draft.split('\n') });
-            const lines = quietly.lines;
+            const lines = this.lines();
+            const wrong = this.wrongLine();
+            const { paint, gutter, mark } = this.$refs;
             const from = Math.max(0, Math.floor((text.scrollTop - ROOM) / LINE) - 5);
             const to = Math.min(lines.length, from + Math.ceil(text.clientHeight / LINE) + 11);
             const top = ROOM + from * LINE - text.scrollTop;
-            this.$refs.paint.innerHTML = lines.slice(from, to).map(colored).join('\n');
-            this.$refs.paint.style.transform = `translate(${-text.scrollLeft}px, ${top}px)`;
-            this.$refs.gutter.textContent = Array.from({ length: to - from }, (_, at) => from + at + 1).join('\n');
-            this.$refs.gutter.style.transform = `translateY(${top}px)`;
+            paint.innerHTML = lines.slice(from, to).map(colored).join('\n');
+            paint.style.transform = `translate(${-text.scrollLeft}px, ${top}px)`;
+            gutter.innerHTML = Array.from({ length: to - from }, (_, at) => (from + at + 1 === wrong ? `<b>${wrong}</b>` : from + at + 1)).join('\n');
+            gutter.style.transform = `translateY(${top}px)`;
+            mark.hidden = !wrong;
+            if (!wrong) return;
+            const [spaces, tabs] = tab(lines[wrong - 1]);
+            mark.style.transform = `translateY(${ROOM + (wrong - 1) * LINE - text.scrollTop}px)`;
+            mark.firstElementChild.innerHTML = tabs && `${spaces}<i>${tabs}</i>`;
+            mark.firstElementChild.style.transform = `translateX(${-text.scrollLeft}px)`;
         },
     };
 };

@@ -18,6 +18,9 @@
             @if ($since)
                 <span>{{ $since }}</span>
             @endif
+            @if ($lead)
+                <a href="{{ $lead[1] }}" class="lv-link">{{ $lead[0] }}</a>
+            @endif
             @if ($accepts && ! $onConsole)
                 <span>Starting it accepts the <a href="{{ \QuackHost\Livery\Eula::URL }}" class="lv-link">Minecraft EULA</a></span>
             @endif

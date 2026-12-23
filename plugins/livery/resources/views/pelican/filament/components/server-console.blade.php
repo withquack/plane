@@ -17,8 +17,12 @@
 
     What stands at the log's foot takes its room from the log, which keeps to its last lines, so nothing under it moves.
 
-    A suspended server's machine keeps no connection open, so its last log is drawn into the page, and QuackPlane's lines
-    on why it is suspended after it. One that has ended says so there, and where commands went it says where to download
+    Where something is known to be in the way of the next start of a server that is down, as after a crash whose cause its
+    log says, what puts it right stands where commands went (Livewire\Mending), and the log says why.
+
+    A machine sends the log of a server that runs, and of no other, so the last log of one that is down is drawn into the
+    page. A suspended server's keeps no connection open at all, so QuackPlane's lines on why it is suspended come after it.
+    One that has ended says so there, and where commands went it says where to download
     what is left, and until when; nothing runs on it, so it has no figures (Standing).
 --}}
 @php
@@ -28,7 +32,9 @@
     use App\Filament\Server\Pages\Settings;
     use App\Filament\Server\Resources\Backups\Pages\ListBackups;
     use App\Filament\Server\Resources\Files\Pages\ListFiles;
+    use Livewire\Livewire;
     use QuackHost\Livery\Eula;
+    use QuackHost\Livery\Fix;
     use QuackHost\Livery\Login;
     use QuackHost\Livery\NewServer;
     use QuackHost\Livery\Pages\ServerSettings;
@@ -50,10 +56,15 @@
     $down = ! $standing && $status->isStartable();
     $new = $down && NewServer::waits($server);
     $accepts = $down && $mayStart && Eula::asks($server);
-    // Why its last start got no further than its login, and what the next one goes by.
-    $stuck = $down ? Login::why($server) : null;
-    $refused = $down && $mayStart && Login::refused($server);
-    $asks = $down && $mayStart ? Login::next($server) : null;
+    // One that stopped as nobody accepted the EULA has that to be told, and nothing to put right.
+    $fix = $down && (! $accepts || $new) && ! $server->isInConflictState() ? Fix::of($server) : null;
+    // Why its last start got no further than its login, and what the next one goes by: with its storage full, none does.
+    $logs = $down && $fix?->of !== 'full';
+    $stuck = $logs ? Login::why($server) : null;
+    $refused = $logs && $mayStart && Login::refused($server);
+    $asks = $logs && $mayStart ? Login::next($server) : null;
+    // The page has it, and what is drawn of the console anew after that leaves the log alone.
+    $last = $down && ! $new && $server->status === null && ! Livewire::isLivewireRequest() && user()?->can(SubuserPermission::WebsocketConnect, $server) ? Standing::lastLog($server) : null;
     $picture = match (true) {
         $server->status === ServerState::Installing => 'setup',
         $new => 'stopped',
@@ -166,8 +177,6 @@
                     <p>Download your {!! collect($left)->map(fn (string $url, string $what) => '<a href="' . e($url) . '" class="lv-link">' . $what . '</a>')->join(', ', ' or ') !!} before {{ $standing->until }}.</p>
                 @elseif ($standing?->pay)
                     <p>Pay the invoice in the <a href="{{ $standing->pay }}" class="lv-link">Client Portal</a>, and the server is back as it was.</p>
-                @elseif ($accepts)
-                    <p>{{ $new ? 'It has never run. Starting it the first time accepts the' : 'The server stopped, as nobody has accepted the' }} <a href="{{ Eula::URL }}" class="lv-link">Minecraft EULA</a>{{ $new ? '.' : ' yet. Start accepts it.' }}</p>
                 @elseif ($stuck || $asks)
                     <div class="lv-mending" data-of="{{ $stuck['of'] ?? '' }}" data-cause="{{ $stuck['says'] ?? '' }}">
                         @if ($refused)
@@ -181,6 +190,10 @@
                             <p>{{ $asks ?? $why }}</p>
                         @endif
                     </div>
+                @elseif ($fix)
+                    @livewire('livery-mending', ['server' => $server, 'else' => $why, 'accepts' => $accepts], key("mending-$fix->of"))
+                @elseif ($accepts)
+                    <p>{{ $new ? 'It has never run. Starting it the first time accepts the' : 'The server stopped, as nobody has accepted the' }} <a href="{{ Eula::URL }}" class="lv-link">Minecraft EULA</a>{{ $new ? '.' : ' yet. Start accepts it.' }}</p>
                 @elseif (! $running)
                     <p>{{ $why }}@if ($maySend && $backups) <a href="{{ $backups }}" class="lv-link">Backups</a> says how far it has got.@endif @if ($maySend && $settings)<a href="{{ $settings }}" class="lv-link">Settings</a> {{ $server->status === ServerState::Installing ? 'says how far it has got' : 'sets it up again' }}.@endif</p>
                 @endif
@@ -268,6 +281,7 @@
                 login: @js(Login::asks($server)),
                 offline: @js($standing !== null || ($server->status === null && $status->isOffline())),
                 started: @js(! $standing && ($now['uptime'] ?? 0) > 0 ? (int) now()->subMillis((int) $now['uptime'])->valueOf() : null),
+                last: @js($last ?: null),
                 standing: @js($standing ? ['log' => Standing::lastLog($server), 'says' => $standing->log] : null),
                 began: @js($new || NewServer::comes($server) ? NewServer::began($server) : null),
             });

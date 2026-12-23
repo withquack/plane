@@ -6,6 +6,7 @@ use App\Enums\SubuserPermission;
 use App\Exceptions\Http\Server\FileSizeTooLargeException;
 use App\Exceptions\Repository\FileNotEditableException;
 use App\Facades\Activity;
+use App\Filament\Server\Pages\Settings;
 use App\Filament\Server\Resources\Files\FileResource;
 use App\Filament\Server\Resources\Files\Pages\DownloadFiles;
 use App\Filament\Server\Resources\Files\Pages\ListFiles;
@@ -23,6 +24,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Async;
 use Livewire\Attributes\Renderless;
+use QuackHost\Livery\Fix;
 use QuackHost\Livery\Game;
 use QuackHost\Livery\Standing;
 use QuackHost\Livery\SweepDownload;
@@ -40,6 +42,8 @@ use QuackHost\Livery\SweepDownload;
  *
  * While the server is suspended its files are read and downloaded, and what changes them is out of use. One that has
  * ended has nothing left to change, so those buttons are gone (Standing).
+ *
+ * Where one of them, or all they take, keeps the server from starting (Fix), it is said here as well, and put right here.
  */
 class ServerFiles extends ListFiles
 {
@@ -306,6 +310,34 @@ class ServerFiles extends ListFiles
         });
     }
 
+    /**
+     * Files are another than they were, by a press here or an upload: what kept the server from starting may be over by it,
+     * or a mistake may be left, for this page to say, and for its head. Where that is anything but its files as such, a mod
+     * for one, it is the head that looks, as it takes longer.
+     *
+     * @return array{amiss?: array<string, mixed>|null, disk?: string}
+     */
+    #[Renderless]
+    public function changed(): array
+    {
+        $this->allow(SubuserPermission::FileRead);
+        $server = $this->server();
+        if (!Fix::stands($server)) {
+            return [];
+        }
+        $said = $this->amiss();
+        if ($said === null) {
+            $this->dispatch('livery-changed');
+
+            return [];
+        }
+        cache()->forget("servers.$server->uuid.resources");
+        Fix::look($server, again: true);
+        $this->dispatch('livery-mends');
+
+        return ['amiss' => $this->amiss(), 'disk' => $this->inUse()];
+    }
+
     /* What the page shows ------------------------------------------------------------------------------------------ */
 
     /** @return array<string, mixed> */
@@ -325,7 +357,7 @@ class ServerFiles extends ListFiles
             'read' => $this->may(SubuserPermission::FileReadContent),
             'pack' => $this->may(SubuserPermission::FileReadContent) && $this->may(SubuserPermission::FileArchive),
         ];
-        $used = (int) ($server->retrieveResources()['disk_bytes'] ?? 0);
+        $mine = $server->owner_id === user()?->id;
 
         return [
             'first' => $this->first + ['path' => [], 'open' => null, 'entries' => []],
@@ -333,16 +365,16 @@ class ServerFiles extends ListFiles
             'ends' => $standing?->ended ? $standing->until : null,
             'backups' => $standing?->ended ? Standing::backups($server) : null,
             // Its owner's to do, and worlds and plugins are Minecraft's.
-            'moving' => !$standing && $server->owner_id === user()?->id && str_starts_with(Game::name($server), 'Minecraft'),
+            'moving' => !$standing && $mine && str_starts_with(Game::name($server), 'Minecraft'),
             'upload' => self::bytes($server->node->upload_size * 1024 * 1024),
             // Where a world goes in at any size, on a panel with a screen for it that the reader may open.
             'worlds' => collect(Filament::getCurrentPanel()?->getPages() ?? [])->contains(fn (string $page) => $page::getSlug() === 'worlds' && $page::canAccess()),
             'edit' => self::bytes($this->editLimit()),
-            'disk' => match (true) {
-                $used === 0 => '',
-                $server->disk > 0 => self::bytes($used) . ' of ' . self::bytes($server->disk * 1024 * 1024) . ' in use.',
-                default => self::bytes($used) . ' in use.',
-            },
+            'disk' => $this->inUse(),
+            'amiss' => $this->amiss(),
+            // Where its owner gives it more storage.
+            'size' => $mine ? Settings::getUrl() . '#size' : null,
+            'starts' => $this->given(SubuserPermission::ControlStart),
             'about' => [
                 'server' => $server->uuid,
                 'base' => parse_url(ListFiles::getUrl(), PHP_URL_PATH),
@@ -401,6 +433,36 @@ class ServerFiles extends ListFiles
     }
 
     /* What they are made of ---------------------------------------------------------------------------------------- */
+
+    /** "19.2 GiB of 20 GiB in use.", or '' when its machine hasn't said. */
+    private function inUse(): string
+    {
+        $server = $this->server();
+        $used = (int) ($server->retrieveResources()['disk_bytes'] ?? 0);
+
+        return match (true) {
+            $used === 0 => '',
+            $server->disk > 0 => self::bytes($used) . ' of ' . self::bytes($server->disk * 1024 * 1024) . ' in use.',
+            default => self::bytes($used) . ' in use.',
+        };
+    }
+
+    /**
+     * What of its files keeps the server from starting, for whoever may put it right here: one with a mistake in it, with
+     * what is wrong on which line, or that they take all the storage it has (full).
+     *
+     * @return array{path: string, line: ?int, why: string}|array{full: string}|null
+     */
+    private function amiss(): ?array
+    {
+        $server = $this->server();
+        if (Standing::of($server) || $server->isInConflictState() || !$server->retrieveStatus()->isStartable()) {
+            return null;
+        }
+        $fix = Fix::of($server);
+
+        return $fix?->at ?? ($fix?->of === 'full' && $fix->act !== null ? ['full' => (string) $fix->why] : null);
+    }
 
     /** @return array{entries?: array<int, array<string, mixed>>, trouble?: string, gone?: bool} */
     protected function listing(string $path): array
@@ -482,7 +544,7 @@ class ServerFiles extends ListFiles
     }
 
     /**
-     * Does what was pressed, or says why it wasn't done.
+     * Does what was pressed, and says what that comes to for the server's next start, or why it wasn't done.
      *
      * @param Closure(): array<string, mixed> $do
      * @return array<string, mixed>
@@ -490,7 +552,9 @@ class ServerFiles extends ListFiles
     private function attempt(string $not, Closure $do): array
     {
         try {
-            return $do();
+            $answer = $do();
+
+            return isset($answer['trouble']) || isset($answer['fault']) ? $answer : $answer + $this->changed();
         } catch (RequestException $exception) {
             if (self::full($exception)) {
                 return ['trouble' => "$not: the server's storage hasn't the room. Delete something first, then try again."];

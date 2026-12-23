@@ -68,7 +68,7 @@ $refuses = [$in('91', '[update] Download failed for requested latest (release)')
 
 /* A made-up Wings: how each server is and since when, its log and its login's file, and what it was asked to change ------ */
 
-$wings = ['states' => [], 'since' => [], 'logs' => [], 'kept' => [], 'sent' => [], 'read' => 0, 'down' => false, 'mute' => false, 'killed' => 'offline'];
+$wings = ['states' => [], 'since' => [], 'logs' => [], 'kept' => [], 'sent' => [], 'read' => 0, 'down' => false, 'mute' => false, 'killed' => 'offline', 'disk' => 5000];
 $named = ''; // as Wings names itself in each answer, without which the panel takes a refusal for no answer
 Http::preventStrayRequests();
 Http::fake(function ($request) use (&$wings, &$named) {
@@ -103,7 +103,7 @@ Http::fake(function ($request) use (&$wings, &$named) {
 
         return $answer($when ? [['name' => '.hytale-auth.json', 'created' => $when, 'modified' => $when, 'mode' => '-rw-------', 'mode_bits' => '600', 'size' => 900, 'directory' => false, 'file' => true, 'symlink' => false, 'mime' => 'application/json']] : []);
     }
-    $one = fn (string $uuid) => ['configuration' => ['uuid' => $uuid], 'state' => $wings['states'][$uuid] ?? 'offline', 'utilization' => ['uptime' => isset($wings['since'][$uuid]) ? (int) $wings['since'][$uuid]->diffInMilliseconds(now()) : 0, 'memory_bytes' => 0, 'disk_bytes' => 5000]];
+    $one = fn (string $uuid) => ['configuration' => ['uuid' => $uuid], 'state' => $wings['states'][$uuid] ?? 'offline', 'utilization' => ['uptime' => isset($wings['since'][$uuid]) ? (int) $wings['since'][$uuid]->diffInMilliseconds(now()) : 0, 'memory_bytes' => 0, 'disk_bytes' => $wings['disk']]];
 
     return $answer(match (true) {
         $uuid === '' => Server::query()->pluck('uuid')->map($one)->all(),
@@ -465,6 +465,14 @@ try {
     $sent();
     $page = $open($owner, $other);
     $results['a login Hytale gives no download for: the console offers another, in orange'] = $page->other && $page->start === 'outlined' && $page->foot === 'Start tries the same account again.' ?: "$page->start: $page->foot";
+    // In a script in the page's own data, so in quotes three deep.
+    $results['its last log is there as the page opens, as its machine sends none of a server that is down'] = str_contains(str_replace('\\', '', $page->all), "last: JSON.parse('[") && str_contains(str_replace('\\', '', $page->all), '[api] Attempt 3/3 failed: u0027urlu0027');
+    $wings['disk'] = 55 * 1024 ** 3;
+    cache()->forget("servers.$other->uuid.resources");
+    $full = $open($owner, $other);
+    $wings['disk'] = 5000;
+    cache()->forget("servers.$other->uuid.resources");
+    $results['with its storage full no login helps, so room is made first'] = !$full->other && $full->start === 'outlined' && str_contains($full->all, 'Make room on Files') && str_contains($full->foot, 'Its storage is full, 54 of 54 GiB') ?: "$full->start: $full->foot";
     $results['and the log says what is likely'] = $page->cause === 'Hytale gave the server no download. The account it is logged in with may not own the game.' && str_starts_with($page->of, 'refused-') ?: $page->cause;
     $results['Start is outlined on its other screens too'] = ($page = $open($owner, $other, 'files'))->start === 'outlined' ?: "$page->status, $page->start: $page->head";
     $page = $open($staff, $other);

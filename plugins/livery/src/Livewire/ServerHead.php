@@ -17,6 +17,7 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Component;
 use QuackHost\Livery\Eula;
+use QuackHost\Livery\Fix;
 use QuackHost\Livery\FollowRestart;
 use QuackHost\Livery\Game;
 use QuackHost\Livery\Login;
@@ -25,6 +26,7 @@ use QuackHost\Livery\Players;
 use QuackHost\Livery\Power;
 use QuackHost\Livery\SetUpAgain;
 use QuackHost\Livery\Standing;
+use QuackHost\Livery\Storage;
 
 /**
  * The head of a server's screens, as the drawing's (drawings/plane, components/server-head.astro in design): what it
@@ -32,10 +34,11 @@ use QuackHost\Livery\Standing;
  * the same place on every one of them.
  *
  * The button to press is the one in orange: a stopped server's is Start, and a running one has none, as neither Restart
- * nor Stop is the thing to do. While it stops, Stop becomes Force stop, which asks first, in a band under the head, as
- * it stands where Stop stood and ends the server without saving: what goes, by the game's own saves, and what stays, then
- * why a stop takes time, as waiting costs nothing, and, in a restart, that the server starts again after. Staff who may
- * not start and stop it see no buttons.
+ * nor Stop is the thing to do. Where something is known to be in the way of its start, what puts that right is, and Start
+ * is outlined until it is (Fix): each screen but the console, and the one it is put right on, has the way to it. While it
+ * stops, Stop becomes Force stop, which asks first, in a band under the head, as it stands where Stop stood and ends the
+ * server without saving: what goes, by the game's own saves, and what stays, then why a stop takes time, as waiting costs
+ * nothing, and, in a restart, that the server starts again after. Staff who may not start and stop it see no buttons.
  *
  * While it runs it says how many are on, last on its line, so nothing moves as it comes. A new server's line says that it
  * was never started, and on every screen but the console, whose foot has it, what its first Start accepts (Eula).
@@ -112,6 +115,10 @@ class ServerHead extends Component
     /** Set up again was pressed, and isn't done. */
     #[Locked]
     public bool $awaiting = false;
+
+    /** Something held it when last drawn, as being set up or restored does, so nothing else could be done with it. */
+    #[Locked]
+    public bool $held = false;
 
     /** It was starting or stopping when last drawn, so how that ended is asked for once more (render). */
     #[Locked]
@@ -195,16 +202,52 @@ class ServerHead extends Component
             $this->js('window.location.reload()');
         } else {
             $this->awaiting = SetUpAgain::asked($this->server) !== null;
+            // What is at the foot of the log says so too, as a set-up begun elsewhere takes the server, or lets go of it.
+            if ($this->onConsole && $this->server->isInConflictState() !== $this->held) {
+                $this->dispatch('console-status');
+            }
         }
+    }
+
+    /** What is in the way of a start was found, or put right, so another button may be the one to press. */
+    #[On('livery-mends')]
+    public function weigh(): void {}
+
+    /** A file was changed (Files), which its start may depend on, or make room for. */
+    #[On('livery-changed')]
+    public function changed(): void
+    {
+        cache()->forget("servers.{$this->server->uuid}.resources");
+        Fix::look($this->server, again: true);
+    }
+
+    /**
+     * What is in the way of its start, for a screen that doesn't say that itself, nor is the console: words, and where they lead.
+     *
+     * @return string[]
+     */
+    private function lead(): array
+    {
+        $fix = $this->onConsole ? null : Fix::of($this->server);
+
+        return $fix === null || in_array($this->screen(), $fix->on, true) ? [] : $fix->lead;
+    }
+
+    /** Which screen this is, by its route: "files", "mods". */
+    private function screen(): string
+    {
+        return explode('.', $this->route)[3] ?? '';
     }
 
     /** Whether this screen is one that stays open in the state that closes the rest. */
     private function stays(): bool
     {
         return in_array($this->server->status, Arr::wrap(self::$open[$this->route] ?? []), true)
-            || (Standing::of($this->server) && in_array(explode('.', $this->route)[3] ?? '', Standing::SCREENS, true));
+            || (Standing::of($this->server) && in_array($this->screen(), Standing::SCREENS, true));
     }
 
+    /** By its button, or by what put right what was in its way (Mending). */
+    #[On('livery-start')]
     public function start(): void
     {
         $this->power('start', SubuserPermission::ControlStart, ContainerStatus::Starting);
@@ -323,6 +366,21 @@ class ServerHead extends Component
         $this->fault = "The machine {$this->server->name} runs on didn't answer, so nothing changed. Try again in a minute.";
     }
 
+    /** A start its machine didn't begin, as it doesn't while the server's files take more than its storage: that is why, where Start was pressed. */
+    private function refused(): void
+    {
+        cache()->forget("servers.{$this->server->uuid}.resources");
+        $full = Storage::full($this->server);
+        if ($full === null) {
+            return;
+        }
+        if ($this->onConsole) {
+            $this->dispatch('livery-says', words: "The server can't start, as its storage is full: $full");
+        } else {
+            $this->fault = "Its storage is full, $full, so it can't start.";
+        }
+    }
+
     public function render(): View
     {
         $status = $this->server->retrieveStatus();
@@ -337,6 +395,9 @@ class ServerHead extends Component
             };
             if (($begun && time() >= $this->deaf) || time() > $this->until) {
                 $this->expects = null;
+                if ($expected === ContainerStatus::Starting && !$begun) {
+                    $this->refused();
+                }
             } else {
                 $status = $expected;
             }
@@ -348,7 +409,12 @@ class ServerHead extends Component
         // A start that ended with the server down: that it crashed is told to the panel a moment after it is down
         // (Power::crashesFrom), so it is looked at once more.
         $settles = $this->settling && !$busy && $status->isStartable();
+        // The screen under it may have what the start was tried for, or what it ended on.
+        if ($this->settling && !$busy) {
+            $this->dispatch('livery-settled', running: $status === ContainerStatus::Running);
+        }
         $this->settling = $busy;
+        $this->held = $this->server->isInConflictState();
         $free = !$this->server->isInConflictState() && $status !== ContainerStatus::Missing && time() >= $this->deaf;
         $this->forcing = $this->forcing && $free && $status === ContainerStatus::Stopping;
         [$word, $color] = Power::of($this->server, $status);
@@ -356,6 +422,8 @@ class ServerHead extends Component
         $may = fn (SubuserPermission $permission) => (bool) user()?->can($permission, $this->server);
 
         $this->accepts = $free && !$busy && $status->isStartable() && $may(SubuserPermission::ControlStart) && Eula::asks($this->server);
+
+        $full = $free && !$standing && $status->isStartable() && Storage::full($this->server) !== null;
 
         // Players, whose first panel counts them, leaves them out here.
         $counts = $status === ContainerStatus::Running && $free && !str_ends_with($this->route, '.players');
@@ -368,13 +436,14 @@ class ServerHead extends Component
             'room' => $counts && Players::counts($this->server),
             'word' => $word,
             'color' => $color,
-            'main' => $busy || !Login::refused($this->server),
+            'main' => $busy || !$status->isStartable() || !(Fix::stands($this->server) || Login::refused($this->server)),
+            'lead' => $free && !$busy && !$standing && $status->isStartable() ? $this->lead() : [],
             'lost' => $lost,
             'wait' => $wait . ($this->restarts ? ' The restart then goes on, so the server starts again by itself.' : ''),
             'game' => Game::name($this->server),
             'address' => $ended ? null : Game::address($this->server),
             'port' => $ended ? null : Game::port($this->server),
-            'since' => Power::since($this->server, $status),
+            'since' => Power::since($this->server, $status) ?? ($full ? 'Stopped, as its storage is full' : null),
             // As its machine says it is, not as a press leads to: until it has begun, its log is that of the start before.
             'needs' => !$this->onConsole && $this->expects === null ? Login::of($this->server, $status)?->to : null,
             'owner' => $this->server->owner_id === user()?->id ? null : ($this->server->user ? People::name($this->server->user) : null),
