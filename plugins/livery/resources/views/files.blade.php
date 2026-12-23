@@ -2,7 +2,8 @@
      folder's own facts and buttons while none is. The first folder is drawn into the page; from there resources/js/files.js
      keeps it, asking the page's methods for each folder and file as it is opened. Below 1056px there is room for one
      panel: an open file takes the folder's place, and the folder's own panel stands under the list; the arrow back, or the
-     phone's own Back, leads out of the file and up from the folder. On a phone nothing is dropped, so the strip is three
+     phone's own Back, leads out of the file and up from the folder, and what came of a file that has closed is said over the
+     list, in sight wherever that was left. On a phone nothing is dropped, so the strip is three
      buttons side by side, and what is done to an open file stands under it, where a thumb is.
 
      A file of YAML or JSON with a mistake in it says so over its text, with the line marked ($wrong). One that keeps the
@@ -38,10 +39,10 @@
 
         {{-- The folder --}}
         <section @class(['lv-panel', 'lv-files-folder', 'lv-files-away' => $open]) x-bind:class="{ 'lv-files-away': open }" aria-labelledby="folder-name">
-            <div class="lv-panel-head">
+            <div class="lv-panel-head" x-bind:class="{ 'lv-files-told': headed() }">
                 <span class="lv-files-back" x-show="path.length" @if (! $path) x-cloak @endif>@include('livery::back', ['to' => 'the folder it is in', 'press' => 'back()'])</span>
                 <h2 id="folder-name" class="lv-mono" x-text="where()">/{{ implode('', array_map(fn (string $step) => "$step/", $path)) }}</h2>
-                <span class="lv-helper lv-files-count" role="status" x-text="count()">{{ isset($first['trouble']) ? '' : $count }}</span>
+                <span class="lv-helper lv-files-count" role="status" x-bind:class="{ 'lv-wrong': headed() && here.wrong }" x-text="count()">{{ isset($first['trouble']) ? '' : $count }}</span>
                 @if ($has['create'])
                     <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet lv-files-wide" @disabled(! $may['create']) x-on:click="create('folder')">New folder</button>
                     <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet lv-files-wide" @disabled(! $may['create']) x-on:click="create('file')">New file</button>
@@ -70,23 +71,25 @@
             @endif
 
             @if ($has['create'])
-                {{-- What it takes, until an upload is answered here, in its place. --}}
-                <div class="lv-files-drop" x-bind:class="{ 'lv-files-lit': dragging && may.create }">
-                    <span role="status" x-bind:class="{ 'lv-wrong': upload.wrong && ! sending() && ! many() }">
-                        <span x-show="! uploadSays()"><span class="lv-files-mouse">Drop files here, up</span><span class="lv-files-finger">Files up</span> {{ $hint }}</span>
-                        <span x-text="uploadSays()"></span>
-                    </span>
-                    <button type="button" class="lv-btn lv-btn-sm lv-btn-second lv-files-phone" @disabled(! $may['create']) x-show="! sending() && ! many()" x-on:click="create('folder')">New folder</button>
-                    <button type="button" class="lv-btn lv-btn-sm lv-btn-second lv-files-phone" @disabled(! $may['create']) x-show="! sending() && ! many()" x-on:click="create('file')">New file</button>
-                    <label @class(['lv-btn lv-btn-sm lv-btn-second', 'lv-btn-off' => ! $may['create']]) x-show="! sending() && ! many()">
-                        Upload
-                        <input type="file" multiple class="fi-sr-only" @disabled(! $may['create']) x-on:change="chosen($event)" />
-                    </label>
-                    <button type="button" class="lv-btn lv-btn-sm lv-btn-second" x-show="sending() && ! many()" x-cloak x-on:click="manager().cancelAll()">Stop</button>
-                    <span class="lv-buttons" x-show="many()" x-cloak>
-                        <button type="button" class="lv-btn lv-btn-sm lv-btn-main" x-on:click="takeMany()">Upload them</button>
-                        <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet" x-on:click="manager().close()">Cancel</button>
-                    </span>
+                {{-- What it takes, until an upload is answered here, in its place, or below 1056px a file that has closed. --}}
+                <div x-bind:class="{ 'lv-files-told': narrow && here.closed }">
+                    <div class="lv-files-drop" x-bind:class="{ 'lv-files-lit': dragging && may.create }">
+                        <span role="status" x-bind:class="{ 'lv-wrong': strip().wrong && ! sending() && ! many() }">
+                            <span x-bind:class="{ 'lv-files-unsaid': uploadSays() }"><span class="lv-files-mouse">Drop files here, up</span><span class="lv-files-finger">Files up</span> {{ $hint }}</span>
+                            <span x-text="uploadSays()"></span>
+                        </span>
+                        <button type="button" class="lv-btn lv-btn-sm lv-btn-second lv-files-phone" @disabled(! $may['create']) x-show="! sending() && ! many()" x-on:click="create('folder')">New folder</button>
+                        <button type="button" class="lv-btn lv-btn-sm lv-btn-second lv-files-phone" @disabled(! $may['create']) x-show="! sending() && ! many()" x-on:click="create('file')">New file</button>
+                        <label @class(['lv-btn lv-btn-sm lv-btn-second', 'lv-btn-off' => ! $may['create']]) x-show="! sending() && ! many()">
+                            Upload
+                            <input type="file" multiple class="fi-sr-only" @disabled(! $may['create']) x-on:change="chosen($event)" />
+                        </label>
+                        <button type="button" class="lv-btn lv-btn-sm lv-btn-second" x-show="sending() && ! many()" x-cloak x-on:click="manager().cancelAll()">Stop</button>
+                        <span class="lv-buttons" x-show="many()" x-cloak>
+                            <button type="button" class="lv-btn lv-btn-sm lv-btn-main" x-on:click="takeMany()">Upload them</button>
+                            <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet" x-on:click="manager().close()">Cancel</button>
+                        </span>
+                    </div>
                 </div>
             @endif
 
@@ -95,6 +98,9 @@
                 <span>Size</span>
                 <span>Modified</span>
             </div>
+
+            {{-- What a row being opened says in the place of its size, for a screen reader, which hears nothing inside a button. --}}
+            <p role="status" class="fi-sr-only" x-text="opening && `Opening ${opening}`"></p>
 
             <div class="lv-files-list" x-ref="list">
                 @if ($may['create'])
@@ -233,7 +239,7 @@
 
                 <p>The editor opens text files up to {{ $edit }}: configs, properties, JSON and logs.</p>
                 {{-- The answer to Download or Unzip, at the foot, where its room is not missed. --}}
-                <p class="lv-answer" role="status" x-bind:class="{ 'lv-wrong': here.wrong }" x-text="here.text">{{ $first['missing'] ?? '' }}</p>
+                <p class="lv-answer" role="status" x-bind:class="{ 'lv-wrong': aside().wrong }" x-text="aside().text">{{ $first['missing'] ?? '' }}</p>
             </div>
 
             <div class="lv-panel-body lv-secondary" x-show="open && ! isText()" x-cloak>

@@ -112,6 +112,24 @@ for (const press of ['click', 'mouseup', 'keydown', 'submit', 'change', 'input']
     );
 }
 
+/**
+ * Words under what is being pressed, for a page's script that asks by itself and has no room of its own for them in sight:
+ * called with words to say them there, and with none once it is answered. There is none while nothing is being pressed.
+ */
+export const under = () => {
+    if (!pressing) return null;
+    const way = wayOf(pressing);
+    let mine = null;
+    return (words = '') => {
+        if (words) {
+            say(words, way);
+            mine = said;
+        } else if (mine && said === mine) {
+            hush();
+        }
+    };
+};
+
 /** Whether an action was pressed for, not asked for by the page itself. An event has what it was sent from, pressed or not, and no directive. */
 const isPressed = ({ metadata, origin }) => metadata.type !== 'poll' && !!(origin?.directive || pressing);
 

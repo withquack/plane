@@ -19,6 +19,7 @@
 import { mistakeIn } from './mistakes.js';
 import { cover } from './opened.js';
 import { saysOf } from './silent.js';
+import { under } from './unanswered.js';
 
 /** Below this an open file takes the folder's place. */
 const wide = matchMedia('(width >= 66rem)');
@@ -29,6 +30,8 @@ const READ = 2500;
 /** The editor's lines, in pixels, and the room over them. */
 const LINE = 20;
 const ROOM = 12;
+/** The bar along the top of the page, in pixels. */
+const BAR = 48;
 /** How long a folder asked for as its row was pointed at is good for, in milliseconds. */
 const FRESH = 5000;
 
@@ -37,6 +40,8 @@ const done = (text) => ({ text, wrong: false });
 const refused = (text) => ({ text, wrong: true });
 const same = (one, other) => one.length === other.length && one.every((step, at) => step === other[at]);
 const counted = (count, one, many = `${one}s`) => `${count.toLocaleString('en-US')} ${count === 1 ? one : many}`;
+/** How a folder's rows are in order, as ServerFiles::listing has them. */
+const byName = new Intl.Collator('en', { numeric: true, sensitivity: 'base' }).compare;
 const escape = (text) => text.replace(/[&<>]/g, (mark) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[mark]);
 const clock = () => new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 
@@ -92,7 +97,7 @@ const walk = async (entry, path, files, directories) => {
 
 const files = () => {
     // What Alpine need not watch, as none of it is drawn by it.
-    const quietly = { peeked: new Map(), hovering: 0, pending: null, leaving: false, off: new AbortController(), depth: 0, of: null, lines: [], looked: null, asked: 0 };
+    const quietly = { list: null, peeked: new Map(), tops: new Map(), press: null, hovering: 0, pending: null, leaving: false, off: new AbortController(), depth: 0, of: null, lines: [], looked: null, asked: 0 };
 
     return {
         about: {},
@@ -120,8 +125,11 @@ const files = () => {
         linked: false,
         /** The drop strip's answer to an upload, in place of what it says until then. */
         upload: quiet(),
-        /** The answer to a press in the panel on the right. */
+        /** The answer to a press in the panel on the right, and what came of a file that has closed since. */
         here: quiet(),
+        /** Whether there is room for one panel alone, and the row that is being opened there, once that takes a while. */
+        narrow: !wide.matches,
+        opening: '',
         /** What of the files keeps the server from starting: one with a mistake in it (path, line, why), or that they take all of its storage (full). */
         amiss: null,
         /** Whether the open file has a mistake in it as it was opened or saved: from then on it is looked for as the file is typed in. */
@@ -146,9 +154,11 @@ const files = () => {
             this.path = about.first.path;
             this.entries = about.first.entries ?? [];
             this.trouble = about.first.trouble ?? '';
-            if (about.first.missing) this.here = refused(about.first.missing);
+            if (about.first.missing) this.closed(refused(about.first.missing));
             if (about.first.open) this.put(about.first.open);
             this.$root.querySelector('[data-first-draw]')?.remove();
+            // Kept, as $refs is looked for from what was pressed, which may be a row that is gone by then.
+            quietly.list = this.$refs.list;
 
             const signal = quietly.off.signal;
             const on = (target, name, act, options = {}) => target.addEventListener(name, act, { signal, ...options });
@@ -172,7 +182,11 @@ const files = () => {
                 });
             });
             on(window, 'livery-files-again', () => this.again());
-            on(wide, 'change', () => cover(!wide.matches && !!this.open));
+            on(wide, 'change', () => {
+                this.narrow = !wide.matches;
+                cover(this.narrow && !!this.open);
+            });
+            on(this.$root, 'click', () => this.past(), { capture: true });
 
             // Files are taken wherever on the page they are dropped: let go of a little beside the strip, the browser would
             // open them in the page's place.
@@ -203,23 +217,38 @@ const files = () => {
 
         /**
          * Asks the page for something, for one side of the screen. Its buttons are out of use until the answer; after a
-         * second the side says what it is doing, and after ten that there is no answer yet, and may be pressed again.
+         * second the side says what it is doing, and after ten that there is no answer yet, and may be pressed again. What was
+         * pressed where that side isn't in sight says so itself (from).
          */
-        async ask(side, doing, call, { long = false } = {}) {
+        async ask(side, doing, call, { long = false, from = {} } = {}) {
             const lane = this[side];
             const turn = ++lane.turn;
             const mine = () => lane.turn === turn;
+            const over = (says = '') => {
+                Object.assign(lane, { busy: false, says: from.under ? '' : says });
+                if (this.opening === from.row) this.opening = '';
+                from.under?.(says);
+            };
             Object.assign(lane, { busy: true, says: '' });
-            const timers = [setTimeout(() => mine() && (lane.says = doing), 1000)];
-            if (!long) timers.push(setTimeout(() => mine() && Object.assign(lane, { busy: false, says: saysOf() }), 10000));
+            const timers = [setTimeout(() => mine() && (from.row ? (this.opening = from.row) : (lane.says = doing)), 1000)];
+            if (!long) timers.push(setTimeout(() => mine() && over(saysOf()), 10000));
             try {
                 return { ...(await call()), late: !mine() };
             } catch (error) {
                 return { trouble: saysOf(error?.status, this.dirty()), late: !mine() };
             } finally {
                 timers.forEach(clearTimeout);
-                if (mine()) Object.assign(lane, { busy: false, says: '' });
+                if (mine()) over();
             }
+        },
+
+        /**
+         * What is being pressed, to open a file or a folder. Below 1056px the panel that says how that goes isn't there yet, and
+         * the head of a long list is out of sight: a row says there that it is being opened, in the place of its size, and why it
+         * can't be stands under what was pressed, as everywhere else.
+         */
+        pressed(row = '') {
+            return this.narrow ? { row, under: under() } : {};
         },
 
         /* The folder --------------------------------------------------------------------------------------------------- */
@@ -230,7 +259,15 @@ const files = () => {
 
         count() {
             if (this.left.says) return this.left.says;
+            // Below 1056px, at the top, the panel on the right isn't there to say it.
+            if (this.narrow && !this.open && !this.path.length && this.right.says) return this.right.says;
+            if (this.headed()) return this.here.text;
             return this.trouble && !this.entries.length ? '' : counted(this.entries.length, 'item');
+        },
+
+        /** Whether what came of a file is said in the head: below 1056px, for whoever has no strip to say it in. */
+        headed() {
+            return this.narrow && !this.about.unzips && !!this.here.closed;
         },
 
         isOpen(entry) {
@@ -260,16 +297,18 @@ const files = () => {
             return found;
         },
 
-        async goTo(path, { push = true, changed = [], instead = false } = {}) {
+        async goTo(path, { push = true, changed = [], instead = false, from: press = {} } = {}) {
             this.creating = null;
             const from = this.path;
-            const found = await this.ask('left', `Opening ${this.where(path)}`, () => this.peek(this.where(path)));
+            const found = await this.ask('left', `Opening ${this.where(path)}`, () => this.peek(this.where(path)), { from: press });
             quietly.peeked.clear();
             if (found.late) return false;
             if (!found.entries) {
-                this.trouble = found.trouble;
+                if (press.under) press.under(found.trouble);
+                else this.trouble = found.trouble;
                 return false;
             }
+            this.bringIn(path, from);
             Object.assign(this, { path, changed, entries: found.entries, shown: ROWS, trouble: '', here: quiet() });
             if (!this.open) Object.assign(this, { renaming: false, asking: null });
             this.$refs.list.scrollTop = 0;
@@ -278,14 +317,41 @@ const files = () => {
             return true;
         },
 
+        /**
+         * Below 1056px, where the page scrolls and not the list: another folder is read from its first row, and one the reader
+         * comes back to is where it was, or has the row they come from in sight.
+         */
+        bringIn(path, from) {
+            if (!this.narrow) return;
+            quietly.tops.set(this.where(from), window.scrollY);
+            const back = path.length < from.length && same(path, from.slice(0, path.length));
+            const top = back ? quietly.tops.get(this.where(path)) : undefined;
+            const name = from[path.length];
+            this.$nextTick(() =>
+                requestAnimationFrame(() => {
+                    const head = quietly.list.closest('section');
+                    if (top !== undefined) window.scrollTo({ top, behavior: 'instant' });
+                    else if (head.getBoundingClientRect().top < BAR) head.scrollIntoView({ block: 'start', behavior: 'instant' });
+                    if (back && top === undefined) [...quietly.list.querySelectorAll('.lv-opens')][this.entries.findIndex((entry) => entry.name === name)]?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+                }),
+            );
+        },
+
         /** Up from a folder, or out of a file, the focus is on the row of the one the reader comes from. */
         onRow(name) {
             window.Livery.giveNth(this.$refs.list, '.lv-opens', this.entries.findIndex((entry) => entry.name === name));
         },
 
+        /** Where the row it was on has gone, it is on the one that has its place now, or on the last. */
+        onNext(name, folder = false) {
+            const next = this.entries.findIndex((entry) => (entry.kind === 'folder' ? folder && byName(entry.name, name) > 0 : folder || byName(entry.name, name) > 0));
+            window.Livery.giveNth(quietly.list, '.lv-opens', next < 0 ? this.entries.length - 1 : next);
+        },
+
         choose(entry) {
-            if (entry.kind === 'folder') return this.goTo([...this.path, entry.name], { changed: [...this.changed, entry.modified] });
-            if (!this.isOpen(entry)) this.leave(() => this.show(entry));
+            const from = this.pressed(entry.name);
+            if (entry.kind === 'folder') return this.goTo([...this.path, entry.name], { changed: [...this.changed, entry.modified], from });
+            if (!this.isOpen(entry)) this.leave(() => this.show(entry, { from }));
         },
 
         up() {
@@ -298,7 +364,7 @@ const files = () => {
             if (this.left.busy) return;
             quietly.peeked.clear();
             const path = this.path;
-            const found = await this.ask('left', `Opening ${this.where()}`, () => this.$wire.look(this.where()));
+            const found = await this.ask('left', `Opening ${this.where()}`, () => this.$wire.look(this.where()), { from: this.pressed() });
             if (found.late || !same(path, this.path)) return;
             if (found.entries) this.entries = found.entries;
             this.trouble = found.trouble ?? '';
@@ -349,15 +415,21 @@ const files = () => {
             return `${this.where(dir)}${name}`;
         },
 
-        async show(entry, { push = true, dir = [...this.path] } = {}) {
+        async show(entry, { push = true, dir = [...this.path], from = {} } = {}) {
             this.here = quiet();
             let file = { ...entry, dir };
             if (entry.kind === 'text') {
-                const read = await this.ask('right', `Opening ${entry.name}`, () => this.$wire.read(this.full(entry.name, dir)));
+                const read = await this.ask('right', `Opening ${entry.name}`, () => this.$wire.read(this.full(entry.name, dir)), { from });
                 if (read.late) return;
+                if (read.gone) {
+                    this.closed(refused(read.trouble));
+                    await this.again();
+                    if (document.activeElement?.matches('body, .lv-opens') && !this.entries.some((one) => one.name === entry.name)) this.onNext(entry.name);
+                    return;
+                }
                 if (read.trouble) {
-                    this.here = refused(read.trouble);
-                    if (read.gone) this.again();
+                    if (from.under) from.under(read.trouble);
+                    else this.here = refused(read.trouble);
                     return;
                 }
                 file = { ...file, ...(read.kind ? { kind: read.kind } : { text: read.text, comes: read.comes }) };
@@ -389,10 +461,11 @@ const files = () => {
         openAt(way) {
             const path = way.split('/');
             const name = path.pop();
+            const from = this.pressed();
             this.leave(async () => {
-                if (!same(path, this.path) && !(await this.goTo(path))) return;
+                if (!same(path, this.path) && !(await this.goTo(path, { from }))) return;
                 const entry = this.entries.find((one) => one.name === name);
-                if (entry) await this.show(entry);
+                if (entry) await this.show(entry, { from });
             });
         },
 
@@ -461,6 +534,7 @@ const files = () => {
 
         /** What a row says it takes: a folder's is known where it takes much of a storage that is full, or almost is. */
         sizeOf(entry) {
+            if (this.opening === entry.name) return 'Opening';
             return entry.size || (this.sizes[`${[...this.path, entry.name].join('/')}/`] ?? '');
         },
 
@@ -599,10 +673,11 @@ const files = () => {
          * has none.
          */
         back() {
+            quietly.press = this.pressed();
             this.leave(() => {
                 if (history.state?.liveryFiles) history.back();
                 else if (this.open) this.close();
-                else this.goTo(this.path.slice(0, -1), { changed: this.changed.slice(0, -1), instead: true });
+                else this.goTo(this.path.slice(0, -1), { changed: this.changed.slice(0, -1), instead: true, from: quietly.press });
             });
         },
 
@@ -654,10 +729,15 @@ const files = () => {
                 return;
             }
             this.lift();
-            if (!file) Object.assign(this, { path: dir, changed: this.changed.slice(0, -1), shown: ROWS });
+            if (!file) {
+                this.bringIn(dir, this.path);
+                Object.assign(this, { path: dir, changed: this.changed.slice(0, -1), shown: ROWS });
+            }
             this.take(told.entries, dir);
             this.settle(told);
-            this.here = done(`Deleted ${name}${file ? '' : '/'} at ${clock()}.`);
+            // Beside the list, the title over the words has the focus by itself (focus.js).
+            if (this.narrow) this.onNext(name, !file);
+            this.closed(done(`Deleted ${name}${file ? '' : '/'} at ${clock()}.`));
             this.remember(false, true);
         },
 
@@ -702,10 +782,28 @@ const files = () => {
                 this.remember(false, true);
             }
             this.settle(told);
-            this.here = done(told.said);
+            this.closed(done(told.said));
+        },
+
+        /**
+         * Says what came of a file that has closed. Below 1056px that is said over the list, in the place of what came of an
+         * upload, until something else is done: one that didn't arrive is said again then, as it is still to be put right.
+         */
+        closed(said) {
+            this.here = { ...said, closed: true };
+            if (this.narrow && !this.upload.wrong) this.upload = quiet();
+        },
+
+        past() {
+            if (this.narrow && this.here.closed) this.here = quiet();
         },
 
         /* What the panel on the right says ------------------------------------------------------------------------------ */
+
+        /** Its answers, but for what is said over the list. */
+        aside() {
+            return this.narrow && this.here.closed ? quiet() : this.here;
+        },
 
         facts() {
             if (this.trouble && !this.entries.length) return '';
@@ -762,7 +860,9 @@ const files = () => {
         /** Shows what the address leads to now, after Back or Forward. */
         arrive() {
             const { path, file } = this.address();
-            if (this.open && file === this.open.name && same(path, this.open.dir)) return same(path, this.path) || this.goTo(path, { push: false });
+            const from = quietly.press ?? {};
+            quietly.press = null;
+            if (this.open && file === this.open.name && same(path, this.open.dir)) return same(path, this.path) || this.goTo(path, { push: false, from });
             // Asked first, the address is the open file's again until it is answered.
             if (this.dirty()) {
                 const there = location.pathname;
@@ -775,9 +875,9 @@ const files = () => {
             }
             this.leave(async () => {
                 this.putDown();
-                if (!same(path, this.path) && !(await this.goTo(path, { push: false }))) return;
+                if (!same(path, this.path) && !(await this.goTo(path, { push: false, from }))) return;
                 const entry = file && this.entries.find((one) => one.name === file);
-                if (entry) await this.show(entry, { push: false });
+                if (entry) await this.show(entry, { push: false, from });
             });
         },
 
@@ -807,7 +907,12 @@ const files = () => {
                 const share = size ? sent.reduce((sum, entry) => sum + (entry.size * entry.progress) / 100, 0) / size : 0;
                 return `Uploading ${sent.length === 1 ? sent[0].name : counted(sent.length, 'file')}: ${Math.floor(share * 100)}%`;
             }
-            return this.upload.text;
+            return this.strip().text;
+        },
+
+        /** What it answers: an upload, or below 1056px what came of a file that has closed since. */
+        strip() {
+            return this.narrow && this.here.closed ? this.here : this.upload;
         },
 
         chosen(event) {
@@ -841,6 +946,7 @@ const files = () => {
                 };
             }
             this.upload = quiet();
+            this.past();
             const basePath = this.where().replace(/(.)\/$/, '$1');
             const to = { basePath, serverUuid: this.about.server };
             manager.minimized = true;
@@ -874,6 +980,7 @@ const files = () => {
                 lost.length && (stopped ? `Stopped: ${counted(lost.length, 'file')} ${lost.length === 1 ? 'was' : 'were'} left out.` : `${lost.length === 1 ? lost[0].name : counted(lost.length, 'file')} didn't arrive. Upload ${lost.length === 1 ? 'it' : 'them'} again.`),
             ].filter(Boolean).join(' ');
             this.upload = big.length || (lost.length && !stopped) ? refused(said) : done(said);
+            this.past();
             this.manager().close();
             if (came.length) this.$wire.changed().then((answer) => this.settle(answer));
             if (came.length && where === this.where()) this.again();

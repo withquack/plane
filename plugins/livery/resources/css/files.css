@@ -96,6 +96,25 @@
         display: none;
     }
 
+    /* What came of a file that has closed is in sight wherever its list was left: under the bar, over the rows. */
+    .lv-files-told {
+        position: sticky;
+        top: 3rem;
+        z-index: 1;
+        background: #262626;
+        box-shadow: 0 1px #393939;
+
+        /* In the head, for whoever has no strip: whole, on two lines where one is too short, and as much of the name as there is room for. */
+        & > .lv-files-count {
+            flex: none;
+            max-width: 65%;
+            overflow: visible;
+            overflow-wrap: anywhere;
+            text-wrap: pretty;
+            white-space: normal;
+        }
+    }
+
     /* The arrow leads up. */
     .lv-files .lv-files-up {
         display: none;
@@ -148,6 +167,15 @@
             order: 1;
             contain: inline-size;
         }
+
+        & > span[role="status"] {
+            align-items: start;
+        }
+    }
+
+    /* The words alone: the buttons over them are behind the bar. */
+    .lv-files .lv-files-told:has(> .lv-files-drop) {
+        top: -0.25rem;
     }
 
     /* At 320px the three just fit. */
@@ -194,10 +222,22 @@
         background: #333333;
     }
 
+    /* What it takes keeps its room while something is said in its place, so the list under it stays where it is. */
     & > span[role="status"] {
+        display: grid;
         flex: 1 1 15rem;
+        align-items: center;
         min-width: 0;
         overflow-wrap: anywhere;
+
+        & > span {
+            grid-area: 1 / 1;
+            min-width: 0;
+        }
+    }
+
+    & .lv-files-unsaid {
+        visibility: hidden;
     }
 
     & > label:focus-within {
