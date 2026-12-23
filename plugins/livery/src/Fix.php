@@ -27,7 +27,7 @@ final class Fix
      * @param bool $looking whether it isn't known yet, and is to be looked for
      * @param array{0?: string, 1?: string} $lead what the head of the server's other screens says of it: words, and where they lead
      * @param string[] $on the screens that say it themselves, by their routes: "mods"
-     * @param ?array{path: string, line: ?int, why: string} $at the file it is in, for Files: where that is, on which line, and what is wrong with it, as a clause
+     * @param ?array{path: string, line: ?int, why: string} $at the file it is in, for Files: where that is, on which line, if that is known, and what is wrong there, as a clause after "Line 3"
      * @param bool $short whether the press alone says enough on a phone, as the log has just said why
      * @param ?string $reads the version of what it runs that reads its world, for Settings, where it is changed to that
      * @param string $who for the screens that say it themselves, where the reader may not: who can, and how

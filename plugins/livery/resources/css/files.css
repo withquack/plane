@@ -428,9 +428,12 @@ button.lv-files-row:focus-visible {
 
 /*
  * The editor: a textarea whose own words are clear, and over it the lines in sight, colored, so typing, selecting and
- * undoing are the browser's own. Both have the same face on the same 20px lines, 12px down and 56px in.
+ * undoing are the browser's own. Both have the same face on the same 20px lines, 12px down and 56px in, or a digit further
+ * for each that the lines' numbers have beyond three (--lv-digits, from the script).
  */
 .lv-editor {
+    --lv-in: calc(3.5rem + var(--lv-digits, 0) * 0.525rem);
+
     position: relative;
     flex: 1;
     min-height: 0;
@@ -456,7 +459,7 @@ button.lv-files-row:focus-visible {
         inset: 0;
         width: 100%;
         height: 100%;
-        padding: 0.75rem 1rem 0.75rem 3.5rem;
+        padding: 0.75rem 1rem 0.75rem var(--lv-in);
         overflow: auto;
         color: transparent;
         caret-color: #ff9c20;
@@ -477,7 +480,7 @@ button.lv-files-row:focus-visible {
     & > pre {
         position: absolute;
         top: 0;
-        left: 3.5rem;
+        left: var(--lv-in);
         color: #c6c6c6;
         pointer-events: none;
     }
@@ -489,7 +492,7 @@ button.lv-files-row:focus-visible {
     top: 0;
     inset-inline: 0;
     height: 1.25rem;
-    padding-inline-start: 3.5rem;
+    padding-inline-start: var(--lv-in);
     background: #520408;
 
     & > pre > i {
@@ -502,7 +505,7 @@ button.lv-files-row:focus-visible {
     position: absolute;
     inset-block: 0;
     left: 0;
-    width: 3.25rem;
+    width: calc(var(--lv-in) - 0.25rem);
     overflow: hidden;
     background: #000000;
     color: #6f6f6f;

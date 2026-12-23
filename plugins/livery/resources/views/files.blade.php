@@ -5,9 +5,9 @@
      phone's own Back, leads out of the file and up from the folder. On a phone nothing is dropped, so the strip is three
      buttons side by side, and what is done to an open file stands under it, where a thumb is.
 
-     A file with a mistake in it that keeps the server from starting is said over the folder, unless it is the one open,
-     which has it over its text, with the line marked; and so is that the files take all of its storage ($amiss), or almost
-     ($storage), with what takes the most ($most), whose size is then in the list.
+     A file of YAML or JSON with a mistake in it says so over its text, with the line marked ($wrong). One that keeps the
+     server from starting is said over the folder too, unless it is the one open; and so is that the files take all of its
+     storage ($amiss), or almost ($storage), with what takes the most ($most), whose size is then in the list.
 
      The buttons that change files are drawn only for whoever may use them; the methods check it again. While the server is
      suspended they stay where they are, out of use, and once it has ended they are gone, with the strip, and the first
@@ -53,7 +53,7 @@
                 <div class="lv-files-amiss" x-show="amiss?.path && amiss.path !== openPath()" @if ($faulty === null || $inIt) x-cloak @endif>
                     <p>
                         <span class="lv-wrong">The server can't start, as <span class="lv-mono" x-text="amiss?.path">{{ $faulty }}</span> has a mistake in it.</span>
-                        <span class="lv-secondary" x-text="amiss?.line ? `${amiss.why}.` : ''">{{ isset($amiss['line']) ? "$amiss[why]." : '' }}</span>
+                        <span class="lv-secondary" x-text="amiss?.line ? `Line ${amiss.line} ${amiss.why}.` : ''">{{ isset($amiss['line']) ? "Line $amiss[line] $amiss[why]." : '' }}</span>
                     </p>
                     <button type="button" class="lv-btn lv-btn-sm lv-btn-wraps lv-btn-main" x-bind:aria-disabled="left.busy || right.busy" x-on:click="openAt(amiss.path)" x-text="`Open ${amiss?.path?.split('/').at(-1)}`">Open {{ basename((string) $faulty) }}</button>
                 </div>
@@ -203,16 +203,14 @@
                 </span>
             </div>
 
-            {{-- What is wrong in the open file, for which the server can't start, and what came of putting it right. --}}
-            @if ($has['update'])
-                <div class="lv-files-amiss" x-show="open && ! asking && faultWords()" @if (! $inIt) x-cloak @endif>
-                    <p role="status" x-bind:class="{ 'lv-wrong': amiss, 'lv-secondary': ! amiss }" x-text="faultWords()" class="{{ $inIt ? 'lv-wrong' : '' }}">{{ $inIt ? "$amiss[why], so the server can't start with it." : '' }}</p>
-                    <button type="button" class="lv-btn lv-btn-sm lv-btn-second" x-show="wrongLine()" @if (! isset($amiss['line'])) x-cloak @endif x-on:click="goToLine()" x-text="`Go to line ${wrongLine()}`">Go to line {{ $amiss['line'] ?? '' }}</button>
-                    @if ($starts)
-                        <button type="button" class="lv-btn lv-btn-sm lv-btn-main lv-files-start" x-show="mended === 'The server can start again.'" x-cloak x-on:click="start()">Start</button>
-                    @endif
-                </div>
-            @endif
+            {{-- What is wrong in the open file, with the line it is on, for as long as it is; and what came of putting it right. --}}
+            <div class="lv-files-amiss" x-show="open && ! asking && faultWords()" @if (! $wrong) x-cloak @endif>
+                <p role="status" x-bind:class="{ 'lv-wrong': mistake(), 'lv-secondary': ! mistake() }" x-text="faultWords()" class="{{ $wrong ? 'lv-wrong' : '' }}">{{ $wrong['says'] ?? '' }}</p>
+                <button type="button" class="lv-btn lv-btn-sm lv-btn-second" x-show="mistake()?.line" @if (! isset($wrong['line'])) x-cloak @endif x-on:click="goToLine()" x-text="`Go to line ${mistake()?.line}`">Go to line {{ $wrong['line'] ?? '' }}</button>
+                @if ($starts)
+                    <button type="button" class="lv-btn lv-btn-sm lv-btn-main lv-files-start" x-show="! mistake() && mended === 'The server can start again.'" x-cloak x-on:click="start()">Start</button>
+                @endif
+            </div>
 
             {{-- Why the open file couldn't be saved, renamed or deleted, over its text. --}}
             <p class="lv-files-fault lv-wrong" role="alert" x-show="isText() && here.wrong" x-cloak x-text="here.text"></p>

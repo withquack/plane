@@ -9,12 +9,14 @@
  * first. Uploads go through Pelican's own uploader, which outlives the page, with its window left out: the drop strip
  * says how far it has got.
  *
- * A server that can't start for a mistake in one of its files leads here from its console: the file opens at that line,
- * marked, with what is wrong with it over the text, for as long as the line is as it was. Whoever comes by the menu has it
- * over the folder, as they have that the files take all of its storage, or almost, with what takes the most, and that there
- * is room again once enough is deleted.
+ * A file of YAML or JSON with a mistake in it says so over its text as it is opened, and as it is saved, before a start
+ * meets it: on which line, which is marked, what is wrong there, and what that comes to (mistakes.js). From then on it is
+ * looked for as the reader types, until there is none. A server that can't start for one leads here from its console, and
+ * whoever comes by the menu has it over the folder, as they have that the files take all of its storage, or almost, with
+ * what takes the most, and that there is room again once enough is deleted.
  */
 
+import { mistakeIn } from './mistakes.js';
 import { cover } from './opened.js';
 import { saysOf } from './silent.js';
 
@@ -90,7 +92,7 @@ const walk = async (entry, path, files, directories) => {
 
 const files = () => {
     // What Alpine need not watch, as none of it is drawn by it.
-    const quietly = { peeked: new Map(), hovering: 0, pending: null, leaving: false, off: new AbortController(), depth: 0, of: null, lines: [], saved: null, asked: 0 };
+    const quietly = { peeked: new Map(), hovering: 0, pending: null, leaving: false, off: new AbortController(), depth: 0, of: null, lines: [], looked: null, asked: 0 };
 
     return {
         about: {},
@@ -122,6 +124,8 @@ const files = () => {
         here: quiet(),
         /** What of the files keeps the server from starting: one with a mistake in it (path, line, why), or that they take all of its storage (full). */
         amiss: null,
+        /** Whether the open file has a mistake in it as it was opened or saved: from then on it is looked for as the file is typed in. */
+        faulty: false,
         /** How near its storage is to full (ServerFiles::storage). */
         storage: { room: '', said: '', down: false, starts: false },
         /** What takes the most of it, in words, or null while that is asked for, and how much each large folder does, by the way to it. */
@@ -356,7 +360,7 @@ const files = () => {
                     if (read.gone) this.again();
                     return;
                 }
-                file = { ...file, ...(read.kind ? { kind: read.kind } : { text: read.text }) };
+                file = { ...file, ...(read.kind ? { kind: read.kind } : { text: read.text, comes: read.comes }) };
             }
             this.put(file);
             if (push) this.remember(true);
@@ -371,8 +375,10 @@ const files = () => {
             if (text !== undefined) {
                 this.open.end = windows * 2 > (text.match(/\n/g) ?? []).length ? '\r\n' : '\n';
                 this.open.text = text.replace(/\r\n?/g, '\n');
+                this.open.comes = file.comes;
             }
             Object.assign(this, { draft: this.open.text ?? '', savedAt: '', mended: '', renaming: false, renameFault: '', asking: null, here: quiet() });
+            this.faulty = this.hasMistake();
             this.$nextTick(() => {
                 Object.assign(this.$refs.text, { scrollTop: this.above(), scrollLeft: 0 });
                 this.paint();
@@ -396,6 +402,7 @@ const files = () => {
             if (read.late || read.text === undefined || this.dirty() || this.open?.name !== name || !same(this.open.dir, dir)) return;
             const text = read.text.replace(/\r\n?/g, '\n');
             if (text !== this.open.text) Object.assign(this, { draft: text, open: { ...this.open, text } });
+            this.faulty = this.hasMistake();
         },
 
         dirty() {
@@ -412,6 +419,7 @@ const files = () => {
                 return false;
             }
             file.text = text;
+            this.faulty = this.hasMistake();
             this.savedAt = `Saved at ${saved.at}`;
             this.here = quiet();
             const entry = same(file.dir, this.path) && this.entries.find((one) => one.name === file.name);
@@ -420,15 +428,15 @@ const files = () => {
             return true;
         },
 
-        /* What keeps the server from starting ------------------------------------------------------------------------- */
+        /* What is wrong in a file, and what keeps the server from starting --------------------------------------------- */
 
         /** What a change to its files came to for that, and for its storage. */
         settle({ amiss, disk, storage }) {
             if (!storage) return;
-            const was = { faulty: !!this.amiss?.path, disk: this.about.disk, room: this.storage.room };
+            const was = { held: !!this.amiss?.path, disk: this.about.disk, room: this.storage.room };
             Object.assign(this, { amiss, storage });
             this.about.disk = disk;
-            if (was.faulty && !amiss) this.mended = 'The server can start again.';
+            if (was.held && !amiss) this.mended = 'The server can start again.';
             const short = (room) => ['', 'little', 'none'].indexOf(room);
             if (short(storage.room) < short(was.room)) {
                 if (!storage.room) this.roomy = `There is room again: ${storage.said} in use.${storage.starts ? ' The server can start.' : ''}`;
@@ -474,41 +482,56 @@ const files = () => {
             return this.open ? [...this.open.dir, this.open.name].join('/') : '';
         },
 
-        /**
-         * Which line of the open file the mistake is on now, or 0: the one it was saved on, or as many further as were put in
-         * over it, for as long as it is as it was. Whether what is typed in its place is right, the server's next start says.
-         */
-        wrongLine() {
-            const { path, line } = this.amiss ?? {};
-            if (!line || !this.isText() || path !== this.openPath()) return 0;
-            const { text } = this.open;
-            if (quietly.saved?.text !== text || quietly.saved.line !== line) {
-                const saved = text.split('\n');
-                quietly.saved = { text, line, was: saved[line - 1], count: saved.length };
-            }
-            const lines = this.lines();
-            const { was, count } = quietly.saved;
-            return [line, line + lines.length - count].find((one) => lines[one - 1] === was) ?? 0;
+        /** Whether the open file has a mistake in it as it is saved. */
+        hasMistake() {
+            return this.isText() && !!mistakeIn(this.open.name, this.open.text);
         },
 
-        /** What is said over the text: what is wrong with it, or what came of saving it. */
-        faultWords() {
+        /**
+         * What is wrong in the open file as it is now, if anything: on which line, or 0 where that isn't known, and what is
+         * wrong there, as a clause. It is worked out once for each change, as it is asked for with every line drawn.
+         */
+        mistake() {
+            if (!this.open) return null;
+            const of = [this.draft, this.open.text, this.openPath(), this.faulty, this.amiss];
+            if (!quietly.looked?.of.every((one, at) => one === of[at])) quietly.looked = { of, found: this.faulty ? mistakeIn(this.open.name, this.draft) : this.logged() };
+            return quietly.looked.found;
+        },
+
+        /**
+         * What the server's log says of it, where no mistake is found in it: on the line it was saved on, or as many further as
+         * were put in over it, for as long as it is as it was. Whether what is typed in its place is right, the next start says.
+         */
+        logged() {
             const { path, line, why } = this.amiss ?? {};
-            const now = this.wrongLine();
-            if (!path || path !== this.openPath() || (line && !now)) return this.mended;
-            return `${why.replace(new RegExp(`\\b${line}\\b(?!.*\\b${line}\\b)`), now)}, so the server can't start with it.`;
+            if (!path || path !== this.openPath()) return null;
+            // One that is no text any more, as when it was damaged, has no lines to show.
+            if (!line || !this.isText()) return { line: 0, why };
+            const lines = this.lines();
+            const saved = this.open.text.split('\n');
+            const now = [line, line + lines.length - saved.length].find((one) => lines[one - 1] === saved[line - 1]);
+            return now ? { line: now, why } : null;
+        },
+
+        /** What is said over the text: what is wrong in it, that it is right before that is saved, or what came of saving it. */
+        faultWords() {
+            const wrong = this.mistake();
+            const held = !!this.open && this.amiss?.path === this.openPath();
+            if (wrong) return `${wrong.line ? `Line ${wrong.line} ${wrong.why}` : 'There is a mistake in it'}, ${held ? "so the server can't start with it" : this.open.comes}.`;
+            if (!this.faulty) return this.mended;
+            return `That is right now. Save it${held ? ', and the server can start again' : ''}.`;
         },
 
         /** How far down the text is scrolled for the line to be seen with some over it: not at all for one that is anyway. */
         above() {
-            const line = this.wrongLine();
+            const line = this.mistake()?.line ?? 0;
             const { clientHeight } = this.$refs.text;
             return line * LINE < clientHeight - 2 * LINE ? 0 : (line - 1) * LINE - Math.round(clientHeight / 3);
         },
 
         /** The cursor at the start of the line, and the line in sight. */
         goToLine() {
-            const line = this.wrongLine();
+            const { line } = this.mistake();
             const { text } = this.$refs;
             const at = this.lines().slice(0, line - 1).reduce((sum, one) => sum + one.length + 1, 0);
             text.focus({ preventScroll: true });
@@ -606,7 +629,8 @@ const files = () => {
             }
             this.renaming = false;
             if (file) {
-                file.name = to;
+                Object.assign(file, { name: to, comes: told.comes });
+                this.faulty = this.hasMistake();
                 // Another ending may make it something else to open: an archive, or not one.
                 const entry = told.entries.find((one) => one.name === to);
                 if (entry && file.text === undefined) Object.assign(file, { kind: entry.kind, into: entry.into });
@@ -872,11 +896,12 @@ const files = () => {
             const text = this.$refs.text;
             if (!this.isText() || !text?.clientHeight) return;
             const lines = this.lines();
-            const wrong = this.wrongLine();
+            const wrong = this.mistake()?.line;
             const { paint, gutter, mark } = this.$refs;
             const from = Math.max(0, Math.floor((text.scrollTop - ROOM) / LINE) - 5);
             const to = Math.min(lines.length, from + Math.ceil(text.clientHeight / LINE) + 11);
             const top = ROOM + from * LINE - text.scrollTop;
+            text.parentElement.style.setProperty('--lv-digits', Math.max(0, String(lines.length).length - 3));
             paint.innerHTML = lines.slice(from, to).map(colored).join('\n');
             paint.style.transform = `translate(${-text.scrollLeft}px, ${top}px)`;
             gutter.innerHTML = Array.from({ length: to - from }, (_, at) => (from + at + 1 === wrong ? `<b>${wrong}</b>` : from + at + 1)).join('\n');

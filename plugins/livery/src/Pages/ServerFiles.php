@@ -26,6 +26,7 @@ use Livewire\Attributes\Async;
 use Livewire\Attributes\Renderless;
 use QuackHost\Livery\Fix;
 use QuackHost\Livery\Game;
+use QuackHost\Livery\Mistake;
 use QuackHost\Livery\People;
 use QuackHost\Livery\Standing;
 use QuackHost\Livery\Storage;
@@ -47,7 +48,8 @@ use QuackHost\Livery\Whose;
  * ended has nothing left to change, so those buttons are gone (Standing).
  *
  * Where one of them, or all they take, keeps the server from starting (Fix), it is said here as well, and put right here.
- * So is that they are about to take all there is (Storage), and in both what takes the most.
+ * So is that they are about to take all there is (Storage), and in both what takes the most. A file that has a mistake in
+ * it says so over its text, whatever reads it (Mistake): the first frame from here, and the script from then on.
  *
  * The server's own software is here too (Game::startsBy). It runs on without it, and can't start once it is stopped, so
  * deleting it says first what it is and what brings it back; and it keeps the name it is started by.
@@ -130,9 +132,9 @@ class ServerFiles extends ListFiles
     }
 
     /**
-     * A file's text, or why the editor doesn't open it.
+     * A file's text, with what a mistake in it comes to, or why the editor doesn't open it.
      *
-     * @return array{text?: string, kind?: string, trouble?: string, gone?: bool}
+     * @return array{text?: string, comes?: string, kind?: string, trouble?: string, gone?: bool}
      */
     #[Renderless]
     public function read(string $path): array
@@ -156,7 +158,7 @@ class ServerFiles extends ListFiles
 
         Activity::event('server:file.read')->property('file', ltrim(self::clean($path), '/'))->log();
 
-        return ['text' => $text];
+        return ['text' => $text, 'comes' => Mistake::comesOf($this->server(), self::clean($path))];
     }
 
     /** @return array{size?: string, modified?: string, at?: string, trouble?: string} */
@@ -200,7 +202,7 @@ class ServerFiles extends ListFiles
         });
     }
 
-    /** @return array{entries?: array<int, array<string, mixed>>, fault?: string, trouble?: string} */
+    /** @return array{entries?: array<int, array<string, mixed>>, comes?: string, fault?: string, trouble?: string} */
     #[Renderless]
     public function rename(string $path, string $from, string $to, bool $folder): array
     {
@@ -219,7 +221,7 @@ class ServerFiles extends ListFiles
                     ->property('to', $to)->property('from', $from)->log();
             }
 
-            return $this->listing($path);
+            return $this->listing($path) + ($folder ? [] : ['comes' => Mistake::comesOf($this->server(), self::clean("$path/$to"))]);
         });
     }
 
@@ -381,9 +383,11 @@ class ServerFiles extends ListFiles
         ];
         $mine = $server->owner_id === user()?->id;
         $storage = $this->storage();
+        $amiss = $this->amiss();
 
         return [
             'first' => $this->first + ['path' => [], 'open' => null, 'entries' => []],
+            'wrong' => $this->wrong($amiss),
             // The day the files of one that has ended are deleted, and where one file with all of them is, if a backup was taken.
             'ends' => $standing?->ended ? $standing->until : null,
             'backups' => $standing?->ended ? Standing::backups($server) : null,
@@ -397,7 +401,7 @@ class ServerFiles extends ListFiles
             'storage' => $storage,
             // What is known of it already: the script asks for the rest.
             'most' => $storage['room'] === '' ? null : Storage::most($server),
-            'amiss' => $this->amiss(),
+            'amiss' => $amiss,
             // Where its owner gives it more storage.
             'size' => $mine ? Settings::getUrl() . '#size' : null,
             'starts' => $this->given(SubuserPermission::ControlStart),
@@ -511,6 +515,30 @@ class ServerFiles extends ListFiles
         $fix = Fix::of($server);
 
         return $fix?->at ?? ($fix?->of === 'full' && $fix->act !== null ? ['full' => (string) $fix->why] : null);
+    }
+
+    /**
+     * What is wrong in the file the page opens on, for its first frame, as the script says it from then on: a mistake in it,
+     * or, where none is found, what the server's log says of it.
+     *
+     * @param ?array<string, mixed> $amiss
+     * @return ?array{line: ?int, says: string}
+     */
+    private function wrong(?array $amiss): ?array
+    {
+        $open = $this->first['open'] ?? null;
+        if ($open === null) {
+            return null;
+        }
+        $held = ($amiss['path'] ?? null) === implode('/', [...$open['dir'], $open['name']]);
+        $found = Mistake::in($open['name'], $open['text'] ?? '') ?? ($held ? $amiss : null);
+        if ($found === null) {
+            return null;
+        }
+        // One that is no text any more, as when it was damaged, has no lines to show.
+        $line = isset($open['text']) ? $found['line'] : null;
+
+        return ['line' => $line, 'says' => ($line ? "Line $line $found[why]" : 'There is a mistake in it') . ', ' . ($held ? Mistake::STOPS : $open['comes']) . '.'];
     }
 
     /** @return array{entries?: array<int, array<string, mixed>>, trouble?: string, gone?: bool} */
