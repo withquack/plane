@@ -135,6 +135,21 @@
         clip-path: inset(50%);
         white-space: nowrap;
     }
+
+    /* Without the goose the name stands there, and gives way where the strip is full, as at 320px beside Schedules. */
+    .lv-home-goose:not(:has(svg)) {
+        flex-shrink: 1;
+        min-width: 0;
+
+        & > .lv-brand {
+            min-width: 0;
+        }
+
+        & > .lv-brand > span {
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+    }
 }
 
 /* What only a computer has is not spoken of on a phone. */

@@ -185,8 +185,11 @@ const giveNext = (find, { scroll = false, yields = false } = {}) => {
     window.Alpine.nextTick(() => requestAnimationFrame(yields ? () => requestAnimationFrame(now) : now));
 };
 
-/** What has this id: a title, where what was pressed is there still but over something else, or a field to be written in. */
-const goTo = (id, options) => giveNext(() => document.getElementById(id), options);
+/**
+ * What has this id: a title, where what was pressed is there still but over something else, or a field to be written in.
+ * Of several, the first that is shown, as on a phone the list's title once what was opened over it is gone.
+ */
+const goTo = (id, options) => giveNext(() => [id].flat().map((one) => document.getElementById(one)).find(shown), options);
 
 /** The one at this place among those in a screen that a selector finds, once they are drawn again. */
 const giveNth = (root, selector, at) => giveNext(() => [...root.querySelectorAll(selector)].filter(shown)[at]);
