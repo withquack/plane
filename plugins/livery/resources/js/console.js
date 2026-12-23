@@ -1411,9 +1411,9 @@ const standsStill = (why, since, up) => {
     const at = since && hms(new Date(since));
     if (why === 'offline') return at ? [`You're offline, so this log stops at ${at}.`, "That does nothing to the server. Its log goes on here by itself once you're back online."] : ["You're offline.", "The server's log comes here by itself once you're back online."];
     const who = why === 'none' ? 'QuackPlane' : "the server's machine";
-    const once = why === 'none' ? 'once there is an answer' : 'once there is one';
-    if (!at) return [`No answer from ${who} yet.`, `What the server writes comes here by itself ${once}.`];
-    return [`No answer from ${who} since ${at}, so this log stops there.`, `${why === 'none' && up ? 'The server has a machine of its own, so it may well be up. Its log' : 'It'} goes on here by itself ${once}.`];
+    if (!at) return [`No answer from ${who} yet.`, 'What the server writes comes here by itself once there is an answer.'];
+    const well = why === 'none' ? 'The server has a machine of its own, so it may well be up.' : 'The server may well be up still.';
+    return [`No answer from ${who} since ${at}, so this log stops there.`, `${up ? `${well} Its log` : 'It'} goes on here by itself once there is an answer.`];
 };
 
 /* All of it ----------------------------------------------------------------------------------------------------------- */

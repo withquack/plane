@@ -1969,6 +1969,7 @@ select.lv-field {
     display: flex;
     column-gap: 0.5rem;
     color: #c6c6c6;
+    line-height: 1.5rem;
 
     & > .lv-figure-title {
         min-width: 0;
@@ -2083,6 +2084,10 @@ select.lv-field {
 }
 
 @media (min-width: 42rem) {
+    .lv-figure-name {
+        line-height: 1.25rem;
+    }
+
     .lv-figure-now {
         min-height: 1.75rem;
         line-height: 1.75rem;
