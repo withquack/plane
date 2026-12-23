@@ -1,7 +1,7 @@
 {{--
     Filament 5.11.4's page layout (vendor/filament/filament/resources/views/components/layout/base.blade.php), unchanged
-    but for the browser's title, marked "livery" below. LiveryProvider puts this ahead of Filament's own. When Filament
-    moves to a new version, copy its file again and make the same change.
+    but for what is marked "livery" below. LiveryProvider puts this ahead of Filament's own. When Filament moves to a new
+    version, copy its file again and make the same changes.
 --}}
 @props([
     'livewire' => null,
@@ -49,7 +49,8 @@
 
         {{-- livery: the family's type, fetched with the page rather than once its styles ask for it, so a page opened
              anew draws in IBM Plex from its first frame. Without, it drew in the fallback first and every line of text
-             moved as Plex came in. Latin is what QuackPlane writes in; the other scripts load as they are needed. --}}
+             moved as Plex came in. Latin is what QuackPlane writes in; the other scripts load as they are needed. A build
+             that has these four inside the stylesheet, as QuackHost's does, has no such files, and none is fetched here. --}}
         @foreach ([
             'node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-300-normal.woff2',
             'node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-400-normal.woff2',
@@ -60,6 +61,12 @@
                 <link rel="preload" href="{{ $fontUrl }}" as="font" type="font/woff2" crossorigin />
             @endif
         @endforeach
+
+        {{-- livery: nothing is drawn until the browser has read all there is to see, as on every site in the family. Drawn
+             sooner, a page came in pieces on a slow phone, a list's rows after its header, and one pushed the other. What
+             it waits for stands before the scripts at the page's end, so nobody waits for those. Browsers that do not know
+             the line ignore it. --}}
+        <link rel="expect" href="#lv-end" blocking="render" />
 
         {{ FilamentView::renderHook(PanelsRenderHook::STYLES_BEFORE, scopes: $renderHookScopes) }}
 
@@ -159,11 +166,21 @@
                 ])
         }}
     >
+        {{-- livery: has the browser unpack the family's type while it reads the rest of the page. It would otherwise begin
+             on each font where a line first uses it, and could draw the first frame in another and move the text in the
+             next. --}}
+        <script data-navigate-once @if (filled($cspNonce)) nonce="{{ $cspNonce }}" @endif>
+            for (const font of ['300 1em "IBM Plex Sans"', '400 1em "IBM Plex Sans"', '600 1em "IBM Plex Sans"', '400 1em "IBM Plex Mono"']) document.fonts.load(font)
+        </script>
+
         {{ FilamentView::renderHook(PanelsRenderHook::BODY_START, scopes: $renderHookScopes) }}
 
         {{ $slot }}
 
         @livewire(Notifications::class)
+
+        {{-- livery: all there is to see has been read here. --}}
+        <span id="lv-end" hidden></span>
 
         {{ FilamentView::renderHook(PanelsRenderHook::SCRIPTS_BEFORE, scopes: $renderHookScopes) }}
 
