@@ -139,9 +139,9 @@ try {
     $results['whoever has none is told what one is for'] = str_contains($says($one), 'Your keys 0 of 25 None yet. A key lets a Discord bot, a script or anything else you write do what you do here');
     $results['and how far one reaches: a customer their own servers, an admin everyone\'s'] = str_contains($says($one), 'on every server in your list, and so can whoever has it.');
     $make($one, '  ', '10.0.0.5');
-    $results['without a name none is made, and what is wrong is said under both fields'] = $keys($gus) === [] && $one->get('nameFault') === 'Write what the key is for, such as Discord bot.' && str_contains($one->get('fromFault'), 'inside your own network') && $sent($one, 'livery-go-to')['id'] === 'key-name';
+    $results['without a name none is made, and what is wrong is said under both fields'] = $keys($gus) === [] && $one->get('nameFault') === 'Write what the key is for, such as Discord bot.' && str_contains($one->get('fromFault'), 'inside your own network');
     $make($one, 'Discord bot', 'nowhere');
-    $results['nor with an address that is none, which has the focus'] = $keys($gus) === [] && $sent($one, 'livery-go-to')['id'] === 'key-from' && $mails() === 0;
+    $results['nor with an address that is none, which alone is at fault then'] = $keys($gus) === [] && $one->get('nameFault') === '' && str_contains($one->get('fromFault'), 'nowhere') && $mails() === 0;
     $make($one, "  Discord\n bot ", "198.51.100.24\n2001:db8:1:2::7");
     $made = $sent($one, 'livery-key-made');
     $bot = $gus->apiKeys()->first();

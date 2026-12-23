@@ -89,8 +89,6 @@ class ApiKeys extends Page
         $this->nameFault = $name === '' ? 'Write what the key is for, such as Discord bot.' : '';
         ['from' => $from, 'fault' => $this->fromFault] = Keys::addresses($this->from, (string) request()->ip());
         if ($this->nameFault !== '' || $this->fromFault !== '') {
-            $this->dispatch('livery-go-to', id: $this->nameFault !== '' ? 'key-name' : 'key-from');
-
             return;
         }
 

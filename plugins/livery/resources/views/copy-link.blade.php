@@ -16,7 +16,11 @@
     x-data="{ copied: false }"
     x-on:click="
         const text = {{ $copies ?? \Illuminate\Support\Js::from($text) }};
-        (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => (copied = true), () => {
+        (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => {
+            copied = true;
+            // Over plain HTTP that is Pelican's stand-in (its app.js), which takes the focus along.
+            $el.focus({ preventScroll: true });
+        }, () => {
             const put = (event) => {
                 event.clipboardData.setData('text/plain', text);
                 event.preventDefault();

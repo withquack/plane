@@ -475,8 +475,6 @@ class ServerSettings extends Settings
             default => '',
         };
         if ($this->faults['password'] !== '') {
-            $this->dispatch('livery-go-to', id: 'sftp-password');
-
             return;
         }
 

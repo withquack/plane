@@ -277,11 +277,12 @@ try {
     $results['nobody is sent a second while one waits'] = preg_match("~^$wren has an invite already, sent today at \d\d:\d\d, and good for 7 days\.$~", (string) $refusal($invite($gus, $pond, strtoupper($wren)))) === 1;
     $wrongs = array_map(function (string $address) use ($invite, $gus, $pond) {
         $page = $invite($gus, $pond, $address);
-        $went = collect($page->effects['dispatches'] ?? [])->contains(fn ($event) => $event['name'] === 'livery-go-to' && $event['params']['id'] === 'invite-email');
+        // A field at fault has the focus then (focus.js), as it says of itself that it is.
+        $at = preg_match('~<input id="invite-email"[^>]* aria-invalid="true"~', $page->html()) === 1;
 
-        return $page->get('answer') === ['', false] && $went ? $page->get('fault') : null;
+        return $page->get('answer') === ['', false] && $at ? $page->get('fault') : null;
     }, ['', 'wren example']);
-    $results['an address that is none is said under its field, which has the focus'] = $wrongs === ['Write the email address to send the invite to.', '“wren example” is not an email address: one looks like wren@example.com.'];
+    $results['an address that is none is said under its field, which is at fault'] = $wrongs === ['Write the email address to send the invite to.', '“wren example” is not an email address: one looks like wren@example.com.'];
     $member = Subuser::withoutEvents(fn () => Subuser::query()->create(['user_id' => $pip->id, 'server_id' => $pond->id, 'permissions' => [May::WebsocketConnect->value, May::UserRead->value, May::UserCreate->value, May::ControlStart->value, May::ControlStop->value, May::ControlRestart->value]]));
     $results['nor anyone on the staff, nor its owner'] = $refusal($invite($gus, $pond, $pip->email)) === "Pip is on the staff already, as $pip->email." && $refusal($invite($gus, $pond, $gus->email)) === "$gus->email is the owner's own address.";
     $results['nothing went out for any of them'] = Invite::query()->count() === $sent && Bus::dispatched(Email::class)->count() === $sent;

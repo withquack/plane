@@ -141,8 +141,6 @@ class ServerStaff extends ListSubusers
             default => '',
         };
         if ($this->fault !== '') {
-            $this->dispatch('livery-go-to', id: 'invite-email');
-
             return;
         }
 

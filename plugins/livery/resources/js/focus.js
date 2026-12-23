@@ -12,7 +12,8 @@
  * on <html> has every other orange button give the orange up (screens.css, and each plugin's own buttons).
  *
  * One press is one press: neither the second click of a double-click, nor a second press by key right after the first, nor a
- * key held down presses what the first brought.
+ * key held down presses what the first brought. What it comes to is seen: a field at fault has the focus, and an answer under
+ * the window's foot is brought into sight.
  *
  * Livewire draws a part of the page again after each press, at times with a new button where the same one was, so a
  * button is known by what it says and does, not by being the same element. `disabled` takes the focus from a button, so
@@ -155,6 +156,7 @@ const drawing = () => {
             over = () => {};
             asked -= 1;
             look();
+            answerOver();
         };
         onFinish(() => over());
         onSkipped(() => over());
@@ -185,7 +187,8 @@ const giveNext = (find, { scroll = false, yields = false } = {}) => {
             if (!shown(one)) return look();
             given += 1;
             give(one);
-            if (scroll) one.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+            // Nobody writes in a field that isn't in sight.
+            if (scroll || one.matches('input, select, textarea')) one.scrollIntoView({ block: 'nearest', behavior: 'instant' });
         });
     window.Alpine.nextTick(() => requestAnimationFrame(yields ? () => requestAnimationFrame(now) : now));
 };
@@ -240,6 +243,7 @@ document.addEventListener(
         } else {
             pressed = spotOf(what);
         }
+        awaitAnswer();
     },
     true,
 );
@@ -258,6 +262,96 @@ document.addEventListener('keydown', (event) => {
     const { target } = event;
     const writes = target instanceof HTMLTextAreaElement || target.isContentEditable || target.getAttribute?.('role') === 'textbox';
     if (event.key === 'Enter' && event.repeat && !writes) event.preventDefault();
+});
+
+/* ---- Its answer ------------------------------------------------------------------------------------------------- */
+
+/** What the bar over a page takes of the window, and how far an answer brought into sight stays from its foot, in pixels. */
+const BAR = 48;
+const CLEAR = 16;
+
+/** What was pressed, what had the focus, what its panel said and where the page stood, until it is answered or its reader does something else. */
+let waits = null;
+
+const stopWaiting = () => {
+    waits?.changes.disconnect();
+    waits = null;
+};
+
+/** Where the page stands, and how long it is. */
+const standing = () => ({ stood: window.scrollY, long: document.documentElement.scrollHeight });
+
+/** What a panel says of what is pressed in it. A question brings itself into sight. */
+const saidIn = (panel) => [...panel.querySelectorAll('[role="status"], [role="alert"]:not([x-question])')].filter((line) => shown(line) && line.offsetWidth > 1 && line.textContent.trim());
+
+/** The first field at fault in the form a button sends, unless its screen has given the focus itself by now. */
+const faultOf = ({ spot, focused }) => {
+    const button = still(spot);
+    if (button?.type !== 'submit' || !(nowhere() || [button, focused].includes(document.activeElement))) return null;
+    return [...(button.form?.querySelectorAll('[aria-invalid="true"]') ?? [])].find(shown);
+};
+
+/**
+ * What a press comes to is seen. A field that is at fault has the focus then, in sight with what is said of it. Any other
+ * answer comes into sight whole, by the least the page can move, where it is under the window's foot: as under a button that
+ * was only just in sight on a phone. What is said meanwhile does too, as the answer takes its place. Once it is answered,
+ * what comes by itself moves nothing, and nor does the answer where its reader does something else by then.
+ */
+const seeAnswer = (last = false) => {
+    if (!waits || promised) return;
+    const panel = panelOf(waits.spot);
+    if (!panel) return stopWaiting();
+    const came = saidIn(panel).filter((line) => !waits.said.has(line.textContent.trim()));
+    const answered = !asked && (last || came.length > 0);
+    const field = answered && faultOf(waits);
+    if (field) {
+        give(field);
+        for (const one of [document.getElementById(field.getAttribute('aria-describedby')), field]) one?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    }
+    for (const line of field ? [] : came) {
+        const { top, bottom } = line.getBoundingClientRect();
+        // What a phone's keyboard is over isn't in sight either.
+        const foot = window.visualViewport.offsetTop + window.visualViewport.height;
+        if (bottom > foot + 1) window.scrollBy({ top: Math.max(0, Math.min(bottom + CLEAR - foot, top - BAR)), behavior: 'instant' });
+    }
+    if (answered) stopWaiting();
+    else Object.assign(waits, standing());
+};
+
+/** Once what a press asked for has come, or nothing was asked: what isn't said by then isn't its answer. */
+const answerOver = (press = waits) =>
+    setTimeout(() => {
+        if (!press || press !== waits) return;
+        if (promised) answerOver(press);
+        else if (!asked) seeAnswer(true);
+    }, SENDING);
+
+const awaitAnswer = () => {
+    stopWaiting();
+    if (!pressed?.panel) return;
+    let due = false;
+    const changes = new MutationObserver(() => {
+        if (due) return;
+        due = true;
+        // After what gives the focus and brings that into sight, which the answer then leaves alone.
+        requestAnimationFrame(() =>
+            setTimeout(() => {
+                due = false;
+                seeAnswer();
+            }),
+        );
+    });
+    changes.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'style', 'class'] });
+    const said = new Set(saidIn(pressed.panel).map((line) => line.textContent.trim()));
+    waits = { spot: pressed, focused: document.activeElement, said, changes, ...standing() };
+    answerOver();
+};
+for (const does of ['pointerdown', 'keydown']) document.addEventListener(does, stopWaiting, true);
+// The page is moved by its reader, or by what brings something else into sight. As it gets longer or shorter, a browser moves it by itself.
+document.addEventListener('scroll', () => {
+    if (!waits) return;
+    const { stood, long } = standing();
+    if (long === waits.long && Math.abs(stood - waits.stood) > 1) stopWaiting();
 });
 
 /* ---- A question ------------------------------------------------------------------------------------------------- */
