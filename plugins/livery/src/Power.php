@@ -196,6 +196,20 @@ final class Power
         };
     }
 
+    /**
+     * When a server that is down, and hasn't crashed, had stopped, where that is known: by someone's hand or a schedule's, in
+     * the game, as its storage was full, or for its EULA or its login. Without why, so its players can be told it too.
+     */
+    public static function stopped(Server $server): ?Carbon
+    {
+        $last = self::last($server);
+        $pressed = in_array($last?->event, ['server:power.stop', 'server:power.kill', Login::MISSED], true) ? $last->timestamp : null;
+        [$typed] = (self::$stops ? (self::$stops)($server) : null) ?? [null];
+        $at = Storage::stopped($server) ?? $typed ?? Eula::stopped($server) ?? $pressed;
+
+        return $at ? Carbon::instance($at) : null;
+    }
+
     /** Who pressed what, for as long as it can still be under way from that. */
     private static function pressed(?ActivityLog $last): ?string
     {

@@ -282,6 +282,7 @@ try {
     $stopped = now()->subMinutes(31);
     $since = fn () => Power::since($server->fresh(), ContainerStatus::Offline);
     $results['stopped by its machine, it says when, and why'] = $since() === 'Stopped at 04:29, as its storage is full' ?: $since();
+    $results['and when, for its players'] = Power::stopped($server->fresh())?->equalTo($stopped) ?: (string) Power::stopped($server->fresh());
     $page = $open($owner, $server);
     $results['the head has it, and the console the way to Files, once'] = str_contains($page->head, 'Stopped at 04:29, as its storage is full') && $page->hidden && substr_count($page->all, "Its storage is full, 36 of 36 GiB, so it can't start.") >= 1 ?: $page->head;
     $page = $files($owner, $server);

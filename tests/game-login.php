@@ -398,6 +398,7 @@ try {
     $works($jobs[0]);
     $results['with nobody logged in by then, the start is ended'] = $sent() === ['power kill'] && $queued() === [];
     $missed = $acts($server, Login::MISSED)->first();
+    $results['which is when it stopped, for its players too'] = $missed && Power::stopped($server->fresh())?->equalTo($missed->timestamp) ?: (string) Power::stopped($server->fresh());
     $results['by nobody, for its activity, with the reason'] = $missed?->actor_id === null && $missed?->properties->all() === ['to' => 'Hytale', 'new' => true, 'minutes' => 20] ?: json_encode($missed);
     $results['which says so in words'] = str_contains($text((string) $missed?->htmlable()), 'Stopped the server, as nobody logged in to Hytale') ?: $text((string) $missed?->htmlable());
     $page = $open($owner, $server);
