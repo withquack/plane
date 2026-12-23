@@ -615,6 +615,12 @@ html {
     padding-inline: 0;
 }
 
+/* One with no box of its own is as wide as the page. Filament lays it out on a grid of one column, which grew to hold the
+   words under its title on one line, and took the button beside them past the edge of a phone. */
+.fi-section.fi-section-not-contained:not(.fi-aside) {
+    grid-template-columns: minmax(0, 1fr);
+}
+
 .fi-section-content {
     padding: 1rem;
 }
@@ -2619,9 +2625,13 @@ select.fi-select-input,
     }
 }
 
-/* A button's words stay on one line. */
+/* A button's words stay on one line, except beside a section's title, where a phone has less room than some need. */
 .fi-btn {
     white-space: nowrap;
+}
+
+.fi-section-header-after-ctn .fi-btn {
+    white-space: normal;
 }
 
 /* ---- No answer ---------------------------------------------------------------------------------------------------
