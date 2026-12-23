@@ -18,6 +18,9 @@ use Illuminate\Support\Carbon;
  */
 final class Power
 {
+    /** A command sent in its console, as its activity has it. */
+    private const SENT = 'server:console.command';
+
     /** @var ?Closure(Server): ?DateTimeInterface */
     private static ?Closure $crashes = null;
 
@@ -107,12 +110,12 @@ final class Power
     /**
      * "Up since 01:23", from how long Wings says it has run, with ", after a crash" where its machine started it again after
      * one, and until then "Crashed at 01:22, starting again" (Recovery); "Gus pressed Start at 01:29", on its way up or down;
-     * "Crashed at 00:52"; "Stopped by Gus yesterday at 22:14", when the last thing anyone did to its power was to stop it,
-     * without a name where a schedule did, "Stopped in the game at 01:30" (stoppedFrom), "Stopped at 01:49: nobody logged in
-     * to Hytale" (Login), "Stopped at 01:29, as its storage is full" (Storage), and "Stopped at 18:00, as nobody has accepted
-     * the Minecraft EULA yet" (Eula). A suspended server's or an ended one's own line (Standing), which its machine isn't
-     * asked for, and a new one's (NewServer). What holds it, or did last, where that is known (doneFrom), and when its set-up
-     * stopped. Nothing where none is known.
+     * "Crashed at 00:52"; "Stopped by Gus yesterday at 22:14", when the last thing anyone did to its power was to stop it, by
+     * the button or by its stop command in the console, without a name where a schedule did, "Stopped in the game at 01:30"
+     * (stoppedFrom), "Stopped at 01:49: nobody logged in to Hytale" (Login), "Stopped at 01:29, as its storage is full"
+     * (Storage), and "Stopped at 18:00, as nobody has accepted the Minecraft EULA yet" (Eula). A suspended server's or an
+     * ended one's own line (Standing), which its machine isn't asked for, and a new one's (NewServer). What holds it, or did
+     * last, where that is known (doneFrom), and when its set-up stopped. Nothing where none is known.
      */
     public static function since(Server $server, ContainerStatus $status): ?string
     {
@@ -190,7 +193,7 @@ final class Power
         }
 
         return match ($last?->event) {
-            'server:power.stop', 'server:power.kill' => 'Stopped ' . (($by = self::presser($last)) === null ? '' : "by $by ") . self::when($last->timestamp, 'at '),
+            'server:power.stop', 'server:power.kill', self::SENT => 'Stopped ' . (($by = self::presser($last)) === null ? '' : "by $by ") . self::when($last->timestamp, 'at '),
             Login::MISSED => 'Stopped ' . self::when($last->timestamp, 'at ') . ": nobody logged in to {$last->properties['to']}",
             default => null,
         };
@@ -203,7 +206,7 @@ final class Power
     public static function stopped(Server $server): ?Carbon
     {
         $last = self::last($server);
-        $pressed = in_array($last?->event, ['server:power.stop', 'server:power.kill', Login::MISSED], true) ? $last->timestamp : null;
+        $pressed = in_array($last?->event, ['server:power.stop', 'server:power.kill', self::SENT, Login::MISSED], true) ? $last->timestamp : null;
         [$typed] = (self::$stops ? (self::$stops)($server) : null) ?? [null];
         $at = Storage::stopped($server) ?? $typed ?? Eula::stopped($server) ?? $pressed;
 
@@ -242,10 +245,19 @@ final class Power
         return $server->created_at?->isAfter(now()->subDays((int) config('activity.prune_days', 90))) && self::last($server) === null;
     }
 
-    /** The last thing anyone, or a schedule, did to its power, or that ended a start nobody logged in for (Login). */
+    /**
+     * The last thing anyone, or a schedule, did to its power, or that ended a start nobody logged in for (Login). Its own stop
+     * command, sent in its console, is one: its machine takes it for the button's, and tells of it within a minute.
+     */
     public static function last(Server $server): ?ActivityLog
     {
-        return self::acts($server)->where('event', 'like', 'server:power.%')->first();
+        $stop = (string) $server->egg?->inherit_config_stop;
+        $acts = self::acts($server)->where(fn (Builder $query) => $query->where('event', 'like', 'server:power.%')
+            // One with a ^ is a signal, which nobody can write there.
+            ->when($stop !== '' && $stop[0] !== '^', fn (Builder $query) => $query->orWhere(fn (Builder $query) => $query->where('event', self::SENT)->where('properties->command', $stop))));
+
+        // A database may take "Stop" for the same, which its machine sends on as any other command.
+        return $acts->limit(5)->get()->first(fn (ActivityLog $act) => $act->event !== self::SENT || $act->properties['command'] === $stop);
     }
 
     /** The last Start or Restart anyone, or a schedule, pressed. */
