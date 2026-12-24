@@ -137,7 +137,8 @@ $open = function (User $user, Server $server, string $screen = 'console') use ($
     $app->instance('request', $request);
     $response = $kernel->handle($request);
     $kernel->terminate($request, $response);
-    $html = (string) $response->getContent();
+    // Without what the head keeps out of sight until it comes (late.blade.php).
+    $html = (string) preg_replace('#<button\s[^>]*\shidden\s.*?</button>#s', '', (string) $response->getContent());
     $part = function (string $from, string $to) use ($html) {
         $found = preg_match("#$from.*?$to#s", $html, $match) ? $match[0] : '';
 

@@ -8,6 +8,10 @@
  * open file stays open while the reader looks in other folders; going anywhere it would be lost with changes in it asks
  * first. What is dropped on the folder goes up to it while the reader goes on, here or on another screen (uploads.js).
  *
+ * The list is as its reader opened it, until they press something: nothing in it moves by itself. A file on its way up has its
+ * row from the start, and what is there of it once it is, in the same place. The open one keeps its own where somebody else has
+ * deleted it, or given it another name, for as long as that is said (rows).
+ *
  * A row whose file or folder takes a second to open says so in the place of its size. What isn't answered is said where it was
  * pressed, and may be pressed again (unanswered.js): for a row, in the panel beside the list, where it would open. It may be
  * done all the same, so the folder, or the open file, is looked at soon after.
@@ -16,20 +20,25 @@
  * meets it: on which line, which is marked, what is wrong there, and what that comes to (mistakes.js). From then on it is
  * looked for as the reader types, until there is none. A server that can't start for one leads here from its console, and
  * whoever comes by the menu has it over the folder, as they have that the files take all of its storage, or almost, with
- * what takes the most, and that there is room again once enough is deleted.
+ * what takes the most, and that there is room again once enough is deleted. One that comes by itself while the page is open
+ * moves nothing: the server's head says it first (comes.js).
  *
  * The open file has more than one who may change it, so it is looked at now and then, and as it is saved, and what has come of
- * it since is said over its text and put into it, without anything moving under the reader's eyes (news.js).
+ * it since is said under its text and put into it, without anything moving under the reader's eyes (news.js). It takes its room
+ * from the last of the lines in sight. Only for somebody who types below 1056px it is over the text, as a phone's keyboard
+ * covers what is further down, and the line they type in is held (steady).
  */
 
+import { byItself, itself } from './comes.js';
 import { mistakeIn } from './mistakes.js';
 import { bothRows, joined, marksOf, merge, newsWords, onlyRemarks, placer, typedOn, useOther, useWords } from './news.js';
 import { cover } from './opened.js';
-import { clock, counted } from './says.js';
+import { inOrder, placed, withThem } from './order.js';
+import { bytes, clock, counted } from './says.js';
 import { asksOf, download as fetchDown } from './sends.js';
 import { saysOf } from './silent.js';
 import { under } from './unanswered.js';
-import { uploads } from './uploads.js';
+import { uploads, wayOf } from './uploads.js';
 
 /** Below this an open file takes the folder's place. */
 const wide = matchMedia('(width >= 66rem)');
@@ -49,6 +58,8 @@ const LOOKS = 10000;
 const SOON = 2000;
 const LONG = 30000;
 const AWAY = 10 * 60000;
+/** How long after some of what goes up has landed its folder is read with it, while there is more to come. */
+const LANDS = 4000;
 /** How long after the last key what has come of it goes into the text, so that no word is broken off, and how long after it was last scrolled. */
 const PAUSE = 1500;
 const STILL = 300;
@@ -59,10 +70,19 @@ const quiet = () => ({ text: '', wrong: false });
 const done = (text) => ({ text, wrong: false });
 const refused = (text) => ({ text, wrong: true });
 const same = (one, other) => one.length === other.length && one.every((step, at) => step === other[at]);
+
+/** What is said over the text of a file that is right again: that it is, or what that came to for the server, which goes on with it. */
+const RIGHT = 'That is right now.';
+const CAN = 'The server can start again.';
+const STARTS = 'The server is starting.';
+const RUNS = 'The server is running.';
+const DOWN = 'The server is down again.';
 /** Why something wasn't done, where that isn't said at what was pressed: in words already, or by the number of an answer, 0 where there was none. */
 const wordsOf = (why, unsaved) => (typeof why === 'number' ? saysOf(why, unsaved) : why);
-/** How a folder's rows are in order, as ServerFiles::listing has them. */
-const byName = new Intl.Collator('en', { numeric: true, sensitivity: 'base' }).compare;
+
+const isFolder = ({ kind }) => kind === 'folder';
+/** What a row goes by: its name, a folder's with a slash at its end. */
+const rowOf = (entry) => `${entry.name}${isFolder(entry) ? '/' : ''}`;
 const escape = (text) => text.replace(/[&<>]/g, (mark) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[mark]);
 
 /** "Today, 01:19" as a sentence has it: "today at 01:19"; "Saturday, 18:20", "on Saturday at 18:20". */
@@ -116,7 +136,7 @@ const walk = async (entry, path, files, directories) => {
 
 const files = () => {
     // What Alpine need not watch, as none of it is drawn by it.
-    const quietly = { list: null, peeked: new Map(), places: new Map(), press: undefined, rows: {}, given: {}, hovering: 0, anew: 0, pending: null, leaving: false, starts: false, off: new AbortController(), depth: 0, of: null, lines: [], looked: null, asked: 0, lost: new Set() };
+    const quietly = { list: null, peeked: new Map(), places: new Map(), press: undefined, rows: {}, given: {}, hovering: 0, anew: 0, landing: 0, pending: null, leaving: false, starts: false, off: new AbortController(), depth: 0, of: null, lines: [], looked: null, asked: 0, lost: new Set() };
     // The open file, as it may be another by now: the text as it was before what was typed last, the look that is under way and
     // what it found, which waits until the reader pauses, and since when they have, and when they last did anything at all.
     // And what was saved, for as long as it isn't known whether it is.
@@ -144,8 +164,9 @@ const files = () => {
         renamed: '',
         renameFault: '',
         dragging: false,
-        /** What the strip says of files on their way up (uploads.js), in place of what it says until then. */
+        /** What the strip says of files on their way up (uploads.js), in place of what it says until then, and what the rows of a folder do (of), by what each goes by. */
         ups: {},
+        coming: { of: '', rows: {} },
         /** The answer to a press in the panel on the right, and what came of a file that has closed since. */
         here: quiet(),
         /** Whether there is room for one panel alone. */
@@ -162,9 +183,10 @@ const files = () => {
         /** What came of putting either right here: said over the text, and over the folder. */
         mended: '',
         roomy: '',
-        /** What has come of the open file since it was opened, until it is saved or left (news.js), and which of the lines the other changed the button leads to next. */
+        /** What has come of the open file since it was opened, until it is saved or left (news.js), which of the lines the other changed the button leads to next, and whether it is said over the text, as it came while its reader typed where the page scrolls. */
         news: null,
         went: 0,
+        onTop: false,
         /** What each side is waiting for: whether its buttons are out of use, and once that takes a while, what it says, or the row that does (its way from the top). */
         left: { turn: 0, busy: false, says: '', row: '' },
         right: { turn: 0, busy: false, says: '', row: '' },
@@ -240,8 +262,16 @@ const files = () => {
 
             // Watched, as one effect that sets what another reads is missed where the other has had its turn by then.
             this.$watch(() => uploads().said(about.server), (said) => (this.ups = said));
+            this.$watch(() => this.rising(), (up) => this.rise(up));
+            this.$watch(() => `${uploads().landed(about.server, this.where())} ${this.where()}`, () => this.lands());
             uploads().link();
             uploads().see(about.server);
+            // Those the page came with have their own rows from the first frame.
+            const there = new Map(this.entries.map((entry) => [rowOf(entry), entry]));
+            uploads().read(about.server, this.where(), ({ size }, row) => there.has(row) && (isFolder(there.get(row)) || there.get(row).size === bytes(size)));
+            this.ups = uploads().said(about.server);
+            this.rise(this.rising());
+            this.lands();
 
             // A page brought back with Back is drawn as it first was, at the address it was left at.
             const { path, file } = this.address();
@@ -251,6 +281,7 @@ const files = () => {
 
         destroy() {
             quietly.off.abort();
+            clearTimeout(quietly.landing);
             uploads().leaveMany();
             document.documentElement.removeAttribute('data-opened');
         },
@@ -377,8 +408,34 @@ const files = () => {
             return !this.about.unzips && !!this.told();
         },
 
+        /**
+         * The rows of the list: what the folder has, and what is on its way up to it or didn't arrive there, each where its name puts
+         * it. And the open file, which keeps its row and its place while it is said of it that somebody else has deleted it (gone),
+         * and under another name (as, the one it had).
+         */
+        rows() {
+            const { entries, news } = this;
+            const open = this.open && same(this.open.dir, this.path) ? this.open : null;
+            const gone = !!open && !!news?.gone;
+            const coming = this.coming.of === this.where() ? Object.keys(this.coming.rows) : [];
+            if (!coming.length && !gone && !open?.as) return entries;
+            const has = new Set(entries.map(rowOf));
+            const there = new Set([...has, ...coming]);
+            const more = coming.filter((row) => !has.has(row)).map((row) => ({ name: row.replace(/\/$/, ''), kind: row.endsWith('/') ? 'folder' : 'text', size: '', modified: '', coming: true }));
+            const as = open?.as && !there.has(open.as) ? open.as : undefined;
+            if (gone && !there.has(open.name)) more.push({ name: open.name, kind: open.kind, size: open.size, modified: open.modified, gone, as });
+            const own = as && entries.find((entry) => rowOf(entry) === open.name);
+            if (own) more.push({ ...own, as });
+            return withThem(own ? entries.filter((entry) => entry !== own) : entries, more);
+        },
+
+        /** What a row goes by as the list is drawn again. The open file's is the same one under another name. */
+        keyOf(entry) {
+            return entry.as ?? rowOf(entry);
+        },
+
         isOpen(entry) {
-            return !!this.open && this.open.name === entry.name && same(this.open.dir, this.path);
+            return !!this.open && this.open.name === entry.name && !isFolder(entry) && same(this.open.dir, this.path);
         },
 
         title() {
@@ -393,7 +450,7 @@ const files = () => {
         /** Asks for a folder a moment after its row is pointed at, so it is often there when pressed. */
         near(entry) {
             clearTimeout(quietly.hovering);
-            if (entry.kind === 'folder') quietly.hovering = setTimeout(() => this.peek(this.where([...this.path, entry.name])), 80);
+            if (isFolder(entry) && !entry.coming) quietly.hovering = setTimeout(() => this.peek(this.where([...this.path, entry.name])), 80);
         },
 
         far() {
@@ -414,17 +471,19 @@ const files = () => {
             this.creating = null;
             const from = this.path;
             const found = await this.ask('left', `Opening ${this.where(path)}`, () => this.peek(this.where(path)), { from: press });
+            const { at = 0 } = quietly.peeked.get(this.where(path)) ?? {};
             quietly.peeked.clear();
             if (found.late || found.unanswered) return false;
             if (!found.entries) {
                 press.says(found.trouble);
                 return false;
             }
-            this.bringIn(path, from, found.entries);
+            this.bringIn(path, from);
             Object.assign(this, { path, changed, entries: found.entries, trouble: '', here: quiet() });
+            this.isRead(at);
             if (!this.open) Object.assign(this, { renaming: false, asking: null });
             if (push) this.remember(false, instead);
-            if (path.length < from.length && same(path, from.slice(0, path.length))) this.onRow(from[path.length]);
+            if (path.length < from.length && same(path, from.slice(0, path.length))) this.onRow(from[path.length], true);
             return true;
         },
 
@@ -433,36 +492,45 @@ const files = () => {
          * rows, or has the one they come from in sight. A list scrolls by itself beside the other panel, and with the page
          * below 1056px.
          */
-        bringIn(path, from, entries) {
+        bringIn(path, from) {
             const { list, places } = quietly;
             places.set(this.where(from), { top: this.narrow ? window.scrollY : list.scrollTop, shown: this.shown });
             const back = path.length < from.length && same(path, from.slice(0, path.length));
-            const at = back ? entries.findIndex(({ name }) => name === from[path.length]) : -1;
             const { top, shown = ROWS } = (back && places.get(this.where(path))) || {};
-            this.shown = Math.max(shown, at + 1);
+            this.shown = shown;
             this.$nextTick(() =>
                 requestAnimationFrame(() => {
                     const head = list.closest('section');
                     if (!this.narrow) list.scrollTop = top ?? 0;
                     else if (top !== undefined) window.scrollTo({ top, behavior: 'instant' });
                     else if (head.getBoundingClientRect().top < BAR) head.scrollIntoView({ block: 'start', behavior: 'instant' });
-                    if (top === undefined) list.querySelectorAll('.lv-opens')[at]?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+                    if (back && top === undefined) list.querySelectorAll('.lv-opens')[this.rowAt(from[path.length], true)]?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
                 }),
             );
         },
 
-        /** Up from a folder, or out of a file, the focus is on the row of the one the reader comes from. */
-        onRow(name) {
-            window.Livery.giveNth(this.$refs.list, '.lv-opens', this.entries.findIndex((entry) => entry.name === name));
+        /** Up from a folder, or out of a file, the focus is on the row of the one the reader comes from, if that is still there. */
+        onRow(name, folder = false) {
+            const at = this.rowAt(name, folder);
+            this.shown = Math.max(this.shown, at + 1);
+            if (at < 0) this.onNext(name, folder);
+            else window.Livery.giveNth(quietly.list, '.lv-opens', at);
+        },
+
+        rowAt(name, folder) {
+            return this.rows().findIndex((entry) => entry.name === name && isFolder(entry) === folder);
         },
 
         /** Where the row it was on has gone, it is on the one that has its place now, or on the last. */
         onNext(name, folder = false) {
-            const next = this.entries.findIndex((entry) => (entry.kind === 'folder' ? folder && byName(entry.name, name) > 0 : folder || byName(entry.name, name) > 0));
-            window.Livery.giveNth(quietly.list, '.lv-opens', next < 0 ? this.entries.length - 1 : next);
+            const rows = this.rows();
+            const here = placed({ name, kind: folder ? 'folder' : 'text' });
+            const next = rows.findIndex((entry) => inOrder(placed(entry), here) > 0);
+            window.Livery.giveNth(quietly.list, '.lv-opens', next < 0 ? rows.length - 1 : next);
         },
 
         choose(entry) {
+            if (entry.coming || entry.gone) return;
             const from = this.pressed(entry.name);
             // Pressed again, it is on its way already.
             if (this.isAsked(from)) return;
@@ -480,7 +548,7 @@ const files = () => {
             return ['left', 'right'].some((side) => this[side].busy && !!row && quietly.rows[side] === row);
         },
 
-        /** The folder as it is now, and the open file, a log only without changes: after Try again, an upload, and for a copy of the page. */
+        /** The folder as it is now, and the open file, a log only without changes: after Try again, and for a copy of the page. */
         async again() {
             const from = this.pressed();
             const later = () => (quietly.anew = setTimeout(() => quietly.off.signal.aborted || this.again(), LOOKS));
@@ -498,6 +566,7 @@ const files = () => {
             }
             quietly.peeked.clear();
             const path = this.path;
+            const at = Date.now();
             const found = await this.ask('left', `Opening ${this.where()}`, () => this.$wire.look(this.where()), { from });
             if (found.late || !same(path, this.path)) return;
             if (found.unanswered) {
@@ -505,7 +574,10 @@ const files = () => {
                 if (!from) later();
                 return;
             }
-            if (found.entries) this.entries = found.entries;
+            if (found.entries) {
+                this.entries = found.entries;
+                this.isRead(at);
+            }
             this.trouble = found.trouble ?? '';
             if (found.gone && path.length) await this.goTo([], { push: true });
             if (this.isText() && !this.shared() && !this.dirty() && !this.right.busy) await this.reread();
@@ -515,6 +587,14 @@ const files = () => {
         take(entries, path) {
             quietly.peeked.clear();
             if (entries && same(path, this.path)) Object.assign(this, { entries, trouble: '' });
+        },
+
+        /** The same for these rows alone, by what they go by, where the change came by itself. What else is another in the folder by now, by somebody else, its reader sees as they open it again. */
+        renew(entries, rows) {
+            quietly.peeked.clear();
+            const names = new Set(rows);
+            const those = (entry) => names.has(rowOf(entry));
+            this.entries = withThem(this.entries.filter((entry) => !those(entry)), entries.filter(those));
         },
 
         create(kind) {
@@ -588,7 +668,9 @@ const files = () => {
         /** Puts a file in the panel. Its lines end as the server has them when it is saved, as a textarea ends them its own way. */
         put(file) {
             if (!wide.matches) cover(true);
-            this.open = { name: file.name, kind: file.kind, size: file.size, into: file.into, dir: file.dir ?? this.path };
+            const dir = file.dir ?? this.path;
+            const { modified = '' } = (same(dir, this.path) && this.entries.find((one) => one.name === file.name)) || {};
+            this.open = { name: file.name, kind: file.kind, size: file.size, modified, into: file.into, dir };
             if (file.text !== undefined) Object.assign(this.open, taken(file.text), { comes: file.comes, mark: file.mark ?? '' });
             Object.assign(this, { draft: this.open.text ?? '', savedAt: '', mended: '', renaming: false, renameFault: '', asking: null, here: quiet(), news: null, went: 0 });
             Object.assign(quietly, { last: this.draft, waits: null, up: false, tries: { texts: [], says: null } });
@@ -696,7 +778,7 @@ const files = () => {
             quietly.tries = { texts: [], says: null };
             if (found) this.bring(found, 'both');
             else if (news) this.steady(() => (this.news = null));
-            Object.assign(file, { text, mark: saved.mark });
+            Object.assign(file, { text, mark: saved.mark, as: found || byItself() ? file.as : '' });
             // Nothing is left to ask about.
             if (this.asking === 'leave' && !this.dirty()) this.stay();
             this.faulty = this.hasMistake();
@@ -708,10 +790,13 @@ const files = () => {
             if (news?.gone) this.again();
         },
 
-        /** Its row in the list, if its folder is the one that is open. */
-        rowSays({ name, dir }, { size, modified }) {
-            const entry = same(dir, this.path) && this.entries.find((one) => one.name === name);
+        /** Its row in the list, if its folder is the one that is open. It has one again where it was gone from there. */
+        rowSays(file, { size, modified }) {
+            const { name, dir } = Object.assign(file, { size, modified });
+            if (!same(dir, this.path)) return;
+            const entry = this.entries.find((one) => one.name === name);
             if (entry) Object.assign(entry, { size, modified });
+            else this.entries = withThem(this.entries, [{ name, kind: 'text', size, modified }]);
         },
 
         /* What has come of it since it was opened (news.js) ------------------------------------------------------------ */
@@ -752,7 +837,7 @@ const files = () => {
                 return;
             }
             if (this.isOurs(told)) {
-                this.kept(open, taken(told.text).text, told);
+                this.changes(() => this.kept(open, taken(told.text).text, told));
                 return;
             }
             quietly.waits = up && told.text !== undefined ? { ...told, by: '', you: false, how: 'upload' } : told;
@@ -770,7 +855,20 @@ const files = () => {
                 return;
             }
             quietly.waits = null;
-            this.bring(waits);
+            this.changes(() => this.bring(waits));
+        },
+
+        /**
+         * Something of the file, or of the server, changes by itself: nothing moves for it. A line over the text stays then once it is
+         * over, with what became of it.
+         */
+        changes(change) {
+            itself(() => {
+                const [held, said] = [this.holds(), !!this.faultWords()];
+                if (this.isText()) this.steady(change);
+                else change();
+                if (said && !this.faultWords()) this.mended = !held || this.amiss ? RIGHT : this.storage.down ? CAN : STARTS;
+            });
         },
 
         /**
@@ -780,6 +878,7 @@ const files = () => {
          */
         bring({ by, you, how, at, mark, gone, named, text, ...told }, asSaved) {
             const { open, news: old } = this;
+            const { name: was } = open;
             const none = { by, you, how, at, marked: [], less: 0, both: [] };
             quietly.found = performance.now();
             this.steady(() => {
@@ -787,8 +886,8 @@ const files = () => {
                 let news = old;
                 if (named) {
                     const { name, dir, comes, ...renamed } = named;
-                    if (same(this.path, open.dir)) this.path = dir;
-                    Object.assign(open, { name, dir, comes });
+                    if (renamed.was.endsWith('/') && same(this.path, open.dir)) this.path = dir;
+                    Object.assign(open, { name, dir, comes, as: renamed.was.includes('/') ? open.as : open.as || was });
                     news = { ...(old && !old.gone ? old : none), named: renamed };
                 }
                 if (gone) news = { ...none, gone, asSaved };
@@ -805,16 +904,17 @@ const files = () => {
                 this.news = news && Object.freeze(news);
                 this.went = 0;
                 this.faulty = this.hasMistake() || (this.faulty && this.dirty());
-                if (told.entries) this.take(told.entries, open.dir);
+                // Of the list only its own row is another by it.
+                if (told.entries && same(this.path, open.dir)) this.renew(told.entries, [was, open.name]);
                 if (named) this.remember(true, true);
                 this.settle(told);
             });
         },
 
-        /** What is said of it over the text, but while something is asked there. */
+        /** What is said of it, but over the text while something is asked there. */
         said() {
-            const { news, open, asking } = this;
-            if (!news || !open || asking) return null;
+            const { news, open, asking, onTop } = this;
+            if (!news || !open || (asking && onTop)) return null;
             const of = [news, this.dirty()];
             if (!quietly.said?.of.every((one, at) => one === of[at])) quietly.said = { of, words: newsWords(news, { typed: of[1], saves: this.may.update }) };
             return quietly.said.words;
@@ -861,10 +961,9 @@ const files = () => {
         },
 
         /**
-         * Something is said over the text, or goes from there, or lines come into it: what its reader looks at stays where it was, in
-         * each frame. Where they type, that is the line with the cursor, for which the text gets as much room under it as it takes,
-         * and which only moves out from under what is said. Otherwise it is the first line in sight, unless that is the text's own
-         * first, which is then further down, as nothing is over it to go by.
+         * Something is said over the text or under it, or goes from there, or lines come into it: what its reader looks at stays where
+         * it was, in each frame. Where they type, that is the line with the cursor, for which the text gets as much room under it as it
+         * takes, and which only moves out from under what is said. Otherwise it is the first line in sight.
          */
         steady(change) {
             // What is changed in one go is on the page in one.
@@ -888,12 +987,15 @@ const files = () => {
             quietly.still = true;
             // The browser would keep something else in its place.
             root.style.overflowAnchor = 'none';
+            if (!this.news) this.onTop = typing && this.narrow;
             change();
             quietly.last = this.draft;
             let place = null;
             const settles = () => {
-                const down = scrollTop + (place(line) - line) * LINE + text.getBoundingClientRect().top - top;
-                const to = Math.max(0, types ? Math.min(down, ROOM + place(line) * LINE) : scrollTop && down);
+                const now = place(line);
+                const down = scrollTop + (now - line) * LINE + text.getBoundingClientRect().top - top;
+                const [least, most] = [ROOM + (now + 1) * LINE - text.clientHeight, ROOM + now * LINE];
+                const to = Math.max(0, types ? Math.min(Math.max(down, least), most) : down);
                 const long = 2 * ROOM + this.lines().length * LINE;
                 editor.style.setProperty('--lv-room', `${to && Math.max(0, to + text.clientHeight - long)}px`);
                 text.scrollTop = to;
@@ -915,7 +1017,7 @@ const files = () => {
                         text.setSelectionRange(from, to);
                     }
                     settles();
-                    // What is said of a mistake that came with it is shown as the frame is drawn (x-show).
+                    // What was asked over it goes as the frame is drawn (x-show).
                     requestAnimationFrame(() => {
                         if (steady !== quietly.steadies) return;
                         if (this.isText()) settles();
@@ -927,25 +1029,33 @@ const files = () => {
 
         /* What is wrong in a file, and what keeps the server from starting --------------------------------------------- */
 
-        /** What a change to its files came to for that, and for its storage. */
+        /** What a change to its files came to for that, and for its storage. What came of it is said over the text, or over the list, where it was made here: by itself, nothing new is. */
         settle({ amiss, disk, storage }) {
             if (!storage) return;
+            const alone = byItself();
             const was = { held: !!this.amiss?.path, disk: this.about.disk, room: this.storage.room };
             Object.assign(this, { amiss, storage });
             this.about.disk = disk;
-            if (was.held && !amiss) this.mended = 'The server can start again.';
+            if (was.held && !amiss && !alone) this.mended = CAN;
             const short = (room) => ['', 'little', 'none'].indexOf(room);
-            if (short(storage.room) < short(was.room)) {
+            if (alone) {
+                if (this.roomy && short(storage.room) > short(was.room)) this.roomy = `Its storage is ${storage.room === 'none' ? '' : 'almost '}full again: ${storage.said} in use.`;
+            } else if (short(storage.room) < short(was.room)) {
                 if (!storage.room) this.roomy = `There is room again: ${storage.said} in use.${storage.starts ? ' The server can start.' : ''}`;
                 else if (storage.starts) this.roomy = 'There is room for the server to start again.';
-                // Nothing is in the way of Start any more, in the server's head.
-                if (was.room === 'none') window.Livewire.dispatch('livery-mends');
             } else if (storage.room) {
                 this.roomy = '';
             }
+            // The server's head says it too, and may have Start in use by it.
+            if (storage.room !== was.room) window.Livewire.dispatch('livery-mends');
             const other = disk !== was.disk;
             // The sizes in the list are as they were before, also where there is room again.
             if (storage.room ? other || !was.room : other && Object.keys(this.sizes).length) this.weigh();
+        },
+
+        /** Which of the two is said over the folder, the most pressing first: a file that keeps the server from starting, and how near its storage is to full. */
+        keeps() {
+            return [this.amiss?.path && 'cause', (this.amiss?.full || this.storage.room) && 'room'].filter(Boolean);
         },
 
         /** Asks what takes the most of a storage that is full, or almost is. */
@@ -953,32 +1063,55 @@ const files = () => {
             const asked = ++quietly.asked;
             this.most = null;
             const { says, sizes } = await this.$wire.most().catch(() => ({ says: '', sizes: {} }));
-            if (asked === quietly.asked) Object.assign(this, { most: says, sizes });
+            if (asked === quietly.asked) itself(() => Object.assign(this, { most: says, sizes }));
         },
 
-        /** What a row says it takes: a folder's is known where it takes much of a storage that is full, or almost is. */
+        /**
+         * What a row says in the place of its size: how much of it is here while it is on its way up, or that it isn't. What that goes
+         * over is as it was until then, and where it doesn't arrive. A folder's size is known where it takes much of a storage that is
+         * full, or almost is.
+         */
         sizeOf(entry) {
             if (this.isOpening(entry.name)) return 'Opening';
+            if (entry.gone) return 'Deleted';
+            const up = this.coming.rows[rowOf(entry)];
+            if (up && (entry.coming || !up.lost)) return up.says;
             return entry.size || (this.sizes[`${[...this.path, entry.name].join('/')}/`] ?? '');
         },
 
-        /** The server was started or stopped, so what was said of its next start is past. */
+        /** The server was started or stopped here, so what was said of its next start is past. */
         powered() {
-            this.mended = quietly.starts ? 'The server is starting.' : '';
+            this.mended = quietly.starts ? STARTS : '';
             this.roomy = '';
+            this.amiss = null;
             if (this.here.starts) this.here = quiet();
         },
 
-        /** How that ended. One that is down again may have met the next mistake. */
+        /** How that ended, or that it went down or came up by itself. One that is down again may have met the next mistake, and one that is up has none in its way. */
         settled({ running }) {
-            this.storage.down = !running;
-            if (this.mended) this.mended = running ? 'The server is running.' : '';
-            if (!running) setTimeout(() => quietly.off.signal.aborted || this.$wire.changed().then((said) => this.settle(said), () => {}), READ);
+            this.changes(() => {
+                // It is up with the file that kept it down as it is, though what was wrong in that isn't known here.
+                if (running && this.holds() && !this.faulty) this.mended = STARTS;
+                this.storage.down = !running;
+                if (running) this.amiss = null;
+                if (this.mended && this.mended !== RIGHT) this.mended = running ? RUNS : this.mended === CAN ? CAN : DOWN;
+            });
+            if (!running || this.storage.room) setTimeout(() => quietly.off.signal.aborted || this.looksAgain(), READ);
+        },
+
+        /** What its files come to by now, asked for with nothing pressed. */
+        looksAgain() {
+            this.$wire.changed().then((said) => this.changes(() => this.settle(said)), () => {});
         },
 
         /** The open file by its way from the top. */
         openPath() {
             return this.open ? [...this.open.dir, this.open.name].join('/') : '';
+        },
+
+        /** Whether it is what keeps the server from starting. */
+        holds() {
+            return !!this.open && this.amiss?.path === this.openPath();
         },
 
         /** Whether the open file has a mistake in it as it is saved. */
@@ -1002,8 +1135,8 @@ const files = () => {
          * were put in over it, for as long as it is as it was. Whether what is typed in its place is right, the next start says.
          */
         logged() {
-            const { path, line, why } = this.amiss ?? {};
-            if (!path || path !== this.openPath()) return null;
+            if (!this.holds()) return null;
+            const { line, why } = this.amiss;
             // One that is no text any more, as when it was damaged, has no lines to show.
             if (!line || !this.isText()) return { line: 0, why };
             const lines = this.lines();
@@ -1014,8 +1147,9 @@ const files = () => {
 
         /** What is said over the text: what is wrong in it, that it is right before that is saved, or what came of saving it. */
         faultWords() {
+            if (!this.open) return '';
             const wrong = this.mistake();
-            const held = !!this.open && this.amiss?.path === this.openPath();
+            const held = this.holds();
             if (wrong) return `${wrong.line ? `Line ${wrong.line} ${wrong.why}` : 'There is a mistake in it'}, ${held ? "so the server can't start with it" : this.open.comes}.`;
             if (!this.faulty) return this.mended;
             return `That is right now. Save it${held ? ', and the server can start again' : ''}.`;
@@ -1148,7 +1282,7 @@ const files = () => {
             }
             this.renaming = false;
             if (file) {
-                Object.assign(file, { name: to, comes: told.comes ?? file.comes });
+                Object.assign(file, { name: to, as: '', comes: told.comes ?? file.comes });
                 this.faulty = this.hasMistake();
                 // Another ending may make it something else to open: an archive, or not one.
                 const entry = told.entries.find((one) => one.name === to);
@@ -1181,7 +1315,7 @@ const files = () => {
             }
             this.lift();
             if (!file) {
-                this.bringIn(dir, this.path, told.entries);
+                this.bringIn(dir, this.path);
                 Object.assign(this, { path: dir, changed: this.changed.slice(0, -1) });
             }
             this.take(told.entries, dir);
@@ -1387,12 +1521,55 @@ const files = () => {
         uploaded({ came, rest }) {
             uploads().see(this.about.server);
             this.past();
-            if (came.length) this.$wire.changed().then((said) => this.settle(said), () => {});
-            const wayOf = ({ basePath, path }) => `${basePath}/${path}/`.replace(/\/+/g, '/');
-            const { open } = this;
-            quietly.up = !!open && came.some((one) => `${wayOf(one)}${one.name}` === this.full());
-            if ([...came, ...rest].some((one) => wayOf(one).startsWith(this.where()))) this.again();
-            else if (quietly.up) this.glance(true);
+            if (came.length) this.looksAgain();
+            quietly.up = !!this.open && came.some((one) => wayOf(one) === this.full());
+            if ([...came, ...rest].some((one) => wayOf(one).startsWith(this.where()))) this.lands(true);
+            if (!quietly.up) return;
+            if (this.shared()) this.glance(true);
+            else if (this.isText() && !this.dirty() && !this.right.busy) this.reread();
+        },
+
+        /** What is on its way up to the open folder, or didn't arrive there, as its rows say it. */
+        rising() {
+            const of = this.where();
+            return { of, rows: uploads().rows(this.about.server, of) };
+        },
+
+        /** Of that only what is another by now is set, as each row has its own, and the list may be long. */
+        rise({ of, rows }) {
+            if (this.coming.of !== of) this.coming = { of, rows: {} };
+            const { rows: now } = this.coming;
+            for (const row of Object.keys(now)) if (!rows[row]) delete now[row];
+            for (const [row, one] of Object.entries(rows)) if (now[row]?.says !== one.says) now[row] = one;
+        },
+
+        /** The open folder was read, from then on: what had landed by then has a row like any other. */
+        isRead(at) {
+            uploads().read(this.about.server, this.where(), ({ landed }) => landed < at);
+            this.rise(this.rising());
+        },
+
+        /**
+         * Some of what goes up has landed in the open folder, or further in, so that is read again, and each has the row of what is
+         * there now: at once where all that went up together is over (all), and until then every few seconds. Asked for with nothing
+         * pressed, it changes no other row.
+         */
+        lands(all = false, wait = all ? 0 : LANDS) {
+            const { server } = this.about;
+            if (!all && (quietly.landing || !uploads().landed(server, this.where()))) return;
+            clearTimeout(quietly.landing);
+            const mine = (quietly.landing = setTimeout(async () => {
+                const { path } = this;
+                const at = Date.now();
+                const { entries } = document.hidden && !all ? {} : await this.$wire.look(this.where(path)).catch(() => ({}));
+                if (quietly.off.signal.aborted || quietly.landing !== mine) return;
+                quietly.landing = 0;
+                if (entries && same(path, this.path)) {
+                    this.renew(entries, Object.keys(uploads().rows(server, this.where())));
+                    this.isRead(at);
+                }
+                this.lands(all && !entries, entries ? LANDS : LOOKS);
+            }, wait));
         },
 
         /* The editor --------------------------------------------------------------------------------------------------- */

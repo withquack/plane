@@ -1365,7 +1365,8 @@ const makeConnection = (address, { signs, opens, hears, stands, look }) => {
 
     const beat = setInterval(() => {
         if (!signed) return;
-        if (asked && Date.now() - asked >= SILENT) connect();
+        // Not before it is said why, as what was sent is lost with it, in the same words.
+        if (why && asked && Date.now() - asked >= SILENT) connect();
         else if (!asks && Date.now() - since >= QUIET) probe();
     }, SOON / 2);
     /** At once. What is still open may be long dead, so it has two seconds for a word. */

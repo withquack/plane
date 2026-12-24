@@ -4,9 +4,9 @@
  * or over SFTP, or the server itself. Saved over, what the other changed would be gone, and neither of them would know.
  *
  * So what the other changed comes into the text by itself, line by line, into what the reader has typed as well. Those lines
- * are marked, and it says over the text who it was, when, and which lines. The reader is asked nothing, and Save goes on as
+ * are marked, and it says under the text who it was, when, and which lines. The reader is asked nothing, and Save goes on as
  * before, with what both of them did in it. Only a line that both changed can't be put together like that. It stays as the
- * reader has it, who may be typing there, with both beside each other over the text: Save keeps the reader's, and one press
+ * reader has it, who may be typing there, with both beside each other under the text: Save keeps the reader's, and one press
  * takes the other's.
  *
  * What is said stays until the file is saved or left. What comes of it until then is said with it, and of nobody once it was

@@ -16,6 +16,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Str;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Component;
@@ -59,8 +60,10 @@ use QuackHost\Livery\Whose;
  * It is as tall in every state a server comes to by itself: under its name is what it is, its game, its address and, to
  * others, whose it is, and how it is, in one line whatever there is to say. That is since when, how many are on while it runs,
  * in a place kept for it, and one thing more, the first of those that are so: that the page stands still, what keeps the server
- * down, what this tab sends to it, what holds it back, and what can wait. A new server's line says that it was never started,
- * and on every screen but the console, whose foot has it, what its first Start accepts (Eula).
+ * down, what this tab sends to it, what holds it back, and what can wait. What a screen says of these over its own list is said
+ * here first where it came by itself, as nothing moves for it then, and a press shows it there (resources/js/comes.js). A new
+ * server's line says that it was never started, and on every screen but the console, whose foot has it, what its first Start
+ * accepts (Eula).
  *
  * A start that waits for a login to its game's maker (Login) says so there, and leads to the console, where it is given:
  * whoever pressed Start on Files would otherwise see a start that never ends. Stop ends it at once, as nothing is open yet.
@@ -166,6 +169,10 @@ class ServerHead extends Component
     /** Whether it was up when last drawn while nothing went on, so the screen is told as well where that changed in between. */
     #[Locked]
     public ?bool $ran = null;
+
+    /** How near its storage was to full when last drawn (Storage::room), as that fills up while it runs: the screen is told where it changed in between. */
+    #[Locked]
+    public ?string $fills = null;
 
     /** Whether its machine was out of reach when last drawn, so the console's own part is told, as no commands go in then. */
     #[Locked]
@@ -531,6 +538,50 @@ class ServerHead extends Component
         }
     }
 
+    /**
+     * What the screen under it says over its list, or at a form's foot, in a few words, for as long as it has come by itself and
+     * isn't shown there, by where the line has it: what keeps the server down (first), what holds it back (then), and what can
+     * wait (last).
+     *
+     * @return array<string, array<string, string>> the words, by what they are about
+     */
+    private function late(ContainerStatus $status, bool $crashed): array
+    {
+        $down = $status->isStartable();
+        // The screen may know a moment before this does that there is little left.
+        $full = Storage::room($this->server) === 'none';
+        $room = ['room' => 'Storage is ' . ($full ? '' : 'almost ') . 'full: make room'];
+
+        return [
+            'first' => ['cause' => $crashed ? 'See why' : ($down ? "Can't start: see why" : "Can't restart: see why")] + ($full ? $room : []),
+            'then' => $full ? [] : $room,
+            'last' => ['left' => 'Not every plugin can load: see why', 'waits' => 'A change waits for ' . ($down ? 'the next start' : 'a restart') . ': see which'],
+        ];
+    }
+
+    /**
+     * What is said in the place of such a line once it has ended by itself: what became of what it said. Of two, the first is for
+     * where the server has come up since the line was there, by when that was (up).
+     *
+     * @return array<string, int|string|string[]> by what it was about
+     */
+    private function past(ContainerStatus $status, ?string $since): array
+    {
+        $runs = $status === ContainerStatus::Running;
+        $ran = $runs ? (int) ($this->server->retrieveResources()['uptime'] ?? 0) : 0;
+        $up = $ran > 0 ? Str::before(Str::after((string) $since, 'Up '), ',') : '';
+        $starts = $status === ContainerStatus::Starting;
+
+        return [
+            'up' => $ran > 0 ? now()->subMillis($ran)->getTimestamp() : 0,
+            'cause' => $starts ? 'The server is starting. The console shows how it goes.'
+                : ["The server started, and has been up $up.", 'What kept the server from starting ' . ($runs ? 'again ' : '') . 'is put right.'],
+            'room' => 'There is room in its storage again.',
+            'left' => 'Every plugin can load again.',
+            'waits' => $starts ? 'Nothing waits any more: the server is starting.' : ["Nothing waits any more: the server has been up $up.", 'Nothing waits any more.'],
+        ];
+    }
+
     public function render(): View
     {
         $status = $this->server->retrieveStatus();
@@ -571,6 +622,12 @@ class ServerHead extends Component
             }
             $this->ran = $up;
         }
+        if (!$away) {
+            [$filled, $this->fills] = [$this->fills, Storage::room($this->server)];
+            if ($filled !== null && $filled !== $this->fills) {
+                $this->dispatch('livery-room', room: $this->fills);
+            }
+        }
         if ($this->onConsole && $this->away !== null && $this->away !== $away) {
             $this->dispatch('console-status');
         }
@@ -600,6 +657,8 @@ class ServerHead extends Component
             $this->playing = '';
         }
 
+        $since = Power::since($this->server, $status) ?? ($full ? 'Stopped, as its storage is full' : null);
+
         return view('livery::server-head', [
             'counts' => $counts,
             'room' => $counts && !$this->counted && Players::counts($this->server),
@@ -624,7 +683,9 @@ class ServerHead extends Component
             'game' => Game::name($this->server),
             'address' => $ended ? null : Game::address($this->server),
             'port' => $ended ? null : Game::port($this->server),
-            'since' => Power::since($this->server, $status) ?? ($full ? 'Stopped, as its storage is full' : null),
+            'since' => $since,
+            'late' => $this->onConsole || $standing || $this->held || $away ? [] : $this->late($status, $word === 'Crashed'),
+            'past' => $this->past($status, $since),
             'recalls' => $free && $status === ContainerStatus::Running && $this->recalls($status),
             // As its machine says it is, not as a press leads to: until it has begun, its log is that of the start before.
             'needs' => !$this->onConsole && $this->expects === null ? Login::of($this->server, $status)?->to : null,

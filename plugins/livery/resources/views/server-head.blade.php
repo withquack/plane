@@ -3,7 +3,7 @@
      The state's word is beside its color, so it is never said by color alone. It is as tall in every state a server comes to
      by itself, so nothing under it moves for one (screens.css). --}}
 @php($console = \Filament\Support\generate_href_html(\App\Filament\Server\Pages\Console::getUrl(panel: 'server', tenant: $server)))
-<header class="lv-head">
+<header class="lv-head" data-past="{{ json_encode($past) }}">
     <div class="lv-head-main">
         {{-- The name's room and an everyday state's, unseen: whether the buttons have room beside them is theirs to say, and never
              the state's there is, which has the gap to go into. --}}
@@ -54,7 +54,11 @@
                 @if (! $onConsole || $standing !== '')
                     <span class="lv-still lv-how-thing" role="status" wire:key="still" wire:ignore x-data x-text="$store.liveryStill?.says()"></span>
                 @endif
-                {{-- What keeps it down. --}}
+                {{-- What keeps it down. What this screen says over its list, or at a form's foot, is said here where that came by itself:
+                     a press shows it there, and until then it takes no room (resources/js/comes.js). --}}
+                @foreach ($late['first'] ?? [] as $kind => $says)
+                    @include('livery::late')
+                @endforeach
                 @if ($lead)
                     <a href="{{ $lead[1] }}" class="lv-link lv-how-thing" wire:key="lead">{{ $lead[0] }}</a>
                 @endif
@@ -75,6 +79,9 @@
                     ><span x-text="says[0]"></span><span x-text="says[1]"></span><span x-text="says[2]"></span></a>
                 @endforeach
                 {{-- What holds it back. --}}
+                @foreach ($late['then'] ?? [] as $kind => $says)
+                    @include('livery::late')
+                @endforeach
                 @if ($almost)
                     <a href="{{ $almost }}" class="lv-link lv-how-thing" wire:key="almost">Storage is almost full: make room</a>
                 @endif
@@ -82,6 +89,9 @@
                     <a {{ $console }} class="lv-link lv-how-thing" wire:key="slow">Can't keep up: see why</a>
                 @endif
                 {{-- And what can wait. --}}
+                @foreach ($late['last'] ?? [] as $kind => $says)
+                    @include('livery::late')
+                @endforeach
                 @if ($behind)
                     @if ($behind[1])
                         <a {{ \Filament\Support\generate_href_html($behind[1]) }} class="lv-link lv-how-thing lv-how-last" wire:key="behind">{{ $behind[0] }}</a>

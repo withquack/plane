@@ -1,8 +1,8 @@
 <?php
 // Fills a server's storage in the local panel, against a made-up Wings, as design's drawing has it (?state=full): what
 // its head, its console, Files and the list of servers say once it is almost full, and once it is, to its owner and to
-// staff; what takes the most of it, as a plugin that asks the machines says (Storage::from); and that Files says there is
-// room again once enough is deleted. From .local/panel, after ./local.sh:
+// staff; what takes the most of it, as a plugin that asks the machines says (Storage::from); that Files says there is
+// room again once enough is deleted; and what the head has ready for a screen that this comes to by itself (comes.js). From .local/panel, after ./local.sh:
 //   ../php/php.exe ../../tests/storage.php
 // It leaves no user, node, egg or server behind.
 define('LARAVEL_START', microtime(true)); // as public/index.php does; Pelican's footer reads it
@@ -105,8 +105,11 @@ $open = function (User $user, ?Server $server = null, string $screen = 'console'
     $app->instance('request', $request);
     $response = $kernel->handle($request);
     $kernel->terminate($request, $response);
-    // Without Livewire's own marks, and with a space that doesn't break (Kept) as any other.
-    $html = str_replace("\u{00A0}", ' ', (string) preg_replace('/<!--.*?-->/s', '', (string) $response->getContent()));
+    // Without Livewire's own marks, nor what the head keeps out of sight until it comes (late.blade.php), and with a space that
+    // doesn't break (Kept) as any other.
+    $whole = (string) $response->getContent();
+    $html = str_replace("\u{00A0}", ' ', (string) preg_replace(['/<!--.*?-->/s', '#<button\s[^>]*\shidden\s.*?</button>#s'], '', $whole));
+    preg_match_all('#wire:key="late-(\w+)" hidden[^>]*>([^<]*)</button>#', $whole, $late);
     $part = fn (string $from, string $to) => preg_match("#$from.*?$to#s", $html, $match) ? $match[0] : '';
     $foot = $part('<div class="lv-log-foot" data-almost-full', '</div>\s*(?:<a .*?</a>\s*)?</div>');
 
@@ -117,9 +120,12 @@ $open = function (User $user, ?Server $server = null, string $screen = 'console'
         'foot' => $text($foot),
         'hidden' => (bool) preg_match('#^<div [^>]* hidden#', $foot),
         'button' => preg_match('#<a ([^>]*)>#', $foot, $match) ? html_entity_decode($match[1], ENT_QUOTES) : '',
+        // What its head has ready for what comes by itself, and what became of that once it is over.
+        'late' => array_combine($late[1], array_map(fn (string $one) => html_entity_decode($one, ENT_QUOTES), $late[2])),
+        'past' => json_decode(html_entity_decode(preg_match('#data-past="([^"]*)"#', $whole, $match) ? $match[1] : '', ENT_QUOTES), true),
     ];
 };
-/** Files as its reader has it: each of its bands that is shown, as text, and the size each row says. */
+/** Files as its reader has it: each of its bands that is shown, as text, what those over its list are about, and the size each row says. */
 $files = function (User $user, Server $server) use ($fresh, $text) {
     $fresh($user);
     Filament::setCurrentPanel(Filament::getPanel('server'));
@@ -127,14 +133,19 @@ $files = function (User $user, Server $server) use ($fresh, $text) {
     Filament::bootCurrentPanel();
     $page = Livewire::test(ServerFiles::class);
     $html = (string) preg_replace('/<!--.*?-->/s', '', $page->html());
-    // What x-cloak hides is not there yet.
-    $shown = (string) preg_replace('#<(p|span)[^>]* x-cloak[^>]*>.*?</\1>#s', '', $html);
-    preg_match_all('#<div class="lv-files-amiss[^"]*"([^>]*)>(.*?)</div>#s', $shown, $bands, PREG_SET_ORDER);
-    preg_match_all('#<span class="lv-mono">([^<]*)</span>\s*<span>([^<]*)</span>#', $shown, $rows);
+    preg_match_all('#<span class="lv-mono">([^<]*)</span>\s*<span>([^<]*)</span>#', (string) preg_replace('#<(p|span)[^>]* x-cloak[^>]*>.*?</\1>#s', '', $html), $rows);
+    // What x-cloak hides is not there yet, and of what may stand over the list the one is that its box names (comes.blade.php).
+    $shown = Dom\HTMLDocument::createFromString($html, LIBXML_NOERROR);
+    $unseen = iterator_to_array($shown->querySelectorAll('[x-cloak], [aria-hidden], .lv-files-off'));
+    foreach ($shown->querySelectorAll('[data-comes] > [data-about]') as $line) {
+        $line->getAttribute('data-about') === $line->parentElement->getAttribute('data-comes') || $unseen[] = $line;
+    }
+    array_map(fn ($one) => $one->remove(), $unseen);
 
     return (object) [
         'page' => $page,
-        'says' => implode(' | ', array_map(fn (array $band) => $text($band[2]), array_filter($bands, fn (array $band) => !str_contains($band[1], 'x-cloak')))),
+        'says' => implode(' | ', array_map(fn ($band) => $text($band->innerHTML), iterator_to_array($shown->querySelectorAll('.lv-files-amiss')))),
+        'about' => $shown->querySelector('.lv-files-folder [data-comes]')?->getAttribute('data-comes'),
         'rows' => array_combine($rows[1], $rows[2]),
         'data' => json_decode(preg_match('#data-files>(.*?)</script>#s', $html, $match) ? $match[1] : '', true),
         'html' => $html,
@@ -200,6 +211,40 @@ try {
     $results['one without an end never fills'] = Storage::room($uses($endless, 900 * GIB)) === '' && Storage::full($endless) === null;
     $results['nor does one whose machine hasn\'t said'] = Storage::room($uses($server, 0)) === '';
 
+    /* What comes by itself while a screen is open --------------------------------------------------------------------------- */
+
+    $uses($server, 20 * GIB);
+    $page = $open($owner, $server, 'files');
+    $ready = ['cause' => "Can't restart: see why", 'room' => 'Storage is almost full: make room', 'left' => 'Not every plugin can load: see why', 'waits' => 'A change waits for a restart: see which'];
+    $results['a screen\'s head has a line ready for each thing that may come by itself, out of sight, the most pressing first'] = $page->late === $ready ?: json_encode($page->late);
+    $results['and Files is told nothing is in the way, from its first frame on'] = $files($owner, $server)->about === '';
+    $results['the console, whose foot says it, and the list of servers have none'] = $open($owner, $server)->late === [] && $open($owner)->late === [];
+    // Up for a minute, as its machine says.
+    $past = ['up' => now()->subMinute()->getTimestamp(), 'cause' => ['The server started, and has been up since 04:59.', 'What kept the server from starting again is put right.'], 'room' => 'There is room in its storage again.',
+        'left' => 'Every plugin can load again.', 'waits' => ['Nothing waits any more: the server has been up since 04:59.', 'Nothing waits any more.']];
+    $results['once it is over, what became of it, and since when the server is up'] = $page->past === $past ?: json_encode($page->past);
+    $wings['states'][$server->uuid] = 'starting';
+    $page = $open($owner, $server, 'files');
+    $results['which one that is starting says too'] = [$page->past['up'], $page->past['cause'], $page->past['waits']] === [0, 'The server is starting. The console shows how it goes.', 'Nothing waits any more: the server is starting.'] ?: json_encode($page->past);
+    $wings['states'][$server->uuid] = 'offline';
+    $page = $open($owner, $server, 'files');
+    $results['one that is down waits for its next start'] = [$page->late['cause'], $page->late['waits'], $page->past['up'], $page->past['cause'][1]] === ["Can't start: see why", 'A change waits for the next start: see which', 0, 'What kept the server from starting is put right.'] ?: json_encode([$page->late, $page->past]);
+    $wings['states'][$server->uuid] = 'running';
+
+    // The screen is told once as it fills up, and once as there is room again, by the head's own look.
+    $fresh($owner);
+    Filament::setCurrentPanel(Filament::getPanel('server'));
+    Filament::setTenant($uses($server, 20 * GIB), isQuiet: true);
+    Filament::bootCurrentPanel();
+    $head = Livewire::test(QuackHost\Livery\Livewire\ServerHead::class, ['server' => $server->fresh()]);
+    $told = [];
+    foreach ([20, 33, 33.5, 36.2, 20, 20.1] as $gib) {
+        $uses($server, $gib * GIB);
+        $head->call('glance');
+        $told[] = array_values(array_filter(array_map(fn (array $one) => $one['name'] === 'livery-room' ? $one['params']['room'] : null, $head->effects['dispatches'] ?? []), fn (?string $one) => $one !== null));
+    }
+    $results['a screen is told as its storage fills up, and as there is room again, once each'] = $told === [[], ['little'], [], ['none'], [''], []] ?: json_encode($told);
+
     /* Almost full, while it runs ------------------------------------------------------------------------------------------- */
 
     $uses($small, 100 * MIB);
@@ -231,8 +276,9 @@ try {
     $settings = App\Filament\Server\Pages\Settings::getUrl(panel: 'server', tenant: $server);
     $asked = [];
     $page = $files($owner, $server);
-    $says = "Its storage is almost full: 33.1 of 36 GiB in use. Once it is full, the server is stopped, and can't start until there is room. %s Delete what it can do without, or give the server a bigger size.";
+    $says = "Its storage is almost full: 33.1 of 36 GiB in use. Once it is full, the server is stopped, and can't start until there is room. Delete what it can do without, or give the server a bigger size. %s";
     $results['Files says the same over the folder, while what takes the most is asked for'] = $page->says === sprintf($says, 'Measuring what takes the most.') ?: $page->says;
+    $results['in the place kept for it'] = $page->about === 'room' ?: $page->about;
     $results['which is only looked up as the page is drawn'] = $asked === [false];
     $results['a bigger size is on Settings'] = str_contains($page->html, 'href="' . e("$settings#size") . '" class="lv-link">a bigger size</a>');
     $most = $page->page->instance()->most();
@@ -264,7 +310,7 @@ try {
     $results['or, in a small storage, under a tenth of it'] = ($said = Storage::most($uses($small, 470 * MIB))['says']) === 'The most is in world/, 300 MiB, and logs/, 60 MiB.' ?: $said;
     $sizes = [];
     $page = $files($owner, $server);
-    $results['where its machine can\'t say, Files goes without'] = $page->says === sprintf($says, '') || $page->says === str_replace('%s ', '', $says) ?: $page->says;
+    $results['where its machine can\'t say, Files goes without'] = $page->says === trim(sprintf($says, '')) ?: $page->says;
 
     /* Room made ------------------------------------------------------------------------------------------------------------- */
 
@@ -284,6 +330,7 @@ try {
     $results['stopped by its machine, it says when, and why'] = $since() === 'Stopped at 04:29, as its storage is full' ?: $since();
     $results['and when, for its players'] = Power::stopped($server->fresh())?->equalTo($stopped) ?: (string) Power::stopped($server->fresh());
     $page = $open($owner, $server);
+    $results['and is the first of what may come by itself, as it can\'t start then'] = ($said = array_slice($open($owner, $server, 'settings')->late, 0, 2)) === ['cause' => "Can't start: see why", 'room' => 'Storage is full: make room'] ?: json_encode($said);
     $results['the head has it, and the console the way to Files, once'] = str_contains($page->head, 'Stopped at 04:29, as its storage is full') && $page->hidden && substr_count($page->all, "Its storage is full, 36 of 36 GiB, so it can't start.") >= 1 ?: $page->head;
     $page = $files($owner, $server);
     $results['and Files says so over the folder, in red, with what takes the most'] = str_starts_with($page->says, "Its storage is full, 36 of 36 GiB, so it can't start.") && str_contains($page->says, 'Delete what it can do without') && !str_contains($page->says, 'almost') ?: $page->says;
@@ -302,6 +349,7 @@ try {
 
     $server->update(['status' => ServerState::Suspended]);
     $page = $open($owner, $server);
+    $results['nor has its head anything ready, as it stands still'] = ($said = $open($owner, $server, 'files')->late) === [] ?: json_encode($said);
     $results['of a suspended one nothing is said'] = $page->foot === '' && $files($owner, $server)->says === '' && !str_contains($open($owner, $server, 'files')->all, 'almost full: make room') ?: $page->foot;
     $server->update(['status' => null]);
 } finally {

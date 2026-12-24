@@ -122,8 +122,8 @@ const hears = (parts = still().why ? all() : [...missed]) => {
 /** Something wasn't answered, or by another that stands in for QuackPlane: the first time, that is looked into at once. */
 const misses = (parts) => {
     if (!isSaid()) return;
+    const first = !missed.size && !still().why;
     parts.filter(isOwn).forEach((part) => missed.add(part));
-    const first = !asked && !still().why;
     waits();
     if (first) look();
 };

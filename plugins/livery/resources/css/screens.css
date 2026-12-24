@@ -1486,6 +1486,62 @@ html:has(.lv-told-foot) {
     scroll-padding-bottom: 8rem;
 }
 
+/*
+ * What a screen says over a list, or at a form's foot, that comes and goes as its server does (comes.blade.php): nothing moves for
+ * it by itself. One line is there at a time, the one that data-comes names. What came while the page is open isn't until a press
+ * in the head shows it, and what has ended leaves its room, with what became of it in it, until that is closed
+ * (resources/js/comes.js). For our plugins' screens too.
+ */
+[data-comes]:not([data-comes='cause']) > [data-about='cause'],
+[data-comes]:not([data-comes='room']) > [data-about='room'],
+[data-comes]:not([data-comes='left']) > [data-about='left'],
+[data-comes]:not([data-comes='waits']) > [data-about='waits'] {
+    display: none !important;
+}
+
+[data-comes='past'] {
+    display: grid;
+}
+
+.lv-past {
+    display: flex;
+    align-items: flex-start;
+    column-gap: 1rem;
+    padding: 0.75rem 1rem 0.6875rem;
+    border-bottom: 1px solid #393939;
+
+    & > p {
+        flex: 1;
+        min-width: 0;
+        padding-block: 0.375rem;
+        color: #c6c6c6;
+        text-wrap: pretty;
+    }
+}
+
+.lv-past-foot {
+    padding: 0.6875rem 1rem 0.75rem;
+    border-top: 1px solid #393939;
+    border-bottom: 0;
+}
+
+.lv-past-page {
+    border: 0;
+    background: #262626;
+}
+
+/* Until there is something to say it takes no room, and is there all the same: a screen reader hears what comes into what was. */
+[data-comes]:not([data-comes='past']) > .lv-past {
+    height: 0;
+    padding-block: 0;
+    border: 0;
+    overflow: hidden;
+
+    & > button {
+        display: none;
+    }
+}
+
 /* The line, empty from the first frame, as its reader may hear the page: no room until it speaks, then a line under it. */
 .lv-went {
     color: #c6c6c6;

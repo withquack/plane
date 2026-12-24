@@ -11,8 +11,9 @@
      (resources/js/uploads.js).
 
      A file of YAML or JSON with a mistake in it says so over its text, with the line marked ($wrong). One that keeps the
-     server from starting is said over the folder too, unless it is the one open; and so is that the files take all of its
-     storage ($amiss), or almost ($storage), with what takes the most ($most), whose size is then in the list.
+     server from starting is said over the folder too, and so is that the files take all of its storage ($amiss), or almost
+     ($storage), with what takes the most ($most), whose size is then in the list. Neither moves the list by itself (x-comes),
+     and nothing in it moves by itself either: what is on its way up to the folder has its row from the start (rows).
 
      The buttons that change files are drawn only for whoever may use them; the methods check it again. While the server is
      suspended they stay where they are, out of use, and once it has ended they are gone, with the strip, and the first
@@ -47,13 +48,14 @@
         default => "$file[name] is not text, so it can't be opened here. It is $file[size].",
     };
     $other = $open && ! isset($open['text']);
+    $full = $storage['room'] === 'none';
 @endphp
 <x-filament-panels::page>
     @assets
         @vite('plugins/livery/resources/js/files.js')
     @endassets
 
-    <div class="lv-files" x-data="liveryFiles" wire:ignore data-answers x-on:keydown.window.ctrl.s.prevent="$refs.save?.click()" x-on:keydown.window.meta.s.prevent="$refs.save?.click()" x-on:livery-power.window="powered()" x-on:livery-settled.window="settled($event.detail)">
+    <div class="lv-files" x-data="liveryFiles" wire:ignore data-answers x-on:keydown.window.ctrl.s.prevent="$refs.save?.click()" x-on:keydown.window.meta.s.prevent="$refs.save?.click()" x-on:livery-power.window="powered()" x-on:livery-settled.window="settled($event.detail)" x-on:livery-room.window="$event.detail.room === storage.room || looksAgain()">
         <script type="application/json" data-files>@json($data)</script>
 
         {{-- The folder --}}
@@ -68,22 +70,35 @@
                 @endif
             </div>
 
-            {{-- What of the files keeps the server from starting, for whoever may put that right, and what came of doing it. --}}
-            @if ($has['update'])
-                <div class="lv-files-amiss" x-show="amiss?.path && amiss.path !== openPath()" @if ($faulty === null || $inIt) x-cloak @endif>
-                    <p>
-                        <span class="lv-wrong">The server can't start, as <span class="lv-mono" x-text="amiss?.path">{{ $faulty }}</span> has a mistake in it.</span>
-                        <span class="lv-secondary" x-text="amiss?.line ? `Line ${amiss.line} ${amiss.why}.` : ''">{{ isset($amiss['line']) ? "Line $amiss[line] $amiss[why]." : '' }}</span>
-                    </p>
-                    <button type="button" class="lv-btn lv-btn-sm lv-btn-wraps lv-btn-main" x-bind:aria-disabled="left.busy || right.busy" x-on:click="openAt(amiss.path)" x-text="`Open ${amiss?.path?.split('/').at(-1)}`">Open {{ basename((string) $faulty) }}</button>
-                </div>
-            @endif
+            {{-- What of the files keeps the server from starting, for whoever may put that right, or that its storage is full, or
+                 almost, and what came of making room. The press that opens a file is out of use while that is the one open, so
+                 nothing in the folder moves as it is opened and left. --}}
+            <x-livery::comes is="keeps()" :of="array_keys(array_filter(['cause' => $faulty !== null, 'room' => isset($amiss['full']) || $storage['room'] !== '']))">
+                @if ($has['update'])
+                    <div class="lv-files-amiss" data-about="cause">
+                        <p>
+                            <span class="lv-wrong">The server can't start, as <span class="lv-mono" x-text="amiss?.path">{{ $faulty }}</span> has a mistake in it.</span>
+                            <span class="lv-secondary" x-text="amiss?.line ? `Line ${amiss.line} ${amiss.why}.` : ''">{{ isset($amiss['line']) ? "Line $amiss[line] $amiss[why]." : '' }}</span>
+                        </p>
+                        <button type="button" class="lv-btn lv-btn-sm lv-btn-wraps lv-btn-main" x-bind:aria-disabled="left.busy || right.busy || amiss?.path === openPath()" @if ($inIt) aria-disabled="true" @endif x-on:click="openAt(amiss.path)" x-text="`Open ${amiss?.path?.split('/').at(-1)}`">Open {{ basename((string) $faulty) }}</button>
+                    </div>
+                @endif
+                @if ($has['remove'])
+                    <div class="lv-files-amiss lv-files-most" data-about="room">
+                        <div x-room>
+                            <p class="lv-wrong" x-show="amiss?.full" x-text="amiss?.full" @if (! isset($amiss['full'])) x-cloak @endif>{{ $amiss['full'] ?? '' }}</p>
+                            <p x-show="! amiss?.full" @isset($amiss['full']) x-cloak @endisset>Its storage is <span x-text="storage.room === 'none' ? 'full' : 'almost full'">{{ $full ? 'full' : 'almost full' }}</span>: <span x-text="storage.said">{{ $storage['said'] }}</span> in use. <span x-text="storage.room === 'none' ? 'The server' : 'Once it is full, the server'">{{ $full ? 'The server' : 'Once it is full, the server' }}</span> <span x-show="! storage.down" @if ($storage['down']) x-cloak @endif>is stopped, and </span>can't start until there is room.</p>
+                        </div>
+                        {{-- What takes the most is known a little later, so it is said last, and has the room of two folders until then: neither
+                             the link nor what is under it moves once it is, nor as what is over it is shorter once the storage is full, or the server down. --}}
+                        <div class="lv-files-swap lv-secondary" x-room>
+                            <p>Delete what it can do without{!! $size ? ', or give the server <a href="' . e($size) . '" class="lv-link">a bigger size</a>' : '' !!}. <span x-text="most ?? 'Measuring what takes the most.'">{{ $most['says'] ?? 'Measuring what takes the most.' }}</span></p>
+                            <p class="lv-files-unsaid" aria-hidden="true" x-show="most === null" @if ($most !== null) x-cloak @endif>Delete what it can do without{{ $size ? ', or give the server a bigger size' : '' }}. The most is in world/, 100 GiB, and old-backups/, 100 GiB.</p>
+                        </div>
+                    </div>
+                @endif
+            </x-livery::comes>
             @if ($has['remove'])
-                <div class="lv-files-amiss lv-files-most" x-show="amiss?.full || storage.room === 'little'" @if (! isset($amiss['full']) && $storage['room'] !== 'little') x-cloak @endif>
-                    <p class="lv-wrong" x-show="amiss?.full" x-text="amiss?.full" @if (! isset($amiss['full'])) x-cloak @endif>{{ $amiss['full'] ?? '' }}</p>
-                    <p x-show="! amiss?.full" @isset($amiss['full']) x-cloak @endisset>Its storage is almost full: <span x-text="storage.said">{{ $storage['said'] }}</span> in use. Once it is full, the server <span x-show="! storage.down" @if ($storage['down']) x-cloak @endif>is stopped, and </span>can't start until there is room.</p>
-                    <p class="lv-secondary"><span x-text="most ?? 'Measuring what takes the most.'">{{ $most['says'] ?? 'Measuring what takes the most.' }}</span> Delete what it can do without{!! $size ? ', or give the server <a href="' . e($size) . '" class="lv-link">a bigger size</a>' : '' !!}.</p>
-                </div>
                 <div class="lv-files-amiss" x-show="roomy" x-cloak>
                     <p class="lv-secondary" role="status" x-text="roomy"></p>
                 </div>
@@ -99,8 +114,9 @@
                             <span x-bind:class="{ 'lv-files-unsaid': told() && ups.stands !== 'asks' }"><span role="status"><span x-text="ups.says"></span><span class="lv-wrong" x-text="ups.lacks && ` ${ups.lacks}`"></span><span class="lv-wrong" x-show="ups.turns" x-cloak> <span x-text="ups.turned"></span>: @if ($worlds)<span x-show="ups.turns === 'world'">a world comes in on {{ $leads($worlds, 'Worlds') }}, at any size, and anything else</span><span x-show="ups.turns !== 'world'" x-text="`send ${ups.turns}`"></span>@else<span x-text="`send ${ups.turns === 'them' ? 'them' : 'it'}`"></span>@endif over SFTP, from {{ $leads($sftp, 'Settings') }}.</span></span><span x-text="ups.far"></span><span x-show="ups.again" x-cloak> <button type="button" class="lv-link" x-text="ups.again" x-on:click="sendAgain()"></button>.</span></span>
                             <span role="status" x-bind:class="{ 'lv-wrong': told()?.wrong }" x-text="told()?.text ?? ''"></span>
                         </p>
-                        <button type="button" class="lv-btn lv-btn-sm lv-btn-second lv-files-phone" @disabled(! $may['create']) x-show="! ['asks', 'going'].includes(ups.stands)" x-on:click="create('folder')">New folder</button>
-                        <button type="button" class="lv-btn lv-btn-sm lv-btn-second lv-files-phone" @disabled(! $may['create']) x-show="! ['asks', 'going'].includes(ups.stands)" x-on:click="create('file')">New file</button>
+                        {{-- By a class, as with x-show they would go a frame later than Stop uploading comes, and the list would jump for it. --}}
+                        <button type="button" class="lv-btn lv-btn-sm lv-btn-second lv-files-phone" @disabled(! $may['create']) x-bind:class="{ 'lv-files-off': ['asks', 'going'].includes(ups.stands) }" x-on:click="create('folder')">New folder</button>
+                        <button type="button" class="lv-btn lv-btn-sm lv-btn-second lv-files-phone" @disabled(! $may['create']) x-bind:class="{ 'lv-files-off': ['asks', 'going'].includes(ups.stands) }" x-on:click="create('file')">New file</button>
                         {{-- One place for the two, as wide as the wider, so what stands beside them has as many lines with either. --}}
                         <span class="lv-files-send" x-show="ups.stands !== 'asks'">
                             <label @class(['lv-btn lv-btn-sm lv-btn-second', 'lv-btn-off' => ! $may['create']]) x-bind:class="{ 'lv-files-unsaid': ups.stands === 'going' }">
@@ -150,13 +166,14 @@
                     <span x-text="isOpening('..') ? 'Opening' : ''"></span>
                 </button>
 
-                {{-- The first folder is drawn here, before the script runs, and kept by it from then on. --}}
-                <template x-for="entry in entries.slice(0, shown)" :key="entry.name">
+                {{-- The first folder is drawn here, before the script runs, and kept by it from then on. What isn't there yet, or no more, can't be opened. --}}
+                <template x-for="entry in rows().slice(0, shown)" :key="keyOf(entry)">
                     <button
                         type="button"
                         class="lv-files-row lv-opens"
                         data-opening="folder-answer"
                         x-bind:aria-current="isOpen(entry) ? 'true' : null"
+                        x-bind:aria-disabled="entry.coming || entry.gone ? 'true' : null"
                         x-bind:disabled="entry.kind !== 'folder' && ! may.read"
                         x-on:click="choose(entry)"
                         x-on:pointerenter="near(entry)"
@@ -176,10 +193,10 @@
                         </div>
                     @endforeach
                 </div>
-                <button type="button" class="lv-files-row" x-show="entries.length > shown" x-cloak x-on:click="shown += {{ ServerFiles::ROWS }}">
-                    <span x-text="`Show more: ${(entries.length - shown).toLocaleString('en-US')} left`"></span>
+                <button type="button" class="lv-files-row" x-show="rows().length > shown" x-cloak x-on:click="shown += {{ ServerFiles::ROWS }}">
+                    <span x-text="`Show more: ${(rows().length - shown).toLocaleString('en-US')} left`"></span>
                 </button>
-                <p class="lv-panel-line" x-show="! entries.length && ! creating && ! trouble" @if ($entries || isset($first['trouble'])) x-cloak @endif>This folder is empty.</p>
+                <p class="lv-panel-line" x-show="! rows().length && ! creating && ! trouble" @if ($entries || isset($first['trouble'])) x-cloak @endif>This folder is empty.</p>
             </div>
         </section>
 
@@ -195,13 +212,13 @@
                 </span>
                 <span class="lv-buttons" x-show="(open || path.length) && ! renaming && ! asking" @if (! $open && ! $path) x-cloak @endif>
                     @if ($has['update'])
-                        <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet lv-files-beside" x-show="! news?.gone" @disabled(! $may['update']) x-bind:aria-disabled="right.busy" x-on:click="startRename()">Rename</button>
+                        <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet lv-files-beside" @disabled(! $may['update']) x-bind:aria-disabled="right.busy || !! news?.gone" x-on:click="startRename()">Rename</button>
                     @endif
                     @if ($may['read'])
                         <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet lv-files-beside" x-show="open || may.pack" @if (! $open && ! $may['pack']) x-cloak @endif x-bind:aria-disabled="right.busy" x-on:click="download()">Download</button>
                     @endif
                     @if ($has['remove'])
-                        <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet lv-files-beside" x-show="! news?.gone" @disabled(! $may['remove']) x-bind:aria-disabled="right.busy" x-on:click="asking = 'delete'">Delete</button>
+                        <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet lv-files-beside" @disabled(! $may['remove']) x-bind:aria-disabled="right.busy || !! news?.gone" x-on:click="asking = 'delete'">Delete</button>
                     @endif
                     @if ($has['update'])
                         <button type="button" class="lv-btn lv-btn-sm lv-btn-main" x-ref="save" x-show="isText()" @if (! $open || $other) x-cloak @endif aria-disabled="true" x-bind:aria-disabled="! savable() || right.busy" x-on:click="save()">Save</button>
@@ -237,39 +254,18 @@
                 </span>
             </div>
 
-            {{-- What is wrong in the open file, with the line it is on, for as long as it is; and what came of putting it right. --}}
-            <div class="lv-files-amiss" x-show="open && ! asking && faultWords()" @if (! $wrong) x-cloak @endif>
+            {{-- What is wrong in the open file, with the line it is on, for as long as it is; and what came of putting it right, or that it is, where that came by itself.
+                 It is there or not by a class, in the same frame as its words. --}}
+            <div @class(['lv-files-amiss', 'lv-files-off' => ! $wrong]) x-show="! asking" x-bind:class="{ 'lv-files-off': ! faultWords() }">
                 <p role="status" x-bind:class="{ 'lv-wrong': mistake(), 'lv-secondary': ! mistake() }" x-text="faultWords()" class="{{ $wrong ? 'lv-wrong' : '' }}">{{ $wrong['says'] ?? '' }}</p>
-                <button type="button" class="lv-btn lv-btn-sm lv-btn-second" x-show="mistake()?.line" @if (! isset($wrong['line'])) x-cloak @endif x-on:click="goToLine()" x-text="`Go to line ${mistake()?.line}`">Go to line {{ $wrong['line'] ?? '' }}</button>
+                <button type="button" @class(['lv-btn lv-btn-sm lv-btn-second', 'lv-files-off' => ! isset($wrong['line'])]) x-bind:class="{ 'lv-files-off': ! mistake()?.line }" x-on:click="goToLine()" x-text="`Go to line ${mistake()?.line}`">Go to line {{ $wrong['line'] ?? '' }}</button>
                 @if ($starts)
-                    <button type="button" class="lv-btn lv-btn-sm lv-btn-main lv-files-start" x-show="! mistake() && mended === 'The server can start again.'" x-cloak x-bind:aria-disabled="right.busy" x-on:click="start()">Start</button>
+                    <button type="button" class="lv-btn lv-btn-sm lv-btn-main lv-files-start lv-files-off" x-bind:class="{ 'lv-files-off': mistake() || mended !== 'The server can start again.' }" x-bind:aria-disabled="right.busy" x-on:click="start()">Start</button>
                 @endif
             </div>
 
             {{-- Why the open file couldn't be saved, renamed or deleted, over its text. --}}
             <p class="lv-files-fault lv-wrong" role="alert" x-show="isText() && here.wrong" x-cloak x-text="here.text"></p>
-
-            {{--
-                What somebody else has done to the open file since it was opened (news.js): who, when and to which lines, then what
-                that means for what its reader has typed, with a press that leads to those lines one after another. Where both
-                changed the same line, both are under it, and the press takes the other's. It is there from the first frame, with
-                nothing in it and no room taken, so what it says is read out as it comes; and it stays in sight under the bar where
-                the page scrolls. Its parts are shown by a class, not by x-show, which does it a frame later: the text under it would
-                jump meanwhile.
-            --}}
-            <div class="lv-files-news" x-bind:class="{ 'lv-files-says-so': said() }">
-                <p role="status"><span><span x-text="said()?.says"></span> <span class="lv-secondary" x-text="said()?.means"></span></span></p>
-                <dl class="lv-pairs lv-files-off" x-bind:class="{ 'lv-files-off': ! both().length }">
-                    <template x-for="row in both()" x-bind:key="row.name">
-                        <div>
-                            <dt x-text="row.name"></dt>
-                            <dd x-bind:class="row.none ? 'lv-helper' : 'lv-mono'" x-text="row.none || row.text"></dd>
-                        </div>
-                    </template>
-                </dl>
-                <button type="button" class="lv-btn lv-btn-sm lv-btn-second lv-files-off" x-bind:class="{ 'lv-files-off': ! said() || both().length || ! nextMark() }" x-on:click="goToMark()" x-text="`Go to line ${nextMark()}`"></button>
-                <button type="button" class="lv-btn lv-btn-sm lv-btn-second lv-files-off" x-bind:class="{ 'lv-files-off': ! both().length }" x-on:click="useTheirs()" x-text="uses()"></button>
-            </div>
 
             <div class="lv-panel-body lv-secondary" x-show="! open" @if ($open) x-cloak @endif>
                 <p x-text="facts()" x-show="facts()" @if ($says === '') x-cloak @endif>{{ $says }}</p>
@@ -305,37 +301,65 @@
                 <p class="lv-answer" role="status" x-bind:class="{ 'lv-wrong': here.wrong }" x-text="here.text"></p>
             </div>
 
-            {{-- The text, colored, drawn over a textarea whose own text is clear, so typing is the browser's own. --}}
-            <div class="lv-editor" x-ref="editor" x-show="isText()" @if (! isset($open['text'])) x-cloak @endif>
-                <div class="lv-editor-theirs" x-ref="theirs" aria-hidden="true"></div>
-                <div class="lv-editor-mark" x-ref="mark" aria-hidden="true" hidden><pre></pre></div>
-                <textarea
-                    x-ref="text"
-                    x-model="draft"
-                    wrap="off"
-                    spellcheck="false"
-                    autocapitalize="off"
-                    autocomplete="off"
-                    @readonly(! $may['update'])
-                    x-bind:aria-label="open ? `Contents of ${open.name}` : 'Contents'"
-                    x-on:input="typed()"
-                    x-on:scroll="scrolled()"
-                ></textarea>
-                <pre x-ref="paint" aria-hidden="true"></pre>
-                <div class="lv-editor-gutter" aria-hidden="true"><pre x-ref="gutter"></pre></div>
+            {{-- The text, and what somebody else has done to it meanwhile, in one height (files.css). --}}
+            <div class="lv-editor-room" x-show="isText()" x-bind:class="{ 'lv-editor-under': onTop }" @if (! isset($open['text'])) x-cloak @endif>
+                {{-- Colored, and drawn over a textarea whose own text is clear, so typing is the browser's own. --}}
+                <div class="lv-editor" x-ref="editor">
+                    <div class="lv-editor-theirs" x-ref="theirs" aria-hidden="true"></div>
+                    <div class="lv-editor-mark" x-ref="mark" aria-hidden="true" hidden><pre></pre></div>
+                    <textarea
+                        x-ref="text"
+                        x-model="draft"
+                        wrap="off"
+                        spellcheck="false"
+                        autocapitalize="off"
+                        autocomplete="off"
+                        @readonly(! $may['update'])
+                        x-bind:aria-label="open ? `Contents of ${open.name}` : 'Contents'"
+                        x-on:input="typed()"
+                        x-on:scroll="scrolled()"
+                    ></textarea>
+                    <pre x-ref="paint" aria-hidden="true"></pre>
+                    <div class="lv-editor-gutter" aria-hidden="true"><pre x-ref="gutter"></pre></div>
+                </div>
+
+                {{--
+                    What somebody else has done to the open file since it was opened (news.js): who, when and to which lines, then what
+                    that means for what its reader has typed, with a press that leads to those lines one after another. Where both
+                    changed the same line, both are under it, of many such lines the first in sight and the rest scrolled to there, and
+                    the press takes the other's. It is there from the first frame, with nothing in it and no room taken, so what it says
+                    is read out as it comes.
+
+                    It takes its room from the last of the lines in sight, so nothing moves as it comes. Only for somebody who types below
+                    1056px it is over the text, and stays in sight under the bar (files.js, steady). Its parts are shown by a class, not by
+                    x-show, which does it a frame later: the line they type in would jump meanwhile.
+                --}}
+                <div class="lv-files-news" x-bind:class="{ 'lv-files-says-so': said() }">
+                    <p role="status"><span><span x-text="said()?.says"></span> <span class="lv-secondary" x-text="said()?.means"></span></span></p>
+                    <dl class="lv-pairs lv-files-off" x-bind:class="{ 'lv-files-off': ! both().length }">
+                        <template x-for="row in both()" x-bind:key="row.name">
+                            <div>
+                                <dt x-text="row.name"></dt>
+                                <dd x-bind:class="row.none ? 'lv-helper' : 'lv-mono'" x-text="row.none || row.text"></dd>
+                            </div>
+                        </template>
+                    </dl>
+                    <button type="button" class="lv-btn lv-btn-sm lv-btn-second lv-files-off" x-bind:class="{ 'lv-files-off': ! said() || both().length || ! nextMark() }" x-on:click="goToMark()" x-text="`Go to line ${nextMark()}`"></button>
+                    <button type="button" class="lv-btn lv-btn-sm lv-btn-second lv-files-off" x-bind:class="{ 'lv-files-off': ! both().length }" x-on:click="useTheirs()" x-text="uses()"></button>
+                </div>
             </div>
 
             {{-- What is done to the open file or folder, where its panel is narrow: under it, so its name has the head to itself. --}}
             @if ($has['update'] || $may['read'] || $has['remove'])
                 <div class="lv-files-foot" x-show="(open || path.length) && ! renaming && ! asking" @if (! $open && ! $path) x-cloak @endif>
                     @if ($has['update'])
-                        <button type="button" class="lv-btn lv-btn-sm lv-btn-second" x-show="! news?.gone" @disabled(! $may['update']) x-bind:aria-disabled="right.busy" x-on:click="startRename()">Rename</button>
+                        <button type="button" class="lv-btn lv-btn-sm lv-btn-second" @disabled(! $may['update']) x-bind:aria-disabled="right.busy || !! news?.gone" x-on:click="startRename()">Rename</button>
                     @endif
                     @if ($may['read'])
                         <button type="button" class="lv-btn lv-btn-sm lv-btn-second" x-show="open ? isText() : may.pack" @if ($open ? $other : ! $may['pack']) x-cloak @endif x-bind:aria-disabled="right.busy" x-on:click="download()">Download</button>
                     @endif
                     @if ($has['remove'])
-                        <button type="button" class="lv-btn lv-btn-sm lv-btn-second" x-show="! news?.gone" @disabled(! $may['remove']) x-bind:aria-disabled="right.busy" x-on:click="asking = 'delete'">Delete</button>
+                        <button type="button" class="lv-btn lv-btn-sm lv-btn-second" @disabled(! $may['remove']) x-bind:aria-disabled="right.busy || !! news?.gone" x-on:click="asking = 'delete'">Delete</button>
                     @endif
                 </div>
             @endif

@@ -7,6 +7,12 @@
  * What the server has no room for isn't begun, and what is bigger than the browser takes here is turned away. Both are said
  * once the rest is there, as they are what is left to do then. What didn't arrive is sent again by a press, and not by itself:
  * it would go over whatever has its name by then, which somebody may have changed since.
+ *
+ * Each has its row in its folder's list from the start, where its name puts it, with how much of it is here where its size will
+ * be, so nothing in the list moves as they arrive. One that doesn't arrive keeps its row for as long as that is said.
+ *
+ * There may be thousands, each with something new to say many times a second. So all that is said of them is worked out a few
+ * times a second (look), from a list that Alpine doesn't watch.
  */
 
 import { bytes, clock, counted } from './says.js';
@@ -25,8 +31,31 @@ const quit = new WeakSet();
 const over = new WeakSet();
 const waits = new Set();
 
+/** What isn't in the uploader's queue yet, as it makes the empty folders sent with it first. */
+let begun = [];
+
+/** How often what is on its way is looked at, in milliseconds, and the next time. */
+const STEP = 150;
+let next = 0;
+
+/** A list that Alpine leaves alone, by the mark it goes by itself: Pelican's window, which is hidden, would draw a row for each file in it, and go through them all as each is put there. */
+const unwatched = (list) => Object.defineProperty(list, '__v_skip', { value: true });
+
 /** A folder's way as it is said, with a slash at its end. */
 const into = (path) => path.replace(/\/?$/, '/');
+
+/** A file's own way from the top of its server, "/plugins/Homes/config.yml", put together once, as each step of each asks for all of them. */
+const ways = new WeakMap();
+export const wayOf = (one) => {
+    if (!ways.has(one)) ways.set(one, `/${one.basePath}/${one.path ?? ''}/${one.name}`.replace(/\/+/g, '/'));
+    return ways.get(one);
+};
+
+/** What its row in a folder's list goes by (where, "/plugins/"): its name, or that of the folder it goes further into, with a slash, "Homes/"; or '' where it has none there. */
+const rowIn = (one, where) => {
+    const way = wayOf(one);
+    return way.startsWith(where) ? way.slice(where.length).match(/^[^/]+\/?/)[0] : '';
+};
 
 /** Whether some of them ended otherwise than by a press on Stop, and can be sent again. */
 const lost = ({ rest, stopped }) => rest.length > 0 && !stopped;
@@ -49,16 +78,17 @@ const without = ({ files, free, whole }) => {
 const store = {
     /** Whether the uploader is there to be asked: on a page just loaded, it starts after what asks it. */
     linked: false,
-    /** What isn't in the uploader's queue yet, as it makes the empty folders sent with it first. */
-    begun: [],
+    /** Goes on by one as what is on its way is looked at: what is said of that follows this, and is as it was until then. */
+    step: 0,
     /** By a server's uuid: what came of the last that were sent to it, what of those now on their way isn't sent, and how big one may be. */
     past: {},
     kept: {},
     limits: {},
 
     link() {
-        this.linked = false;
-        setTimeout(() => (this.linked = true));
+        // One kept from the page before is there at once.
+        this.linked = !!document.querySelector('[x-data^="fileUploader("]')?._x_dataStack;
+        if (!this.linked) setTimeout(() => (this.linked = true));
     },
 
     uploader() {
@@ -68,9 +98,16 @@ const store = {
 
     /** Those on their way to a server now, or to any, until it is told what came of them all. */
     going(server = null) {
-        const begun = new Set(this.begun.map(({ file }) => file));
-        const queue = (this.uploader()?.queue ?? []).filter(({ file }) => !begun.has(file));
-        return [...queue, ...this.begun].filter((one) => !one.gone && !quit.has(one.file) && (server === null || one.serverUuid === server));
+        const begins = new Set(begun.map(({ file }) => file));
+        const queue = this.step ? (this.uploader()?.queue ?? []) : [];
+        return [...queue.filter(({ file }) => !begins.has(file)), ...begun].filter((one) => !one.gone && !quit.has(one.file) && (server === null || one.serverUuid === server));
+    },
+
+    /** Looks at what is on its way: now, and from then on every few moments for as long as any is. */
+    look() {
+        clearTimeout(next);
+        this.step += 1;
+        next = this.going().length ? setTimeout(() => this.look(), STEP) : 0;
     },
 
     /**
@@ -104,6 +141,50 @@ const store = {
             turns: big.length > 1 ? 'them' : !big.length ? '' : /\.(zip|mcworld)$/i.test(big[0].name) ? 'world' : 'it',
             head: seen ? '' : gone ? ['', some(rest), " didn't arrive"] : came.length && !stopped ? ['', `Uploaded ${some(came)}`, ''] : '',
         };
+    },
+
+    /**
+     * What the rows of a folder say of them, by what each goes by (rowIn): how much is here, or that it isn't, for as long as the
+     * strip says so and wasn't told to stop. One that has landed has its row until the folder has been read with it (read).
+     */
+    rows(server, where) {
+        const rows = {};
+        const says = (one, here, { waits = false, lost = false }) => {
+            const name = rowIn(one, where);
+            if (!name) return;
+            const row = (rows[name] ??= { size: 0, here: 0, waits: false, lost: false });
+            // One with nothing in it counts too.
+            const size = one.size || 1;
+            row.size += size;
+            row.here += size * here;
+            row.waits ||= waits;
+            row.lost ||= lost;
+        };
+        for (const one of this.going(server)) {
+            const lost = one.status === 'error';
+            says(one, one.landed ? 100 : one.progress, { waits: !lost && !one.read, lost });
+        }
+        const { landed = [], away = [] } = this.past[server] ?? {};
+        landed.forEach((one) => says(one, 100, { waits: true }));
+        away.forEach((one) => says(one, 0, { lost: true }));
+        return Object.fromEntries(
+            Object.entries(rows)
+                .filter(([, { waits, lost }]) => waits || lost)
+                .map(([name, { size, here, waits }]) => [name, { says: waits ? `${Math.floor(here / size)}%` : 'Not here', lost: !waits }]),
+        );
+    },
+
+    /** How many have landed in a folder, or further in, since it was read. */
+    landed(server, where) {
+        return [...this.going(server).filter(({ landed, read }) => landed && !read), ...(this.past[server]?.landed ?? [])].filter((one) => rowIn(one, where)).length;
+    },
+
+    /** A folder has been read, with those in it that are so (is): each has the row that any other has from then on, or none where it has gone again. */
+    read(server, where, is) {
+        const isRead = (one) => !!one.landed && !!rowIn(one, where) && is(one, rowIn(one, where));
+        for (const one of this.going(server)) if (!one.read && isRead(one)) one.read = true;
+        const past = this.past[server];
+        if (past?.landed.some(isRead)) past.landed = past.landed.filter((one) => !isRead(one));
     },
 
     /** How much room a server has for more, once those on their way are there: free is as its page last heard, or null where there is no end to it, as is the whole of its storage. */
@@ -162,18 +243,21 @@ const store = {
         let asks = null;
         Object.assign(uploader, {
             liveryTells: true,
+            queue: unwatched([...uploader.queue]),
             enqueue: async (those, confirmed) => {
                 const queued = enqueue.call(uploader, those, confirmed);
                 uploader.minimized = true;
                 if (uploader.confirming) return;
                 const files = new Set(those.files.map(({ file }) => file));
-                this.begun.push(...those.files.map((one) => ({ ...one, name: one.file.name, size: one.file.size, progress: 0 })));
+                begun = begun.concat(those.files.map((one) => ({ ...one, name: one.file.name, size: one.file.size, progress: 0 })));
+                this.look();
                 await queued;
-                this.begun = this.begun.filter(({ file }) => !files.has(file));
+                begun = begun.filter(({ file }) => !files.has(file));
             },
-            upload: (one) => {
+            upload: async (one) => {
                 asks = one.file;
-                return upload.call(uploader, one);
+                await upload.call(uploader, one);
+                if (one.status === 'complete') one.landed = Date.now();
             },
             fetchUploadUrl: async (server) => {
                 const file = asks;
@@ -186,7 +270,11 @@ const store = {
                 for (const server of new Set(those.map(({ serverUuid }) => serverUuid))) this.told(server, those.filter(({ serverUuid }) => serverUuid === server));
                 uploader.close();
             },
-            close: () => uploader.busy || uploader.confirming || close.call(uploader),
+            close: () => {
+                if (uploader.busy || uploader.confirming) return;
+                close.call(uploader);
+                uploader.queue = unwatched([]);
+            },
             guardUnload() {},
         });
     },
@@ -200,9 +288,10 @@ const store = {
             over.add(one.file);
             one.gone = true;
         }
-        const those = (which) => batch.filter(which).map(({ file, path, basePath, name, size }) => ({ file, path, basePath, name, size }));
+        const those = (which) => batch.filter(which).map(({ file, path, basePath, name, size, landed }) => ({ file, path, basePath, name, size, landed }));
         const failed = (one) => one.status !== 'complete';
         const full = those((one) => failed(one) && FULL.test(one.error));
+        const stopped = batch.some(({ file }) => quit.has(file));
         const past = {
             to: new Set(batch.map(({ basePath }) => basePath)).size === 1 ? into(batch[0].basePath) : '',
             at: clock(),
@@ -210,10 +299,14 @@ const store = {
             rest: those((one) => failed(one) && !one.tooLarge && !FULL.test(one.error)),
             big: [...big, ...those((one) => failed(one) && one.tooLarge)],
             none: full.length ? { files: full, free: null } : none,
-            stopped: batch.some(({ file }) => quit.has(file)),
+            stopped,
             seen: false,
+            // Those whose rows are still what the list says of an upload: landed since their folder was read, and not here.
+            landed: those((one) => !failed(one) && !one.read),
+            away: stopped ? [] : those(failed),
         };
         if (past.came.length || past.rest.length || past.big.length || past.none) this.past[server] = past;
+        this.look();
         window.dispatchEvent(new CustomEvent('livery-uploaded', { detail: { server, came: past.came, rest: past.rest } }));
     },
 
@@ -231,6 +324,7 @@ const store = {
         }
         if (this.going(server).every(({ status }) => status === 'complete')) this.told(server, those);
         else waits.add(server);
+        this.look();
     },
 
     /** So many are asked about first, as they are seldom meant: a whole game's folder, for the one thing in it. */

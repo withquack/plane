@@ -101,6 +101,11 @@
     display: none;
 }
 
+/* What comes and goes by a class does so in the same frame as what is said beside it. With x-show it is one later. */
+.lv-files .lv-files-off.lv-files-off {
+    display: none;
+}
+
 @media (pointer: coarse) {
     .lv-files-mouse {
         display: none;
@@ -154,13 +159,6 @@
         display: none;
     }
 
-    /* And so is what somebody else has done to the open file, over its text. */
-    .lv-files-news {
-        position: sticky;
-        top: 3rem;
-        z-index: 1;
-        background: #262626;
-    }
 }
 
 /*
@@ -234,7 +232,7 @@
         line-height: 1.25rem;
         letter-spacing: 0.16px;
 
-        & > .lv-files-phone {
+        & > .lv-files-phone:not(.lv-files-off) {
             display: inline-flex;
         }
 
@@ -356,7 +354,8 @@
 
 /*
  * A row: 40px with its hairline, which belongs to the row below it, and as much more as its name takes further lines. Its size
- * is set from the right. That and its day have a column as wide as the longest there is, so the name has the rest.
+ * is set from the right. That and its day have a column as wide as the longest there is, so the name has the rest, and as many
+ * lines whatever is said in the place of its size.
  */
 .lv-files-row {
     --line: 1px;
@@ -364,7 +363,7 @@
 
     display: grid;
     flex: none;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) 4rem;
     align-items: center;
     column-gap: 0.75rem;
     width: 100%;
@@ -389,6 +388,12 @@
         background: #333333;
         box-shadow: inset 1px 0 0 #ff9c20;
     }
+
+    /* On its way up, or gone: there is nothing to open. */
+    &[aria-disabled="true"] {
+        color: #a8a8a8;
+        cursor: default;
+    }
 }
 
 @media (min-width: 42rem) {
@@ -402,7 +407,7 @@
     }
 }
 
-button.lv-files-row:hover {
+button.lv-files-row:not([aria-disabled="true"]):hover {
     background: #333333;
 }
 
@@ -548,10 +553,25 @@ button.lv-files-row:focus-visible {
     }
 }
 
-/* How much of its storage is in use, and what takes the most of it, are a paragraph each. */
+/* How much of its storage is in use, and what takes the most of it, are a paragraph each. The second has two in one place while that is measured. */
 .lv-files-most {
     display: grid;
     gap: 0.25rem;
+}
+
+.lv-files-swap {
+    display: grid;
+    overflow-wrap: anywhere;
+    text-wrap: pretty;
+
+    & > * {
+        grid-area: 1 / 1;
+        min-width: 0;
+    }
+
+    & > .lv-files-unsaid {
+        visibility: hidden;
+    }
 }
 
 .lv-files-fault {
@@ -560,7 +580,23 @@ button.lv-files-row:focus-visible {
     border-bottom: 1px solid #393939;
 }
 
-/* What somebody else has done to the open file: no room is taken until there is something to say. */
+/*
+ * The text of the open file, and what somebody else has done to it since it was opened, in one height: that takes its room from
+ * the last lines in sight, so neither a line nor what there is to press under it moves as it comes and goes. However much it is,
+ * five lines of the text are there.
+ */
+.lv-editor-room {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+
+    & > .lv-editor {
+        min-height: 100px;
+    }
+}
+
+/* No room is taken until there is something to say. */
 .lv-files-news {
     display: flex;
     flex: none;
@@ -577,10 +613,13 @@ button.lv-files-row:focus-visible {
         text-wrap: pretty;
     }
 
-    /* Both of a line that both changed, each on four lines at most. */
+    /* Both of a line that both changed, each on four lines at most. Of more of those than there is room for, the rest are scrolled to. */
     & > dl {
         row-gap: 0.25rem;
         width: 100%;
+        max-height: max(4.5rem, 50dvh - 14rem);
+        overflow-y: auto;
+        overscroll-behavior: contain;
 
         & > div {
             display: contents;
@@ -598,16 +637,12 @@ button.lv-files-row:focus-visible {
             }
         }
     }
-
-    & > .lv-files-off {
-        display: none;
-    }
 }
 
 .lv-files-says-so {
     row-gap: 0.5rem;
     padding: 0.75rem 1rem 0.6875rem;
-    border-bottom: 1px solid #393939;
+    border-top: 1px solid #393939;
 
     /* As tall as the button beside it, which not all it says has. */
     & > p {
@@ -787,17 +822,48 @@ button.lv-files-row:focus-visible {
     font-style: italic;
 }
 
-/* Below 1056px the panels have no height to share: a whole number of lines, as many as the window has room for. */
+/*
+ * Below 1056px the panels have no height to share, so the text and what is said of it have one of their own: a whole number of
+ * lines, as many as the window has room for. Said to somebody who types there, it is over the text and leaves that its height, in
+ * sight under the bar, as a phone's keyboard covers what is further down.
+ */
 @media (max-width: 65.99rem) {
-    .lv-editor {
+    .lv-editor-room {
+        --lv-text: calc(round(down, max(16rem, 100dvh - 256px), 20px) + 24px);
+
         flex: none;
-        height: calc(round(down, max(16rem, 100dvh - 256px), 20px) + 24px);
+        min-height: var(--lv-text);
+
+        & > .lv-files-news > dl {
+            max-height: max(7.5rem, 20dvh);
+        }
+    }
+
+    .lv-editor-under {
+        flex-direction: column-reverse;
+
+        & > .lv-editor {
+            flex: none;
+            height: var(--lv-text);
+        }
+
+        & > .lv-files-news {
+            position: sticky;
+            top: 3rem;
+            z-index: 1;
+            background: #262626;
+        }
+
+        & > .lv-files-says-so {
+            border-top: 0;
+            border-bottom: 1px solid #393939;
+        }
     }
 }
 
 @media (max-width: 41.99rem) {
-    .lv-editor {
-        height: calc(round(down, max(12rem, 100dvh - 224px), 20px) + 24px);
+    .lv-editor-room {
+        --lv-text: calc(round(down, max(12rem, 100dvh - 224px), 20px) + 24px);
     }
 
     /* A row is 48px. Its columns' names go, as a size says what it is, and leave the line that parts the list from the strip. */
