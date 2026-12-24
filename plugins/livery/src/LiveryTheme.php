@@ -10,6 +10,7 @@ use App\Filament\Admin\Widgets\SupportWidget;
 use App\Filament\Admin\Widgets\UpdateWidget;
 use App\Models\Mount;
 use App\Models\Server;
+use Composer\InstalledVersions;
 use Filament\Actions\Action;
 use Filament\Enums\UserMenuPosition;
 use Filament\Facades\Filament;
@@ -238,10 +239,12 @@ class LiveryTheme implements HasTheme
         return 'plugins/livery/resources/css/livery.css';
     }
 
-    /** Which scripts a page comes with, as what was built and what is at its end: another in a tab open since before they changed (fresh.blade.php). */
+    /** Which scripts a page comes with, as what was built, Filament's and Livewire's own, and what is in its frame and at its end: another in a tab open since before they changed (fresh.blade.php). */
     private static function version(): string
     {
-        return substr(md5(app(Vite::class)->manifestHash() . implode(array_map(fn (string $once) => md5_file(view("livery::$once")->getPath()), self::ONCE))), 0, 12);
+        $views = ['filament-panels::components.layout.base', ...array_map(fn (string $once) => "livery::$once", self::ONCE)];
+
+        return substr(md5(app(Vite::class)->manifestHash() . InstalledVersions::getVersion('filament/filament') . InstalledVersions::getVersion('livewire/livewire') . implode(array_map(fn (string $view) => md5_file(view($view)->getPath()), $views))), 0, 12);
     }
 
     /**

@@ -2083,6 +2083,14 @@ select.lv-field {
     }
 }
 
+/* On a phone Network's two stand one under the other, whatever they say: on one line until the first came, or while both
+   were short, they had the row change its height. Each has the room of its longest. */
+@media (max-width: 41.99rem) {
+    .lv-figure-now > span:has(> i) > [data-value] {
+        min-width: 8ch;
+    }
+}
+
 @media (min-width: 42rem) {
     .lv-figure-name {
         line-height: 1.25rem;

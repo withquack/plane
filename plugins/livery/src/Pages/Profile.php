@@ -10,6 +10,7 @@ use Filament\Auth\MultiFactor\MultiFactorChallenge;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Components\Tabs\Tab;
@@ -140,6 +141,12 @@ class Profile extends EditProfile
                 // would turn only Pelican's half of each page.
                 if ($component instanceof Select && $component->getName() === 'language') {
                     $component->hidden();
+                }
+
+                // Who they are is in its fields as the page is drawn, not once its scripts have started. Filament writes
+                // an attribute as it is given.
+                if ($component instanceof TextInput && in_array($component->getName(), ['username', 'email'], true)) {
+                    $component->extraInputAttributes(fn (TextInput $component) => ['value' => e($component->getState())], merge: true);
                 }
 
                 if (is_object($component) && method_exists($component, 'getDefaultChildComponents') && is_array($children = $component->getDefaultChildComponents())) {

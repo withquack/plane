@@ -1350,6 +1350,13 @@ html {
     display: none;
 }
 
+/* The tabs have their room before the script that works them is there: left out until then, as Filament has them, they
+   moved all under them as they came. */
+.fi-sc-tabs:not(.lv-sections) > .fi-tabs[x-cloak] {
+    display: flex !important;
+    visibility: hidden;
+}
+
 .fi-sc-tabs.fi-vertical > .fi-sc-tabs-tab {
     flex: 1;
     min-width: 0;
@@ -1535,6 +1542,12 @@ select.fi-select-input,
 
 div.fi-select-input {
     padding: 0;
+}
+
+/* As tall before the script it needs is there, while it is empty or says it is loading: 4px lower, it moved all under it. */
+div.fi-select-input,
+.fi-input-wrp .fi-async-component-loading {
+    min-height: 2.5rem;
 }
 
 select.fi-select-input,

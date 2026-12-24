@@ -49,6 +49,7 @@
     use QuackHost\Livery\Fix;
     use QuackHost\Livery\Login;
     use QuackHost\Livery\NewServer;
+    use QuackHost\Livery\Pages\ServerFiles;
     use QuackHost\Livery\Pages\ServerSettings;
     use QuackHost\Livery\People;
     use QuackHost\Livery\Power;
@@ -94,6 +95,15 @@
         $new => 'stopped',
         default => null,
     };
+
+    // What its figures say before their script does (console.js), in its words: the disk's, as its machine last had it, and of
+    // a server that is down that the others are nothing.
+    $offline = $standing !== null || ($server->status === null && $status->isOffline());
+    $size = fn (int $bytes) => $bytes ? str_replace(' ', "\u{00A0}", ServerFiles::bytes($bytes)) : '0';
+    $of = fn (int $used, int $mebibytes) => $size($used) . ($mebibytes ? ' of ' . $size($mebibytes * 1024 ** 2) : '');
+    $says = $offline ? ['cpu' => '0%', 'memory' => $of(0, (int) $server->memory), 'network' => "0\u{00A0}bps"] : [];
+    $used = (int) ($now['disk_bytes'] ?? 0);
+    $share = $server->disk ? min(100, 100 * $used / ($server->disk * 1024 ** 2)) : 0;
 
     // Where Backups stays open meanwhile, it says how far a restore has got.
     $backups = $server->status === ServerState::RestoringBackup ? Standing::way(ListBackups::class) : null;
@@ -289,7 +299,7 @@
             class="lv-figures"
             data-memory="{{ (int) $server->memory * 1024 * 1024 }}"
             data-disk="{{ (int) $server->disk * 1024 * 1024 }}"
-            data-disk-now="{{ (int) ($now['disk_bytes'] ?? 0) }}"
+            data-disk-now="{{ $used }}"
             wire:ignore
         >
             @foreach (($ticks ? ['ticks' => 'Tick time'] : []) + ['cpu' => 'Processor', 'memory' => 'Memory', 'network' => 'Network'] as $figure => $name)
@@ -307,10 +317,10 @@
                         </span>
                         <span class="lv-figure-now">
                             @if ($figure === 'network')
-                                <span><i></i><span>In</span><span data-value>…</span></span>
-                                <span><i class="lv-figure-out"></i><span>Out</span><span data-value>…</span></span>
+                                <span><i></i><span>In</span><span data-value>{{ $says[$figure] ?? '…' }}</span></span>
+                                <span><i class="lv-figure-out"></i><span>Out</span><span data-value>{{ $says[$figure] ?? '…' }}</span></span>
                             @else
-                                <span data-value>…</span>
+                                <span data-value>{{ $says[$figure] ?? '…' }}</span>
                             @endif
                         </span>
                     </figcaption>
@@ -347,9 +357,9 @@
             <figure data-figure="disk">
                 <figcaption>
                     <span class="lv-figure-name"><span class="lv-figure-title">Disk</span> <span class="lv-figure-when"></span></span>
-                    <span class="lv-figure-now"><span data-value>…</span></span>
+                    <span class="lv-figure-now"><span data-value>{{ $of($used, (int) $server->disk) }}</span></span>
                 </figcaption>
-                <div class="lv-figure-bar"><span><span></span></span></div>
+                <div class="lv-figure-bar"><span><span @class(['lv-figure-full' => $share >= 90, 'lv-figure-soon' => $share >= 70 && $share < 90]) style="width: {{ $share }}%"></span></span></div>
             </figure>
             <p id="figures-keys" class="fi-sr-only">Shift and the arrow keys select a stretch. Enter zooms in on it, and Escape zooms out.</p>
         </div>
@@ -365,7 +375,7 @@
                 login: @js(Login::asks($server)),
                 starts: @js($mayStart),
                 ticks: @js($standing ? null : ($ticks['address'] ?? null)),
-                offline: @js($standing !== null || ($server->status === null && $status->isOffline())),
+                offline: @js($offline),
                 running: @js(! $standing && $status === ContainerStatus::Running),
                 logs: @js(user()?->can(SubuserPermission::FileRead, $server) && user()->can(SubuserPermission::FileReadContent, $server) ? config("livery.games.{$server->egg->uuid}.logs") : null),
                 started: @js(! $standing && ($now['uptime'] ?? 0) > 0 ? (int) now()->subMillis((int) $now['uptime'])->valueOf() : null),

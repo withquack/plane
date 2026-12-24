@@ -13,6 +13,7 @@
     use Filament\Support\Facades\FilamentView;
     use Filament\View\PanelsRenderHook;
     use Illuminate\Support\Facades\Vite;
+    use Livewire\Livewire;
 
     $renderHookScopes = $livewire?->getRenderHookScopes();
 
@@ -169,6 +170,12 @@
             </script>
         @endif
 
+        {{-- livery: Livewire puts its styles and its script into pages that answer 200 alone. An error's page has a menu too,
+             the account's or Log in's, and neither opened. --}}
+        @if (view()->shared('liveryError'))
+            @livewireStyles
+        @endif
+
         {{ FilamentView::renderHook(PanelsRenderHook::HEAD_END, scopes: $renderHookScopes) }}
     </head>
 
@@ -189,24 +196,98 @@
             for (const font of ['300 1em "IBM Plex Sans"', '400 1em "IBM Plex Sans"', '600 1em "IBM Plex Sans"', '400 1em "IBM Plex Mono"']) document.fonts.load(font)
         </script>
 
+        {{-- livery: a page is there before its scripts are, on a slow phone by a second. What is pressed, typed or ticked
+             meanwhile is kept, and done once they have started: a press did nothing, a form loaded the page anew, and what
+             was typed went. Of presses only the last counts, as one that does nothing is often made again. What the
+             browser does by itself, such as following a link, it does at once. The rows of a list whose script draws it
+             again (data-first-draw) are gone by then, and what was pressed on one is done to what stands in its place. --}}
+        <script data-navigate-once @if (filled($cspNonce)) nonce="{{ $cspNonce }}" @endif>
+            {
+                const early = new AbortController()
+                const heard = { capture: true, signal: early.signal }
+                const written = new Map()
+                let last
+                let press = null
+
+                const now = (one, { event, wide } = {}) => one.isConnected ? one : wide === innerWidth ? document.elementFromPoint(event.pageX - scrollX, event.pageY - scrollY) : null
+                const waits = (form) => [...form.attributes].some(({ name }) => /^(wire:|x-on:|@)submit/.test(name))
+
+                addEventListener('click', (event) => {
+                    const button = event.target.closest('button')
+                    const sends = button?.type === 'submit' && button.form && ! waits(button.form)
+                    last = { event, wide: innerWidth }
+                    press = sends || event.target.closest('a[href]:not([href^="#"]), summary, label, input, select, textarea') ? null : last
+                }, heard)
+
+                addEventListener('submit', (event) => {
+                    if (! waits(event.target)) return
+                    event.preventDefault()
+                    if (! event.submitter) press = { event }
+                }, heard)
+
+                addEventListener('input', ({ target }) => written.set(target, { was: ['checkbox', 'radio'].includes(target.type) ? target.checked : target.value, last }), heard)
+
+                document.addEventListener('livewire:initialized', () => {
+                    early.abort()
+
+                    for (const [field, { was, last }] of written) {
+                        if (typeof was === 'boolean') {
+                            const there = now(field, last)
+                            const box = there?.closest('label')?.control ?? there
+                            if (box?.checked === ! was) box.click()
+                        } else if (field.value !== was) {
+                            field.value = was
+                            for (const type of ['input', 'change']) field.dispatchEvent(new Event(type, { bubbles: true }))
+                        }
+                    }
+
+                    // Once what was written has been taken in, as a button may be out of use until then.
+                    if (press) setTimeout(() => {
+                        const { event } = press
+                        if (event.type === 'submit') return event.target.requestSubmit()
+                        const there = now(event.target, press)
+                        for (const type of event.detail ? ['mousedown', 'mouseup', 'click'] : ['click']) there?.dispatchEvent(new MouseEvent(type, event))
+                    })
+                }, { once: true })
+            }
+        </script>
+
         {{ FilamentView::renderHook(PanelsRenderHook::BODY_START, scopes: $renderHookScopes) }}
 
         {{ $slot }}
 
         @livewire(Notifications::class)
 
+        {{-- livery: the admin side's list stands at the open page from the first frame, where Filament scrolls it once its
+             scripts have started. --}}
+        @if (filament()->getId() === 'admin')
+            <script data-navigate-once @if (filled($cspNonce)) nonce="{{ $cspNonce }}" @endif>
+                {
+                    const open = document.querySelector('.fi-main-sidebar .fi-sidebar-item.fi-active')
+                    if (open?.offsetParent) open.closest('.fi-sidebar-nav').scrollTo(0, open.offsetTop - innerHeight / 2)
+                }
+            </script>
+        @endif
+
         {{-- livery: all there is to see has been read here. --}}
         <span id="lv-end" hidden></span>
 
         {{ FilamentView::renderHook(PanelsRenderHook::SCRIPTS_BEFORE, scopes: $renderHookScopes) }}
 
-        {{-- livery: Filament's client for live broadcasts stays out where none are sent, as on Pelican: 21 KB that every
-             first visit fetched and ran before anything on the page could be pressed. --}}
-        @if (blank(config('filament.broadcasting.echo')))
-            @php
-                collect(FilamentAsset::getScripts(['filament/filament']))->first(fn ($script) => $script->getId() === 'echo')?->loadedOnRequest()
-            @endphp
-        @endif
+        {{-- livery: the styles are fetched first, and then the scripts, twice their size, so a page is there a third of a
+             second sooner on a slow phone. Filament's client for live broadcasts stays out where none are sent, as on
+             Pelican: 21 KB that every first visit fetched and ran before anything on the page could be pressed. --}}
+        @php
+            foreach (FilamentAsset::getScripts() as $script) {
+                $script->extraAttributes([...$script->getExtraAttributes(), 'fetchpriority' => 'low']);
+
+                if ($script->getId() === 'echo' && blank(config('filament.broadcasting.echo'))) {
+                    $script->loadedOnRequest();
+                }
+            }
+
+            Livewire::useScriptTagAttributes(['fetchpriority' => 'low']);
+        @endphp
 
         @filamentScripts(withCore: true)
 
@@ -232,5 +313,10 @@
         {{ FilamentView::renderHook(PanelsRenderHook::SCRIPTS_AFTER, scopes: $renderHookScopes) }}
 
         {{ FilamentView::renderHook(PanelsRenderHook::BODY_END, scopes: $renderHookScopes) }}
+
+        {{-- livery: as in the head. --}}
+        @if (view()->shared('liveryError'))
+            @livewireScripts
+        @endif
     </body>
 </html>

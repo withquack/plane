@@ -29,8 +29,8 @@
                     <form class="lv-panel-body" novalidate wire:submit="rename">
                             <div class="lv-line">
                                 <label for="server-name" class="fi-sr-only">Server name</label>
-                                <input id="server-name" class="lv-field" wire:model="name" maxlength="{{ ServerSettings::NAME_LENGTH }}" autocomplete="off" aria-describedby="name-hint" aria-invalid="{{ $fault('name') ? 'true' : 'false' }}" />
-                                <button type="submit" class="lv-btn lv-btn-main" x-data x-bind:aria-disabled="! $wire.name.trim() || $wire.name.trim() === @js($server->name)" wire:loading.attr="aria-disabled" wire:target="rename">Save</button>
+                                <input id="server-name" class="lv-field" wire:model="name" value="{{ $name }}" maxlength="{{ ServerSettings::NAME_LENGTH }}" autocomplete="off" aria-describedby="name-hint" aria-invalid="{{ $fault('name') ? 'true' : 'false' }}" />
+                                <button type="submit" class="lv-btn lv-btn-main" x-data aria-disabled="{{ in_array(trim($name), ['', $server->name], true) ? 'true' : 'false' }}" x-bind:aria-disabled="! $wire.name.trim() || $wire.name.trim() === @js($server->name)" wire:loading.attr="aria-disabled" wire:target="rename">Save</button>
                             </div>
                         <p id="name-hint" @class(['lv-helper', 'lv-wrong' => $fault('name')])>{{ $fault('name') ?: 'Only you and your staff see it.' . ($minecraft ? ' Players see the message of the day.' : '') }}</p>
                     </form>
@@ -64,7 +64,7 @@
                                         <label for="image" class="lv-label">{{ $imageName }}</label>
                                         <select id="image" class="lv-field" wire:model="image" @disabled(! $may(May::StartupDockerImage) || $waiting)>
                                             @foreach ($images as $name => $one)
-                                                <option value="{{ $one }}">{{ $name }}</option>
+                                                <option value="{{ $one }}" @selected($one === $image)>{{ $name }}</option>
                                             @endforeach
                                         </select>
                                     </div>
@@ -74,7 +74,7 @@
                                         <label for="startup" class="lv-label">How it starts</label>
                                         <select id="startup" class="lv-field" wire:model="startup" @disabled(! $may(May::StartupUpdate) || $waiting)>
                                             @foreach ($startups as $name => $one)
-                                                <option value="{{ $one }}">{{ $name }}</option>
+                                                <option value="{{ $one }}" @selected($one === $startup)>{{ $name }}</option>
                                             @endforeach
                                         </select>
                                     </div>
@@ -85,22 +85,23 @@
                                         $id = "variable-$one->variable_id";
                                         $wrong = $faults['variables'][$one->variable_id] ?? '';
                                         $off = ! $this->editable($one) || $waiting;
+                                        $value = $values[$one->variable_id] ?? '';
                                     @endphp
                                     <div wire:key="{{ $id }}">
                                         <label for="{{ $id }}" class="lv-label">{{ $one->variable->name }}</label>
                                         @if ($type === StartupVariableType::Select)
                                             <select id="{{ $id }}" class="lv-field" wire:model="values.{{ $one->variable_id }}" aria-describedby="{{ $id }}-hint" @disabled($off)>
                                                 @foreach ($options as $option)
-                                                    <option value="{{ $option }}">{{ $option }}</option>
+                                                    <option value="{{ $option }}" @selected((string) $option === $value)>{{ $option }}</option>
                                                 @endforeach
                                             </select>
                                         @elseif ($type === StartupVariableType::Toggle)
                                             <select id="{{ $id }}" class="lv-field" wire:model="values.{{ $one->variable_id }}" aria-describedby="{{ $id }}-hint" @disabled($off)>
                                                 <option value="1">On</option>
-                                                <option value="0">Off</option>
+                                                <option value="0" @selected($value === '0')>Off</option>
                                             </select>
                                         @else
-                                            <input id="{{ $id }}" class="lv-field" wire:model="values.{{ $one->variable_id }}" @if ($type === StartupVariableType::Number) inputmode="numeric" @endif placeholder="{{ $one->variable->default_value }}" autocomplete="off" spellcheck="false" aria-describedby="{{ $id }}-hint" aria-invalid="{{ $wrong ? 'true' : 'false' }}" @disabled($off) />
+                                            <input id="{{ $id }}" class="lv-field" wire:model="values.{{ $one->variable_id }}" value="{{ $value }}" @if ($type === StartupVariableType::Number) inputmode="numeric" @endif placeholder="{{ $one->variable->default_value }}" autocomplete="off" spellcheck="false" aria-describedby="{{ $id }}-hint" aria-invalid="{{ $wrong ? 'true' : 'false' }}" @disabled($off) />
                                         @endif
                                         <p id="{{ $id }}-hint" @class(['lv-hint', 'lv-wrong' => $wrong])>{{ $wrong ?: $one->variable->description }}</p>
                                     </div>
@@ -113,7 +114,8 @@
                                 {{-- A new server whose software couldn't be put on is set up as chosen, at once, by the one button. --}}
                                 @if ($hasFields && ($may(May::StartupUpdate) || $may(May::StartupDockerImage)) && ! ($unset && $may(May::SettingsReinstall)))
                                     {{-- Out of use until something differs from what is saved. --}}
-                                    <button type="submit" class="lv-btn lv-btn-main" x-data x-bind:aria-disabled="@js($waiting) || JSON.stringify([$wire.image, $wire.startup, Object.values($wire.values)]) === JSON.stringify(@js([$server->image, $server->startup, $variables->sortBy('variable_id')->map(fn ($one) => (string) $one->variable_value)->values()->all()]))" wire:key="save-{{ md5(json_encode([$waiting, $server->image, $server->startup, $variables->pluck('variable_value', 'variable_id')])) }}">Save</button>
+                                    @php($saved = [$server->image, $server->startup, $variables->sortBy('variable_id')->map(fn ($one) => (string) $one->variable_value)->values()->all()])
+                                    <button type="submit" class="lv-btn lv-btn-main" x-data aria-disabled="{{ $waiting || [$image, $startup, collect($values)->sortKeys()->values()->all()] === $saved ? 'true' : 'false' }}" x-bind:aria-disabled="@js($waiting) || JSON.stringify([$wire.image, $wire.startup, Object.values($wire.values)]) === JSON.stringify(@js($saved))" wire:key="save-{{ md5(json_encode([$waiting, $server->image, $server->startup, $variables->pluck('variable_value', 'variable_id')])) }}">Save</button>
                                 @endif
                                 @if ($may(May::SettingsReinstall))
                                     <button type="button" @class(['lv-btn', $unset ? 'lv-btn-main' : 'lv-btn-second']) @if ($waiting) aria-disabled="true" @endif wire:click="askAgain" wire:loading.attr="aria-disabled" wire:target="askAgain">Set up again</button>

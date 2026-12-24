@@ -114,7 +114,7 @@
                         <fieldset class="lv-grant">
                             <legend class="lv-label">What they may do</legend>
                             @foreach ($mayGive as $id => $one)
-                                <label class="lv-tick"><input type="checkbox" class="lv-check" value="{{ $id }}" wire:model="grant" /><span>{{ $one['name'] }}</span></label>
+                                <label class="lv-tick"><input type="checkbox" class="lv-check" value="{{ $id }}" wire:model="grant" autocomplete="off" @checked(in_array($id, $grant)) /><span>{{ $one['name'] }}</span></label>
                             @endforeach
                         </fieldset>
                         <div class="lv-act">

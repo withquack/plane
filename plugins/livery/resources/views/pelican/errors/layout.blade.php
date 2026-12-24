@@ -21,8 +21,11 @@
         default => [$title, "$title.", $said],
     };
     $fault = (string) $code === '500' && user()?->isRootAdmin() ? $said : '';
-    // For the browser's title (filament-panels/components/layout/base), and what stands under the page (LiveryTheme).
-    view()->share(['liveryTitle' => $name, 'liveryError' => true]);
+    // Nothing is there, rather than something of ours having failed.
+    $gone = in_array((string) $code, ['403', '404', '419'], true);
+    // For the browser's title and the scripts (filament-panels/components/layout/base), what stands under the page
+    // (LiveryTheme), and what its account menu offers (filament-panels/components/user-menu).
+    view()->share(['liveryTitle' => $name, 'liveryError' => true, 'liveryGone' => $gone]);
 @endphp
 <x-filament-panels::layout.simple>
     <div class="lv-gone">
@@ -35,6 +38,6 @@
             <a href="{{ url('/') }}" class="lv-button">Back to your servers</a>
         </div>
         {{-- The goose that flew south; and where something of ours fails, the works, as on the family's other sites. --}}
-        @include('livery::picture', ['name' => in_array((string) $code, ['403', '404', '419'], true) ? 'lost' : 'works', 'width' => 208, 'class' => 'lv-scene'])
+        @include('livery::picture', ['name' => $gone ? 'lost' : 'works', 'width' => 208, 'class' => 'lv-scene'])
     </div>
 </x-filament-panels::layout.simple>

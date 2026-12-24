@@ -38,6 +38,8 @@ use Filament\Actions\CreateAction;
 use Filament\Auth\Http\Responses\Contracts\LogoutResponse;
 use Filament\Facades\Filament;
 use Filament\Notifications\Livewire\Notifications;
+use Filament\Schemas\Components\Tabs;
+use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Support\Enums\Alignment;
 use Filament\Support\Enums\VerticalAlignment;
 use Filament\Tables\Columns\TextColumn;
@@ -237,6 +239,10 @@ class LiveryProvider extends ServiceProvider
             ->filtersTriggerAction(fn (Action $action) => $action->label('Filter')->hiddenLabel(false)->tooltip(null)->icon(null)->badge(null)->color('gray')->button())
             ->columnManagerTriggerAction(fn (Action $action) => $action->label('Columns')->hiddenLabel(false)->tooltip(null)->icon(null)->color('gray')->button()));
 
+        // A tab that is open is drawn open. Filament leaves that to a script it fetches once the page is there, so the
+        // account's page stood empty until then, with its Save at the top, and all of it came in over that.
+        Tab::configureUsing(fn (Tab $tab) => $tab->extraAttributes(fn (Tab $component) => self::isOpen($component) ? ['class' => 'fi-active'] : [], merge: true));
+
         // What a click did is said at the bottom right, out of the way of the header and the page's own buttons, as
         // Carbon's toasts are (livery.css draws them).
         Notifications::alignment(Alignment::End);
@@ -412,6 +418,14 @@ class LiveryProvider extends ServiceProvider
 
         // The server panel's own profile, which nothing links to: the app's, not a 500 (ServerProfile).
         ServerProfile::boot();
+    }
+
+    /** Whether a tab is the one its page opens on. Where the browser remembers that by itself, only it knows. */
+    private static function isOpen(Tab $tab): bool
+    {
+        $tabs = $tab->getContainer()->getParentComponent();
+
+        return $tabs instanceof Tabs && blank($tabs->getLivewireProperty()) && !$tabs->isTabPersisted() && ($tabs->getChildSchema()->getComponents()[$tabs->getActiveTab() - 1] ?? null) === $tab;
     }
 
     /** A timezone by the name it has today, as Chrome still says Asia/Calcutta for India; null for what is none. */

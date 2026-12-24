@@ -121,8 +121,9 @@
     @endif
 
     {{-- livery: the support PIN, shown in place, with when it ends and where it is for, so it is read out to support and
-         typed nowhere else; then the header's keys. --}}
-    @if (method_exists($this, 'showSupportPin'))
+         typed nowhere else; then the header's keys. Not on the page of an address that is gone: a press is checked by the
+         address it is made at, so none was shown there. --}}
+    @if (method_exists($this, 'showSupportPin') && ! view()->shared('liveryGone'))
         <div class="lv-menu-pin">
             <button type="button" wire:click="showSupportPin" aria-expanded="{{ $this->supportPin ? 'true' : 'false' }}">
                 <span class="lv-menu-item"><span><span class="lv-menu-name">Support PIN</span><span @class(['lv-menu-does', 'lv-wrong' => $this->supportPinSilent]) role="status">{{ $this->supportPinSilent ?: 'Shows support it is your account' }}</span></span><span class="lv-menu-show">{{ $this->supportPin ? 'Hide' : 'Show' }}</span></span>
