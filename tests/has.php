@@ -5,8 +5,9 @@
 // every other plugin of the panel it is run in. What a change costs in a browser is measured by tarmac's
 // tests/rig/restyled.cjs. And their scripts to what kept.js says: Safari before 16.4, as on an iPad with iPadOS 15, runs
 // nothing of one with a pattern that looks back. Nor does it know a width asked for as a range, so to a script that asks so
-// every window is a narrow one; in a stylesheet Vite writes it the older way. Needs nothing of the panel. From .local/panel,
-// after ./local.sh:
+// every window is a narrow one; in a stylesheet Vite writes it the older way. And no file of theirs has a merge left in it that
+// somebody has to finish, which only a script or a stylesheet would stop the build for. Needs nothing of the panel. From
+// .local/panel, after ./local.sh:
 //   ../php/php.exe ../../tests/has.php
 
 /** Some text in its parts, at each of some signs that stands in no brackets. */
@@ -107,6 +108,24 @@ foreach (['has a pattern that looks back' => $back, 'asks for a width as a range
         default => true,
     };
 }
+
+/** Whether a merge that somebody has to finish is left in a file. A view with one in it is drawn all the same, with the marks as words on the page. */
+$merging = fn (string $text) => (bool) preg_match('~^(<{7}|>{7}) \S~m', $text);
+$results['a merge that is left in a file is found, and a line of signs is none'] = $merging("a\n<<<<<<< mine\nb\n") && $merging(">>>>>>> theirs\r\n") && !$merging("=======\n<<<<<<<<<< a\n  <<<<<<< b\n");
+$all = [];
+foreach (array_unique(array_filter(array_map(realpath(...), [__DIR__ . '/../plugins', ...glob('plugins/*')]))) as $folder) {
+    foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($folder, FilesystemIterator::SKIP_DOTS)) as $file) {
+        if (preg_match('~\.(php|js|css|json|md)\z~', $file->getFilename())) {
+            $all[str_replace('\\', '/', $file->getRealPath())] = true;
+        }
+    }
+}
+$bad = array_filter(array_keys($all), fn (string $file) => $merging(file_get_contents($file)));
+$results["no merge is left in any of the plugins' files"] = match (true) {
+    array_filter(array_keys($all), fn (string $file) => str_ends_with($file, 'livery/resources/views/files.blade.php')) === [] => 'none was read',
+    $bad !== [] => 'one is in: ' . implode(', ', array_map(fn (string $file) => implode('/', array_slice(explode('/', $file), -3)), $bad)),
+    default => true,
+};
 
 foreach ($results as $name => $ok) {
     echo $ok === true ? 'ok    ' : 'FAIL  ', preg_replace('~\s+~', ' ', $name), $ok === true ? '' : ": $ok", "\n";
