@@ -129,6 +129,8 @@ $later = function ($head, Server $server) {
     return $head->call('glance');
 };
 $line = 'class="lv-still" role="status" wire:key="still" wire:ignore x-data x-text="$store.liveryStill?.says()"></';
+/** The same in a server's head, as one of the things its line may say. */
+$thing = str_replace('"lv-still"', '"lv-still lv-how-thing"', $line);
 
 try {
     $owner = $person('gus');
@@ -164,13 +166,13 @@ try {
 
     foreach (['files', 'schedules', 'staff', 'settings'] as $screen) {
         $page = $open($owner, "$at/$screen");
-        $results["$screen has the line for it in the server's head, once, with nothing in it"] = $page->status === 200 && substr_count($page->all, 'class="lv-still"') === 1 && str_contains($page->head, "<span $line") ?: "$page->status $page->head";
+        $results["$screen has the line for it in the server's head, once, with nothing in it"] = $page->status === 200 && substr_count($page->all, 'class="lv-still') === 1 && str_contains($page->head, "<span $thing") ?: "$page->status $page->head";
         $results["and $screen asks how the server is for as long as it is in sight"] = str_contains($page->head, 'wire:poll.15s="glance"') ?: $page->head;
     }
     $results['what is pressed on Settings has its own line for that there is no answer'] = str_contains($page->all, 'id="port-hint" role="status" data-answer') && str_contains($page->all, 'id="database-hint" role="status" data-answer');
 
     $page = $open($owner, "$at/console");
-    $results['the console has it at its log\'s foot instead, hidden until something is wrong'] = !str_contains($page->all, 'class="lv-still"') && (bool) preg_match('#<div role="status" wire:ignore>\s*<div class="lv-log-foot" data-still hidden>#', $page->all);
+    $results['the console has it at its log\'s foot instead, hidden until something is wrong'] = !str_contains($page->all, 'class="lv-still') && (bool) preg_match('#<div role="status" wire:ignore>\s*<div class="lv-log-foot" data-still hidden>#', $page->all);
     $results['before all else that stands there'] = strpos($page->all, 'data-still') < strpos($page->all, 'data-almost-full') && strpos($page->all, 'data-still') > strpos($page->all, 'lv-log-newest');
     $results['with the way to whether the fault is ours'] = str_contains($page->all, '<span data-fault> <a href="https://status.test" class="lv-link">Service Status</a> says whether the fault is ours.</span>');
     $results['its head asks for nothing by itself, as the server\'s machine tells it'] = !str_contains($page->head, 'wire:poll') ?: $page->head;
@@ -180,7 +182,7 @@ try {
 
     $island->update(['status' => ServerState::Suspended]);
     $page = $open($owner, "$at/console");
-    $results['a console whose log has nothing more to come says it in the head, as any other screen'] = $page->status === 200 && str_contains($page->head, "<span $line") && !str_contains($page->all, 'data-still') ?: "$page->status $page->head";
+    $results['a console whose log has nothing more to come says it in the head, as any other screen'] = $page->status === 200 && str_contains($page->head, "<span $thing") && !str_contains($page->all, 'data-still') ?: "$page->status $page->head";
     $island->update(['status' => null]);
 
     $lists = ['servers' => $open($owner, '/'), 'everyone\'s servers' => $open($admin, '/all'), 'API keys' => $open($owner, '/api-keys')];

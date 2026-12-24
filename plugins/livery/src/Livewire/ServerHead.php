@@ -47,16 +47,19 @@ use QuackHost\Livery\Whose;
  * is outlined until it is (Fix): each screen but the console, and the one it is put right on, has the way to it. While it
  * stops, Stop becomes Force stop, which asks first, in a band under the head, as it stands where Stop stood and ends the
  * server without saving: what goes, by the game's own saves, and what stays, then why a stop takes time, as waiting costs
- * nothing, and, in a restart, that the server starts again after. Staff who may not start and stop it see no buttons.
+ * nothing, and, in a restart, that the server starts again after. Where the stop ends meanwhile, the band says that in the
+ * question's place until it is closed. Staff who may not start and stop it see no buttons.
  *
  * What is wrong with one that runs all the same is said there too, as nothing else on those screens would tell: that its
  * storage is almost full, with the way to Files (Storage), and that it can't keep up, with the way to its console (Ticks);
  * and so is why it had crashed, where its machine started it again after that (Recovery), and, for as long as its owner has
  * it stay on a version of its game, which newer one can't join, with the way to Settings (Newer).
  *
- * While it runs it says how many are on, in a place kept for it, so nothing moves as it comes; then whose it is, to others,
- * and last what the line leads to, as that is long. A new server's line says that it was never started, and on every screen
- * but the console, whose foot has it, what its first Start accepts (Eula).
+ * It is as tall in every state a server comes to by itself: under its name is what it is, its game, its address and, to
+ * others, whose it is, and how it is, in one line whatever there is to say. That is since when, how many are on while it runs,
+ * in a place kept for it, and one thing more, the first of those that are so: that the page stands still, what keeps the server
+ * down, what this tab sends to it, what holds it back, and what can wait. A new server's line says that it was never started,
+ * and on every screen but the console, whose foot has it, what its first Start accepts (Eula).
  *
  * A start that waits for a login to its game's maker (Login) says so there, and leads to the console, where it is given:
  * whoever pressed Start on Files would otherwise see a start that never ends. Stop ends it at once, as nothing is open yet.
@@ -100,6 +103,10 @@ class ServerHead extends Component
     /** The stop that is asked to be forced is a restart's, so the server starts again after it (FollowRestart). */
     #[Locked]
     public bool $restarts = false;
+
+    /** How the stop ended that it was asked to force, in words, where it did so before the answer: said until it is closed. */
+    #[Locked]
+    public string $went = '';
 
     /** Why the last press could not be done, in words. */
     #[Locked]
@@ -379,6 +386,7 @@ class ServerHead extends Component
     public function askForce(): void
     {
         $this->forcing = true;
+        $this->went = '';
         $this->restarts = Power::restarts($this->server);
     }
 
@@ -387,16 +395,21 @@ class ServerHead extends Component
         $this->forcing = false;
     }
 
+    /** What came of the stop is read: the focus goes to what can be pressed now. */
+    public function close(): void
+    {
+        $this->went = '';
+        $this->dispatch('livery-goes-on', next: '.lv-head-power > button:not([aria-disabled="true"])', title: '');
+    }
+
     public function forceStop(): void
     {
         abort_unless($this->forcing, 409);
 
-        // The stop may have ended by itself since the page last asked: then there is nothing left to force, and a kill
-        // would hit the server a restart is starting.
+        // The stop may have ended by itself since the page last asked: then there is nothing left to force, which is said in the
+        // question's place (render), and a kill would hit the server a restart is starting.
         $this->server->forgetStatus();
         if (!in_array($this->server->retrieveStatus(), [ContainerStatus::Stopping, ContainerStatus::Missing], true)) {
-            $this->forcing = false;
-
             return;
         }
 
@@ -416,7 +429,7 @@ class ServerHead extends Component
     {
         abort_unless(user()?->can($permission, $this->server), 403);
 
-        $this->fault = '';
+        $this->fault = $this->went = '';
         $this->forcing = false;
         $this->server->refresh();
 
@@ -453,6 +466,16 @@ class ServerHead extends Component
         $this->fault = "The machine {$this->server->name} runs on didn't answer, so nothing changed. Try again in a minute.";
         // What led to the press goes on, if the server does.
         $this->dispatch('console-status');
+    }
+
+    /** How the stop ended while it was asked whether to force it: by itself, or as somebody else did force it. */
+    private function ended(): string
+    {
+        if (Power::last($this->server)?->event === 'server:power.kill') {
+            return 'The server was stopped without saving meanwhile.';
+        }
+
+        return 'The server stopped by itself' . (Game::known($this->server) ? ', with its world saved.' : '.') . ($this->restarts ? ' Its restart went on from there.' : '');
     }
 
     /** A start its machine didn't begin, as it doesn't while the server's files take more than its storage: that is why, where Start was pressed. */
@@ -542,9 +565,14 @@ class ServerHead extends Component
         $this->fell = $this->fell && !$busy;
         $this->holds();
         $free = !$this->held && $status !== ContainerStatus::Missing && time() >= $this->deaf;
-        $this->forcing = $this->forcing && $free && $status === ContainerStatus::Stopping;
+        // A machine that doesn't answer for a moment hasn't said that the stop is over.
+        if ($this->forcing && $status !== ContainerStatus::Stopping && !($away && !$this->held)) {
+            $this->forcing = false;
+            $this->went = $this->held ? '' : $this->ended();
+            $this->dispatch('livery-goes-on', next: '.lv-head-close', title: '');
+        }
         [$word, $color] = Power::of($this->server, $status);
-        [$lost, $wait] = $this->forcing ? Game::forced($this->server) : ['', ''];
+        [$lost, $wait] = $this->forcing || $this->went !== '' ? Game::forced($this->server) : ['', ''];
         $may = fn (SubuserPermission $permission) => (bool) user()?->can($permission, $this->server);
 
         $this->accepts = $free && !$busy && $status->isStartable() && $may(SubuserPermission::ControlStart) && Eula::asks($this->server);
@@ -563,6 +591,8 @@ class ServerHead extends Component
             'room' => $counts && !$this->counted && Players::counts($this->server),
             'word' => $word,
             'color' => $color,
+            // While it is down, since when, and by whom, is more to know than what can wait.
+            'down' => $status !== ContainerStatus::Running,
             // The console has what starts a server that is down too, once its game is updated.
             'main' => $busy || !$status->isStartable() || !(Fix::stands($this->server) || Login::refused($this->server) || ($this->onConsole && !$newer?->stays && $newer?->starts($status))),
             'lead' => !$standing && (in_array($this->server->status, SetUpAgain::FAILED, true) || ($free && !$busy && $status->isStartable())) ? $this->lead() : [],

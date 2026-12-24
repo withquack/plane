@@ -1,69 +1,96 @@
-{{-- The head of a server's screens (Livewire\ServerHead), as the drawing's: its name and its state, under them what it
-     runs, where players join and since when, and beside them the buttons that start and stop it. The state's word is
-     beside its color, so it is never said by color alone. --}}
+{{-- The head of a server's screens (Livewire\ServerHead), as the drawing's: its name and its state, under them what it is,
+     which is its game, where players join and whose it is, and how it is, and beside them the buttons that start and stop it.
+     The state's word is beside its color, so it is never said by color alone. It is as tall in every state a server comes to
+     by itself, so nothing under it moves for one (screens.css). --}}
+@php($console = \Filament\Support\generate_href_html(\App\Filament\Server\Pages\Console::getUrl(panel: 'server', tenant: $server)))
 <header class="lv-head">
     <div class="lv-head-main">
+        {{-- The name's room and an everyday state's, unseen: whether the buttons have room beside them is theirs to say, and never
+             the state's there is, which has the gap to go into. --}}
+        <span class="lv-head-wide" aria-hidden="true">{{ $server->name }}</span>
         <div class="lv-head-name">
             <h1>{{ $server->name }}</h1>
             <span class="lv-tag lv-tag-{{ $color }}" role="status">{{ $word }}</span>
         </div>
-        <p class="lv-head-line">
-            <span class="lv-head-game">{{ $game }}</span>
-            @if ($address)
-                <span class="lv-head-address">
-                    <span><span class="lv-mono">{{ $address }}</span>@if ($port), port {{ $port }}@endif</span>
-                    @includeIsolated('livery::copy-link', ['text' => $address, 'what' => 'the address'])
-                </span>
-            @endif
-            @if ($since)
-                <span>{{ $since }}</span>
-            @endif
-            @if ($recalls)
-                <a {{ \Filament\Support\generate_href_html(\App\Filament\Server\Pages\Console::getUrl(panel: 'server', tenant: $server)) }} class="lv-link">See why</a>
-            @endif
-            @if ($playing !== '')
-                <span>{{ $playing }}</span>
-            @elseif ($room)
-                {{-- Its place from the first frame: on a phone it may have a line to itself, and all after it would move. --}}
-                <span class="lv-head-room" aria-hidden="true">0 of 20 on</span>
-            @endif
-            @if ($owner)
-                <span class="lv-head-owner"><span>{{ $owner }}</span>'s server</span>
-            @endif
-            {{-- What it leads to is long, and comes after all that. --}}
-            @if ($lead)
-                <a href="{{ $lead[1] }}" class="lv-link">{{ $lead[0] }}</a>
-            @endif
-            @if ($slow)
-                <a {{ \Filament\Support\generate_href_html(\App\Filament\Server\Pages\Console::getUrl(panel: 'server', tenant: $server)) }} class="lv-link">Can't keep up: see why</a>
-            @endif
-            @if ($almost)
-                <a href="{{ $almost }}" class="lv-link">Storage is almost full: make room</a>
-            @endif
-            @if ($accepts && ! $onConsole)
-                <span>Starting it accepts the <a href="{{ \QuackHost\Livery\Eula::URL }}" class="lv-link">Minecraft EULA</a></span>
-            @endif
-            @if ($needs)
-                <a {{ \Filament\Support\generate_href_html(\App\Filament\Server\Pages\Console::getUrl(panel: 'server', tenant: $server)) }} class="lv-link">Needs a {{ $needs }} login</a>
-            @endif
-            @if ($behind)
-                @if ($behind[1])
-                    <a {{ \Filament\Support\generate_href_html($behind[1]) }} class="lv-link">{{ $behind[0] }}</a>
-                @else
-                    <span>{{ $behind[0] }}</span>
+        {{-- What it is, and how it is: beside each other where the window has room for both, else under one another, whichever state
+             it is in. --}}
+        <div class="lv-head-line">
+            <p class="lv-head-what">
+                {{-- On a phone the state goes first here, under a name of any length, in the room of the widest everyday one, so the
+                     address stays where it is as it changes. --}}
+                <span class="lv-head-state"><span class="lv-tag lv-tag-{{ $color }}" role="status">{{ $word }}</span></span>
+                <span class="lv-head-game">{{ $game }}</span>
+                @if ($address)
+                    <span class="lv-head-address">
+                        <span><span class="lv-mono">{{ $address }}</span>@if ($port), port {{ $port }}@endif</span>
+                        @includeIsolated('livery::copy-link', ['text' => $address, 'what' => 'the address'])
+                    </span>
                 @endif
-            @endif
-            {{-- What this tab sends, on every screen but the one it is sent from, as the tab is to stay open for it: how far it is, and
-                 once it is there, or some of it isn't, that, until that screen is opened (resources/js/sends.js). --}}
-            @foreach ($sends as $from => $url)
-                <a {{ \Filament\Support\generate_href_html($url) }} class="lv-link" wire:key="sends-{{ $from }}" wire:ignore x-data x-text="$store.liverySends.head('{{ $from }}', '{{ $server->uuid }}')"></a>
-            @endforeach
-            {{-- That nothing answers the page, and since when: all that is on it is from then (resources/js/still.js). The console says it
-                 under its log, unless that has nothing more to come. --}}
-            @if (! $onConsole || $standing !== '')
-                <span class="lv-still" role="status" wire:key="still" wire:ignore x-data x-text="$store.liveryStill?.says()"></span>
-            @endif
-        </p>
+                @if ($owner)
+                    <span class="lv-head-owner"><span>{{ $owner }}</span>'s server</span>
+                @endif
+            </p>
+            {{-- One line of it in every state, with one thing to know or to do beyond since when and who is on: the first of those that
+                 are so, in the order they stand in here, and once that is over, the next (screens.css, .lv-how). One that is suspended
+                 or has ended says all there is, as that changes with a day and not by itself. --}}
+            <div @class(['lv-how', 'lv-how-down' => $down, 'lv-how-all' => $standing !== ''])>
+                @if ($since)
+                    <span class="lv-how-since" wire:key="since">
+                        <span>{{ $since }}</span>
+                        @if ($recalls)
+                            <a {{ $console }} class="lv-link lv-how-why">See why</a>
+                        @endif
+                    </span>
+                @endif
+                @if ($playing !== '')
+                    <span class="lv-how-on" wire:key="on">{{ $playing }}</span>
+                @elseif ($room)
+                    {{-- Its place until its game has said. --}}
+                    <span class="lv-how-on lv-head-room" aria-hidden="true" wire:key="on">0 of 20 on</span>
+                @endif
+
+                {{-- That nothing answers the page, and since when: all that is on it is from then (resources/js/still.js). The console says it
+                     under its log, unless that has nothing more to come. --}}
+                @if (! $onConsole || $standing !== '')
+                    <span class="lv-still lv-how-thing" role="status" wire:key="still" wire:ignore x-data x-text="$store.liveryStill?.says()"></span>
+                @endif
+                {{-- What keeps it down. --}}
+                @if ($lead)
+                    <a href="{{ $lead[1] }}" class="lv-link lv-how-thing" wire:key="lead">{{ $lead[0] }}</a>
+                @endif
+                @if ($needs)
+                    <a {{ $console }} class="lv-link lv-how-thing" wire:key="needs">Needs a {{ $needs }} login</a>
+                @endif
+                @if ($accepts && ! $onConsole)
+                    <span class="lv-how-thing" wire:key="accepts">Starting it accepts the <a href="{{ \QuackHost\Livery\Eula::URL }}" class="lv-link">Minecraft EULA</a></span>
+                @endif
+                {{-- What this tab sends, on every screen but the one it is sent from, as the tab is to stay open for it: how far it is, and
+                     once it is there, or some of it isn't, that, until that screen is opened (resources/js/sends.js). A name in it is what
+                     a long one is cut short in, and never how far it is. --}}
+                @foreach ($sends as $from => $url)
+                    <a
+                        {{ \Filament\Support\generate_href_html($url) }} class="lv-link lv-how-thing lv-how-named" wire:key="sends-{{ $from }}" wire:ignore hidden
+                        x-data="{ get says() { const head = $store.liverySends.head('{{ $from }}', '{{ $server->uuid }}'); return Array.isArray(head) ? head : ['', head, '']; } }"
+                        x-bind:hidden="! says[1]"
+                    ><span x-text="says[0]"></span><span x-text="says[1]"></span><span x-text="says[2]"></span></a>
+                @endforeach
+                {{-- What holds it back. --}}
+                @if ($almost)
+                    <a href="{{ $almost }}" class="lv-link lv-how-thing" wire:key="almost">Storage is almost full: make room</a>
+                @endif
+                @if ($slow)
+                    <a {{ $console }} class="lv-link lv-how-thing" wire:key="slow">Can't keep up: see why</a>
+                @endif
+                {{-- And what can wait. --}}
+                @if ($behind)
+                    @if ($behind[1])
+                        <a {{ \Filament\Support\generate_href_html($behind[1]) }} class="lv-link lv-how-thing lv-how-last" wire:key="behind">{{ $behind[0] }}</a>
+                    @else
+                        <span class="lv-how-thing lv-how-last" wire:key="behind">{{ $behind[0] }}</span>
+                    @endif
+                @endif
+            </div>
+        </div>
     </div>
 
     @if ($buttons)
@@ -84,18 +111,28 @@
         <a href="{{ $back }}" class="lv-btn lv-btn-second lv-head-back">Bring it back</a>
     @endif
 
-    @if ($forcing)
-        {{-- From 1056px its two lines stand beside its buttons, Keep waiting under Force stop, so a third press changes
-             nothing; below that it is stacked, as every other question is. --}}
-        <div id="lv-force-stop" class="lv-head-ask" role="alert" wire:key="force" x-question>
-            <div>
-                <p>Stop without saving? {{ $lost }} Backups stay as they are.</p>
-                <p class="lv-secondary">{{ $wait }}</p>
+    @if ($forcing || $went !== '')
+        <div class="lv-head-ask" role="alert" wire:key="force">
+            {{-- From 1056px its two lines stand beside its buttons, Keep waiting under Force stop, so a third press changes
+                 nothing; below that it is stacked, as every other question is. While its machine doesn't answer it stays, with its
+                 answer out of use, as that says nothing of the stop. Once the stop has ended meanwhile the question keeps its room,
+                 unseen, so nothing under it moves until what came of the wait is closed. --}}
+            <div @if ($forcing) id="lv-force-stop" x-question @else class="lv-head-asked" aria-hidden="true" @endif wire:key="{{ $forcing ? 'force-asks' : 'force-asked' }}">
+                <div>
+                    <p>Stop without saving? {{ $lost }} Backups stay as they are.</p>
+                    <p class="lv-secondary">{{ $wait }}</p>
+                </div>
+                <div class="lv-buttons">
+                    <button type="button" class="lv-btn lv-btn-sm lv-btn-main" wire:click="forceStop" wire:loading.attr="aria-disabled" @if ($away) aria-disabled="true" @endif>Stop without saving</button>
+                    <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet" wire:click="keepWaiting">Keep waiting</button>
+                </div>
             </div>
-            <div class="lv-buttons">
-                <button type="button" class="lv-btn lv-btn-sm lv-btn-main" wire:click="forceStop" wire:loading.attr="aria-disabled">Stop without saving</button>
-                <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet" wire:click="keepWaiting">Keep waiting</button>
-            </div>
+            @if (! $forcing)
+                <div wire:key="force-went">
+                    <p>{{ $went }}</p>
+                    <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet lv-head-close" wire:click="close">Close</button>
+                </div>
+            @endif
         </div>
     @endif
 

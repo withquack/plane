@@ -121,10 +121,10 @@ final class Power
      * one, and until then "Crashed at 01:22, starting again" (Recovery); "Gus pressed Start at 01:29", on its way up or down;
      * "Crashed at 00:52"; "Stopped by Gus yesterday at 22:14", when the last thing anyone did to its power was to stop it, by
      * the button or by its stop command in the console, without a name where a schedule did, "Stopped in the game at 01:30"
-     * (stoppedFrom), "Stopped at 01:49: nobody logged in to Hytale" (Login), "Stopped at 01:29, as its storage is full"
-     * (Storage), and "Stopped at 18:00, as nobody has accepted the Minecraft EULA yet" (Eula). A suspended server's or an
-     * ended one's own line (Standing), which its machine isn't asked for, and a new one's (NewServer). What holds it, or did
-     * last, where that is known (doneFrom), and when its set-up stopped. Nothing where none is known.
+     * (stoppedFrom), "Stopped at 01:49, as nobody logged in" (Login), "Stopped at 01:29, as its storage is full" (Storage),
+     * and "Stopped at 18:00: the EULA isn't accepted" (Eula). A suspended server's or an ended one's own line (Standing), which
+     * its machine isn't asked for, and a new one's (NewServer). What holds it, or did last, where that is known (doneFrom), and
+     * when its set-up stopped. Nothing where none is known. It has one line under the server's name, a phone's wide at most.
      */
     public static function since(Server $server, ContainerStatus $status): ?string
     {
@@ -190,7 +190,7 @@ final class Power
 
         $when = Eula::stopped($server);
         if ($when !== null && ($did === null || $when->greaterThan($at))) {
-            return 'Stopped ' . self::when($when, 'at ') . ', as nobody ' . (Eula::accepted($server) ? 'had' : 'has') . ' accepted the Minecraft EULA yet';
+            return 'Stopped ' . self::when($when, 'at ') . ': the EULA ' . (Eula::accepted($server) ? "wasn't" : "isn't") . ' accepted';
         }
 
         if ($did !== null) {
@@ -204,7 +204,7 @@ final class Power
 
         return match ($last?->event) {
             'server:power.stop', 'server:power.kill', self::SENT => 'Stopped ' . (($by = self::presser($last)) === null ? '' : "by $by ") . self::when($last->timestamp, 'at '),
-            Login::MISSED => 'Stopped ' . self::when($last->timestamp, 'at ') . ": nobody logged in to {$last->properties['to']}",
+            Login::MISSED => 'Stopped ' . self::when($last->timestamp, 'at ') . ', as nobody logged in',
             default => null,
         };
     }

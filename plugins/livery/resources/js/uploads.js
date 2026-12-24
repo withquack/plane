@@ -76,7 +76,8 @@ const store = {
     /**
      * What is said of a server's: in the strip, how far they are apart from what they are, as a screen reader says that once
      * and not every step; what is wrong (lacks), and what puts it right (again); those turned away for their size (turned), and
-     * how they do come: a world on Worlds, or it, or them, over SFTP (turns). And all of it in a few words, for its head.
+     * how they do come: a world on Worlds, or it, or them, over SFTP (turns). And all of it in a few words, for its head, those
+     * that may be cut short there between what stands before them and after (sends.js).
      */
     said(server) {
         const asked = this.uploader()?.confirming?.files;
@@ -85,7 +86,7 @@ const store = {
         const going = this.going(server);
         if (going.length) {
             const far = `: ${Math.floor(going.reduce((sum, { size, progress }) => sum + size * progress, 0) / (total(going) || 1))}%`;
-            return { ...NOTHING, stands: 'going', says: `Uploading ${some(going)}`, far, head: `Uploading ${some(going)}${far}` };
+            return { ...NOTHING, stands: 'going', says: `Uploading ${some(going)}`, far, head: ['Uploading ', some(going), far] };
         }
 
         const past = this.past[server];
@@ -101,7 +102,7 @@ const store = {
             again: gone ? `Upload ${one ? 'it' : 'them'} again` : '',
             turned: big.length ? `${big.length === 1 ? `${whole(big[0].name)} is ${bytes(big[0].size)},` : `${counted(big.length, 'file')} are`} more than the ${bytes(this.limits[server])} the browser takes here` : '',
             turns: big.length > 1 ? 'them' : !big.length ? '' : /\.(zip|mcworld)$/i.test(big[0].name) ? 'world' : 'it',
-            head: seen ? '' : gone ? `${some(rest)} didn't arrive` : came.length && !stopped ? `Uploaded ${some(came)}` : '',
+            head: seen ? '' : gone ? ['', some(rest), " didn't arrive"] : came.length && !stopped ? ['', `Uploaded ${some(came)}`, ''] : '',
         };
     },
 

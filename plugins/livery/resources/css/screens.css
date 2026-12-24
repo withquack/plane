@@ -376,7 +376,9 @@
     }
 }
 
-/* The island at the words' right, on the row's foot; from 1056px before them, on one line. */
+/* The island at the words' right, on the row's foot; from 1056px before them, on one line, 144px in a row of 160px, with the
+   first lines of the other three 48 and 42px down in it, however many follow. A row is as tall in every state its server can
+   come to by itself, so the one under it is always where it was. */
 .lv-server {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 3.75rem 1.25rem;
@@ -419,20 +421,16 @@
 
 .lv-server-name {
     grid-area: 1 / 1 / 2 / 3;
+    min-width: 0;
+}
 
-    & > span {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: flex-end;
-        column-gap: 0.75rem;
-    }
+.lv-server-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.25rem 0.75rem;
 
-    /* Its state goes under a name too long to have it beside. */
     & > span:first-child {
-        row-gap: 0.25rem;
-    }
-
-    & > span:first-child > span:first-child {
         overflow-wrap: anywhere;
         color: #f4f4f4;
         font-size: 1.25rem;
@@ -441,11 +439,80 @@
     }
 }
 
+/* At least as wide as "Restoring", so the name alone decides whether there is room for its state beside it, or it goes under it. */
+.lv-server-state {
+    min-width: 4.75rem;
+}
+
+/* On a phone the state stands under the name with the address, as in the head of the server's screens, so that this line and the
+   next go on under the arrow. */
+.lv-server-where {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 1rem;
+}
+
+.lv-server-where,
+.lv-server-how {
+    margin-inline-end: -2.25rem;
+}
+
+/*
+ * How it is, as in the head, but in a row that is a link itself, so there is nothing to press in it: since when, and what is to
+ * be known, as many of these as fit on one line, the first of them longest. What doesn't fit goes onto a line under it that isn't
+ * shown. From 1056px the row is tall enough anyway to show that one too.
+ */
+.lv-server-how {
+    display: flex;
+    flex-flow: row-reverse wrap;
+    align-content: flex-start;
+    justify-content: flex-end;
+    gap: 2rem 0.75rem;
+    height: 1.25rem;
+    overflow: hidden;
+    white-space: nowrap;
+
+    & > span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    & > .lv-server-since {
+        order: 1;
+    }
+}
+
+/* On the narrowest phones, and at 400% on a laptop, the longest take two lines: every row has both. */
+@media (max-width: 22.49rem), (min-width: 66rem) {
+    .lv-server-how {
+        row-gap: 0;
+        height: 2.5rem;
+
+        & > span {
+            white-space: normal;
+        }
+    }
+}
+
+/* One that is suspended or has ended changes with a day, not by itself: all there is to say of it is said, on as many lines as it takes. */
+.lv-server-how-all {
+    flex-direction: row;
+    justify-content: flex-start;
+    row-gap: 0;
+    height: auto;
+    min-height: 1.25rem;
+    white-space: normal;
+
+    & > .lv-server-since {
+        order: 0;
+    }
+}
+
 .lv-server-facts {
     display: flex;
     grid-area: 2 / 1;
     flex-direction: column;
-    gap: 0.5rem;
     min-width: 0;
 
     & > span > span {
@@ -453,21 +520,36 @@
         overflow-wrap: anywhere;
     }
 
-    & > span:empty {
-        display: none;
+    & .lv-server-at {
+        display: flex;
+        flex-wrap: wrap;
+        column-gap: 0.75rem;
     }
 
+    /* Room for two lines of names, whether they take both or would take three: how many there are is over it. */
+    & .lv-server-names {
+        display: -webkit-box;
+        height: 2.5rem;
+        overflow: hidden;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+    }
+
+    /* The bar is shorter on a phone, so the words stand beside it there too; and as tall as a line with what is round it, for where
+       they don't. Which it is, and on how many lines, goes by the longest words such a server mostly has (Pages\ServerList), not
+       by those it has now, so it doesn't change by itself: of longer ones, as just after its start, the last word is left out. */
     & .lv-server-memory {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: 0.25rem 0.5rem;
+        column-gap: 0.5rem;
 
         & > span:first-child {
             display: block;
             flex: none;
-            width: 4rem;
+            width: 2.5rem;
             height: 0.25rem;
+            margin-block: 0.5rem;
             background: #525252;
 
             & > span {
@@ -484,6 +566,29 @@
                 }
             }
         }
+    }
+}
+
+/* Who is on keeps its room while nobody can be. */
+.lv-server-off {
+    visibility: hidden;
+}
+
+.lv-server-words {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+
+    &::before {
+        content: attr(data-most);
+        display: block;
+        visibility: hidden;
+    }
+
+    & > span {
+        position: absolute;
+        inset: 0;
+        overflow: hidden;
     }
 }
 
@@ -508,6 +613,14 @@
         grid-area: 1 / 1;
     }
 
+    .lv-server-where {
+        display: none;
+    }
+
+    .lv-server-how {
+        margin-inline-end: 0;
+    }
+
     .lv-island {
         grid-area: 1 / 2 / 3 / 3;
 
@@ -523,12 +636,23 @@
         & > span {
             flex: 1;
         }
+
+        & .lv-server-memory > span:first-child {
+            width: 4rem;
+        }
+    }
+}
+
+@media (max-width: 41.99rem) {
+    .lv-server-state,
+    .lv-server-facts :is(.lv-server-at, .lv-server-game) {
+        display: none;
     }
 }
 
 @media (min-width: 66rem) {
     .lv-server {
-        grid-template-columns: 8.5rem minmax(0, 1.3fr) minmax(0, 2.2fr) 1.25rem;
+        grid-template-columns: 8.5rem minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.2fr) 1.25rem;
         grid-template-rows: none;
         align-items: center;
         column-gap: 2rem;
@@ -545,15 +669,26 @@
 
     .lv-server-name {
         grid-area: 1 / 2;
+        align-self: start;
+        margin-top: 3rem;
     }
 
     .lv-server-facts {
-        grid-area: 1 / 3;
-        align-items: center;
+        display: contents;
+
+        & > span {
+            grid-area: 1 / 3;
+            align-self: start;
+            margin-top: 2.625rem;
+        }
+
+        & > span:last-child {
+            grid-area: 1 / 4;
+        }
     }
 
     .lv-server-arrow {
-        grid-area: 1 / 4;
+        grid-area: 1 / 5;
         margin-top: 0;
     }
 }
@@ -566,7 +701,14 @@
 
 /* ---- A server's head -------------------------------------------------------------------------------------------
  * 24px under the navbar and 24px over the screen, at the same place on every screen. From 672px it is 64px tall, the
- * buttons beside the name where it leaves them room, and under it where it doesn't; on a phone they are always under it. */
+ * buttons beside the name where it leaves them room, and under it where it doesn't; on a phone they are always under it.
+ *
+ * It is as tall in every state a server comes to by itself, as whoever reads or presses something under it does so while the
+ * server stops, crashes, comes up, fills up or slows down. So whether the buttons have room beside the name is said by the name
+ * and the room of an everyday state (.lv-head-wide), never by the state there is; what the server is and how it is stand beside
+ * each other or under one another by the window and by the first of them, which doesn't change by itself; and how it is takes
+ * one line, whatever there is to say (.lv-how). On a small phone a state that seldom comes, such as Can't tell right now, still
+ * takes one more. */
 
 .lv-head {
     display: flex;
@@ -587,7 +729,6 @@
 
 .lv-head-name {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     min-height: 2.5rem;
     column-gap: 0.75rem;
@@ -595,42 +736,42 @@
     & > h1 {
         min-width: 0;
         overflow-wrap: anywhere;
-        font-size: 1.75rem;
         font-weight: 400;
-        line-height: 2.25rem;
-        letter-spacing: 0;
     }
+}
+
+.lv-head-name > h1,
+.lv-head-wide {
+    font-size: 1.75rem;
+    line-height: 2.25rem;
+    letter-spacing: 0;
 }
 
 .lv-head-line {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
-    min-height: 1.25rem;
-    margin-top: 0.25rem;
-    column-gap: 1rem;
+    gap: 0.25rem 1rem;
     color: #c6c6c6;
-    text-wrap: pretty;
 
     & .lv-mono {
         color: #f4f4f4;
     }
+}
 
-    /* What this tab sends up is said by its script, while it does, and so is that nothing answers the page, which has to be there before it speaks. */
-    & > a:empty {
-        display: none !important;
-    }
+.lv-head-what {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 1rem;
+    min-width: 0;
+    min-height: 1.25rem;
+}
 
-    & > .lv-still:empty {
-        position: absolute;
-    }
-
-    /* One that stands by itself has 24px to press on its 20px line, on however many lines it is. */
-    & .lv-link:not(.lv-copy-link) {
-        display: inline-flex;
-        margin-block: -0.125rem;
-        padding-block: 0.125rem;
-    }
+/* Under a phone's name, in the room of the widest everyday state. */
+.lv-head-state {
+    display: flex;
+    min-width: 4.75rem;
+    margin-inline-end: -0.5rem;
 }
 
 /* Whose it is: a name of 100 letters ends in dots. */
@@ -647,6 +788,136 @@
 
 .lv-head-room {
     visibility: hidden;
+}
+
+/*
+ * How a server is, under its name: since when, who is on, and one thing more, to know or to do. All of it changes by itself, and
+ * nothing under the head may move for it, so it is one line in every state. Where that has no room for all three, the one thing
+ * stays, then who is on: what doesn't fit goes onto a line under it that isn't shown, last of all since when, which alone on the
+ * line is cut short instead. While the server is down, since when stays over a thing that can wait. It has 352px, or the whole
+ * of a phone's width, and stands beside what the server is where that leaves as much, so where it stands is the window's and the
+ * server's to say, and no state's. The 6px round it are what hangs over the line: a link's focus outline, and its room under a
+ * finger.
+ */
+.lv-how {
+    display: flex;
+    flex: 1 1 22.75rem;
+    flex-flow: row-reverse wrap;
+    align-content: flex-start;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 2rem 1rem;
+    min-width: min(100% + 0.75rem, 22.75rem);
+    height: 2rem;
+    margin: -0.375rem;
+    padding: 0.375rem;
+    overflow: hidden;
+    white-space: nowrap;
+    pointer-events: none;
+    contain: inline-size;
+
+    & > :is(.lv-how-since, .lv-how-on, .lv-how-thing) {
+        order: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        pointer-events: auto;
+    }
+
+    & > .lv-how-on {
+        order: 2;
+    }
+
+    & > .lv-how-since {
+        display: flex;
+        order: 3;
+        column-gap: 1rem;
+        overflow: visible;
+
+        & > span {
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        & > .lv-how-why {
+            flex: none;
+        }
+    }
+
+    /* A name in it is what a long one is cut short in. */
+    & > .lv-how-named:not([hidden]) {
+        display: flex;
+        white-space: pre;
+
+        & > span:nth-child(2) {
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+    }
+
+    /* That nothing answers the page has to be there before it speaks, and takes no room until then. */
+    & > .lv-still:empty {
+        position: absolute;
+    }
+
+    /* A link has 24px to press on its 20px line. One in words has the room of its outline inside them, as they are cut short at their edge. */
+    & .lv-link {
+        display: inline-block;
+        margin-block: -0.125rem;
+        padding-block: 0.125rem;
+    }
+
+    & > .lv-how-thing:has(> .lv-link) {
+        margin-block: -0.375rem;
+        padding-block: 0.375rem;
+        pointer-events: none;
+    }
+
+    & > .lv-how-thing > .lv-link {
+        pointer-events: auto;
+    }
+}
+
+/* One thing at a time: the first of those that are so. */
+.lv-how:not(.lv-how-all) > .lv-how-thing:not(:empty, [hidden]) ~ .lv-how-thing {
+    display: none;
+}
+
+/* A page that stands still says that alone: who was on, and since when it was up, is from then. */
+.lv-how:has(> .lv-still:not(:empty)) > :is(.lv-how-since, .lv-how-on) {
+    display: none;
+}
+
+/* While the server is down, what can wait goes onto the line that isn't shown, and since when stays. So it does of one that is up
+   again after a crash, which has why beside it: there who is on goes instead. */
+.lv-how-down:not(:has(> .lv-how-thing:not(.lv-how-last, :empty, [hidden]))),
+.lv-how:has(.lv-how-why):not(:has(> .lv-how-thing:not(:empty, [hidden]))) {
+    flex-direction: row;
+    justify-content: flex-start;
+
+    & > .lv-how-since {
+        order: 0;
+    }
+}
+
+/* One that is suspended or has ended changes with a day, not by itself: all there is to say of it is said, on as many lines as it takes. */
+.lv-how-all {
+    flex-direction: row;
+    justify-content: flex-start;
+    row-gap: 0.25rem;
+    height: auto;
+    min-height: 2rem;
+    white-space: normal;
+    text-wrap: pretty;
+
+    & > :is(.lv-how-since, .lv-how-on, .lv-how-thing) {
+        order: 0;
+    }
+
+    & > .lv-how-named:not([hidden]) {
+        display: block;
+        white-space: pre-wrap;
+    }
 }
 
 .lv-head-address {
@@ -688,14 +959,25 @@
     padding-block: 0.625rem;
 }
 
-/* Force stop, asked in place: 56px from 1056px, and stacked below that. */
+/* Force stop, asked in place: 56px from 1056px, and stacked below that. What came of the wait takes the question's place, which
+   keeps its room, unseen, until that is closed. */
 .lv-head-ask {
+    display: grid;
     width: 100%;
     padding: 1rem;
     background: #393939;
     text-wrap: pretty;
 
-    & > div:first-child {
+    & > div {
+        grid-area: 1 / 1;
+        min-width: 0;
+    }
+
+    & > .lv-head-asked {
+        visibility: hidden;
+    }
+
+    & > div > :first-child {
         min-width: 0;
         margin-inline-end: auto;
     }
@@ -704,8 +986,12 @@
         margin-top: 0.5rem;
     }
 
-    & > .lv-buttons {
+    & .lv-buttons {
         gap: 0.5rem;
+        margin-top: 1rem;
+    }
+
+    & .lv-head-close {
         margin-top: 1rem;
     }
 
@@ -716,16 +1002,20 @@
 
 @media (min-width: 66rem) {
     .lv-head-ask {
-        display: flex;
-        align-items: center;
-        column-gap: 2rem;
         padding: 0.5rem 0.25rem 0.5rem 1rem;
 
-        & .lv-secondary {
+        & > div {
+            display: flex;
+            align-items: center;
+            column-gap: 2rem;
+        }
+
+        & .lv-secondary,
+        & .lv-head-close {
             margin-top: 0;
         }
 
-        & > .lv-buttons {
+        & .lv-buttons {
             gap: 0.25rem;
             margin-top: 0;
         }
@@ -733,20 +1023,39 @@
 }
 
 @media (min-width: 42rem) {
-    /* The line never moves the buttons: with more to say than fits beside them it goes on over more lines. */
-    .lv-head-line {
-        contain: inline-size;
+    /* What is in it never moves the buttons, but the name and the room of a state beside it. */
+    .lv-head-main {
+        min-width: 22rem;
+    }
+
+    .lv-head-wide {
+        display: block;
+        height: 0;
+        padding-inline-end: 5.5rem;
+        overflow: hidden;
+        white-space: nowrap;
+        visibility: hidden;
     }
 
     .lv-head-name {
-        flex-wrap: nowrap;
         height: 2.5rem;
+        margin-inline-end: -1.5rem;
+        contain: inline-size;
 
         & > h1 {
             overflow: hidden;
             text-overflow: ellipsis;
             white-space: nowrap;
         }
+    }
+
+    .lv-head-line {
+        margin-top: 0.25rem;
+        contain: inline-size;
+    }
+
+    .lv-head-state {
+        display: none;
     }
 
     .lv-head-power {
@@ -768,14 +1077,18 @@
 }
 
 @media (min-width: 82rem) {
-    .lv-head-name > h1 {
+    .lv-head-name > h1,
+    .lv-head-wide {
         font-size: 2rem;
         line-height: 2.5rem;
     }
 }
 
-/* A phone's screen is short: the game, which its owner knows, is left out, and the buttons are two (Livewire\ServerHead). */
+/* A phone's screen is short: the state stands under the name, the game, which its owner knows, is left out, and the buttons are
+   two (Livewire\ServerHead). */
 @media (max-width: 41.99rem) {
+    .lv-head-name > .lv-tag,
+    .lv-head-wide,
     .lv-head-game,
     .lv-head-power > .lv-head-spare {
         display: none;
@@ -1505,10 +1818,11 @@ select.lv-field {
 }
 
 /* ---- The console -----------------------------------------------------------------------------------------------
- * The log, black, in Plex Mono on 20px lines: a whole number of them, with 12px over and under, so at its foot it never
- * shows half a line; as many as the window has room for with the line for commands and the tiles under it, so the whole
- * console fits the window. What stands at its foot, such as a player to let in, takes its room from the log, so nothing
- * under it moves: the log is then the whole lines that fit in what is left, six at least, which is all the box grows for. */
+ * The log, what stands at its foot, and the 40px of the line for commands, or of what is said there while the server isn't up.
+ * It is as tall as the window leaves it with the tiles under it, so the whole console fits the window; and as tall whatever comes
+ * and goes in it, such as a player to let in, or more lines where commands went, which take their room from the log. So nothing
+ * under it moves. The log is black, in Plex Mono on 20px lines: a whole number of them, with 12px over and under, so at its foot
+ * it never shows half a line, as many as fit in what is left, and six at least, which is all the console grows for. */
 
 .fi-console-page .fi-page-content,
 .fi-console-page .fi-wi {
@@ -1519,13 +1833,14 @@ select.lv-field {
     position: relative;
     display: flex;
     flex-direction: column;
+    min-height: calc(20 * 20px + 52px);
     background: #000000;
 }
 
 .lv-log-box {
     display: flex;
+    flex: 1;
     flex-direction: column;
-    min-height: calc(20 * 20px + 12px);
 }
 
 .lv-log-part {
@@ -1607,35 +1922,38 @@ select.lv-field {
 }
 
 @media (min-width: 42rem) {
-    .lv-log-box {
-        min-height: calc(round(down, max(16rem, 100dvh - 532px), 20px) + 12px);
+    .lv-console-box {
+        min-height: calc(round(down, max(16rem, 100dvh - 556px), 20px) + 52px);
+    }
+
+    /* An ended server has no figures, so its last log takes their room too. Below 1056px its way back has a row in the head, and
+       what is said under the log two lines. */
+    .lv-console-last > .lv-console-box {
+        min-height: calc(round(down, max(16rem, 100dvh - 320px), 20px) + 72px);
     }
 }
 
 @media (min-width: 66rem) {
-    .lv-log-box {
-        min-height: calc(round(down, max(16rem, 100dvh - 384px), 20px) + 12px);
+    .lv-console-box {
+        min-height: calc(round(down, max(16rem, 100dvh - 384px), 20px) + 52px);
+    }
+
+    .lv-console-last > .lv-console-box {
+        min-height: calc(round(down, max(16rem, 100dvh - 224px), 20px) + 52px);
     }
 }
 
-/* An ended server has no figures, so its last log takes their room too. */
-@media (min-width: 42rem) {
-    .lv-console-last .lv-log-box {
-        min-height: calc(round(down, max(16rem, 100dvh - 224px), 20px) + 12px);
-    }
-}
-
-/* On a phone the log is what the window leaves under the strip and the head, with the line for commands in sight under it:
+/* On a phone the console is what the window leaves under the strip and the head, the line for commands in sight, 48px of it here:
    the small viewport's height, so a browser's bars coming and going never change it. An ordinary line's stamp is its time
    alone there, any other its time and its level, as the whole is half a line. */
 @media (max-width: 41.99rem) {
-    .lv-log-box {
-        min-height: calc(round(down, max(12rem, 100svh - 304px), 20px) + 12px);
+    .lv-console-box {
+        min-height: calc(round(down, max(12rem, 100svh - 324px), 20px) + 60px);
     }
 
-    /* What puts a server that is down right is taller than the line for commands, and has to be in sight as well. */
-    .lv-console:has(.lv-mend) .lv-log-box {
-        min-height: calc(round(down, max(12rem, 100svh - 404px), 20px) + 12px);
+    /* The head of an ended one says more, on more lines. */
+    .lv-console-last > .lv-console-box {
+        min-height: calc(round(down, max(12rem, 100svh - 404px), 20px) + 132px);
     }
 
     .lv-log .lv-stamp {

@@ -222,13 +222,13 @@ try {
     $at('04:00:00');
     $flock = $serverOf('Creative Flock', with: ['status' => ServerState::Installing, 'installed_at' => null]);
     $page = $open($owner, $flock);
-    $results['a server just ordered is being set up, since its order, and is ready in under two minutes'] = $page->status === 200 && str_contains($page->head, 'Setting up') && str_contains($page->head, 'Ordered at 05:00, ready in under two minutes');
+    $results['a server just ordered is being set up, and is ready in under two minutes'] = $page->status === 200 && str_contains($page->head, 'Setting up') && str_contains($page->head, 'Ready in under two minutes') && !str_contains($page->head, 'Ordered') ?: $page->head;
     $results['its log begins with what is set up and with how much'] = str_contains($page->all, 'Setting up Creative Flock at 05:00:00: Paper, with 6 GiB of memory and 54 GiB of storage');
     $results['with the crane in its corner'] = $page->picture === 'setup';
     $results['its foot says when commands go in, and sends nobody to Settings'] = $page->foot === 'The server is being set up. Commands go in once it has started.' ?: $page->foot;
     $results['nothing asks its owner to try again later'] = !str_contains($page->all, trans('exceptions.server.marked_as_failed'));
     $at('04:03:00');
-    $results['one that takes longer promises nothing more'] = str_contains($page = $open($owner, $flock)->head, 'Ordered at 05:00') && !str_contains($page, 'ready in');
+    $results['one that takes longer promises nothing more, and says since when it is'] = str_contains($page = $open($owner, $flock)->head, 'Ordered at 05:00') && !str_contains($page, 'Ready in') ?: $page;
 
     /* Set up, and never started ------------------------------------------------------------------------------------------ */
 
@@ -299,14 +299,14 @@ try {
     $wings['eula'][$still->uuid] = "#By changing the setting below to TRUE …\neula=false\n";
     $stopped = $still->id;
     $page = $open($owner, $still);
-    $results['a server that stopped for it is Stopped, and says since when, and that Start accepts it'] = str_starts_with($page->head, 'Still Pond Stopped') && str_contains($page->head, 'Stopped at 05:01, as nobody has accepted the Minecraft EULA yet')
+    $results['a server that stopped for it is Stopped, and says since when, and that Start accepts it'] = str_contains($page->head, 'Still Pond Stopped') && str_contains($page->head, "Stopped at 05:01: the EULA isn't accepted")
         && $page->foot === 'The server stopped, as nobody has accepted the Minecraft EULA yet. Start accepts it.' ?: [$page->head, $page->foot];
-    $results['and so does each of its other screens'] = str_contains($head = $open($owner, $still, 'files')->head, 'as nobody has accepted the Minecraft EULA yet Starting it accepts the Minecraft EULA') ?: $head;
+    $results['and so does each of its other screens'] = str_contains($head = $open($owner, $still, 'files')->head, "Stopped at 05:01: the EULA isn't accepted Starting it accepts the Minecraft EULA") ?: $head;
     $page = $open($staff, $still);
-    $results['staff who may not start it are told why it stopped, and no more'] = str_contains($page->head, 'as nobody has accepted the Minecraft EULA yet') && $page->foot === 'The server is stopped, so it takes no commands.' && !str_contains($page->all, 'MinecraftEULA') ?: [$page->head, $page->foot];
+    $results['staff who may not start it are told why it stopped, and no more'] = str_contains($page->head, "the EULA isn't accepted") && $page->foot === 'The server is stopped, so it takes no commands.' && !str_contains($page->all, 'MinecraftEULA') ?: [$page->head, $page->foot];
     $wings['eula'][$still->uuid] = "eula=true\n";
     $page = $open($owner, $still);
-    $results['once someone has written in its file that they accept it, nothing asks for that any more'] = str_contains($page->head, 'as nobody had accepted the Minecraft EULA yet') && $page->foot === 'The server is stopped, so it takes no commands.' ?: [$page->head, $page->foot];
+    $results['once someone has written in its file that they accept it, nothing asks for that any more'] = str_contains($page->head, "the EULA wasn't accepted") && $page->foot === 'The server is stopped, so it takes no commands.' ?: [$page->head, $page->foot];
     $wings['down'] = true;
     $results['nor while its machine doesn\'t say'] = !str_contains($open($owner, $still)->all, 'Start accepts it');
     $wings['down'] = false;
@@ -314,7 +314,7 @@ try {
     $stopped = null;
     $crashed = $still->id;
     $page = $open($owner, $still);
-    $results['one that crashed before it came to that crashed, and its Start accepts it all the same'] = str_starts_with($page->head, 'Still Pond Crashed') && str_contains($page->foot, 'crashed') && str_ends_with($page->foot, ' Starting it the first time accepts the Minecraft EULA.') ?: [$page->head, $page->foot];
+    $results['one that crashed before it came to that crashed, and its Start accepts it all the same'] = str_contains($page->head, 'Still Pond Crashed') && str_contains($page->foot, 'crashed') && str_ends_with($page->foot, ' Starting it the first time accepts the Minecraft EULA.') ?: [$page->head, $page->foot];
     $results['which it does'] = count($press($owner, $still)->says) === 1 && $sent() === ['write eula.txt', 'power start'];
     $wings['states'][$still->uuid] = 'offline';
     $results['and one that crashed with it accepted says nothing of it'] = $open($owner, $still)->foot === 'The server crashed, so it takes no commands.';
@@ -355,7 +355,7 @@ try {
     $told = $installer($nest, false, false);
     $results['an installer that fails is run once more by itself, and nobody is told'] = $told === 0 && $tried() === 1 && Queue::pushed(InstallerAgain::class)->first()->delay === InstallerAgain::AFTER;
     $page = $open($owner, $nest);
-    $results['meanwhile the server is still being set up, for the first time'] = str_contains($page->head, 'Setting up') && str_contains($page->head, 'Ordered at 05:20') && $page->foot === 'The server is being set up. Commands go in once it has started.' && $page->picture === 'setup' ?: "$page->head / $page->foot";
+    $results['meanwhile the server is still being set up, for the first time'] = str_contains($page->head, 'Setting up') && str_contains($page->head, 'Ready in under two minutes') && $page->foot === 'The server is being set up. Commands go in once it has started.' && $page->picture === 'setup' ?: "$page->head / $page->foot";
     $sent();
     $runs($nest);
     $results['its machine is asked, and it is as it was'] = $sent() === ['reinstall'] && NewServer::comes($nest->fresh());
@@ -479,6 +479,6 @@ try {
     }
 }
 foreach ($results as $name => $ok) {
-    echo $ok === true ? 'ok   ' : 'FAIL ', $name, $ok === true || $ok === false ? '' : ": $ok", "\n";
+    echo $ok === true ? 'ok   ' : 'FAIL ', $name, is_bool($ok) ? '' : ': ' . (is_string($ok) ? $ok : json_encode($ok, JSON_UNESCAPED_UNICODE)), "\n";
 }
 exit(in_array(false, array_map(fn ($ok) => $ok === true, $results), true) ? 1 : 0);

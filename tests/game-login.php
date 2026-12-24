@@ -317,7 +317,7 @@ try {
     $results['the head says who pressed Start, and leaves the login to the console'] = str_contains($page->head, "gus$suffix pressed Start at 05:29") && !str_contains($page->head, 'login') ?: $page->head;
     $page = $open($owner, $server, 'files');
     $results['on every other screen the head says that it needs one'] = str_contains($page->head, "gus$suffix pressed Start at 05:29 Needs a Hytale login") ?: $page->head;
-    $results['and leads to the console'] = (bool) preg_match("#<a href=\"[^\"]*/server/$server->uuid_short/console\"[^>]*class=\"lv-link\">Needs a Hytale login</a>#", $page->headHtml);
+    $results['and leads to the console'] = (bool) preg_match("#<a href=\"[^\"]*/server/$server->uuid_short/console\"[^>]*class=\"lv-link lv-how-thing\"[^>]*>Needs a Hytale login</a>#", $page->headHtml);
     $results['so does a phone\'s menu, beside Console'] = substr_count($page->all, 'Needs a Hytale login') === 2 ?: substr_count($page->all, 'Needs a Hytale login');
     $page = $open($owner);
     $results['and its row in the list'] = $page->status === 200 && substr_count($page->all, 'Needs a Hytale login') === 1 ?: "$page->status, " . substr_count($page->all, 'Needs a Hytale login');
@@ -402,7 +402,7 @@ try {
     $results['by nobody, for its activity, with the reason'] = $missed?->actor_id === null && $missed?->properties->all() === ['to' => 'Hytale', 'new' => true, 'minutes' => 20] ?: json_encode($missed);
     $results['which says so in words'] = str_contains($text((string) $missed?->htmlable()), 'Stopped the server, as nobody logged in to Hytale') ?: $text((string) $missed?->htmlable());
     $page = $open($owner, $server);
-    $results['the server is Stopped, not Crashed, and its head says why'] = str_contains($page->head, 'Orbis Stopped') && str_contains($page->head, 'Stopped at 05:49: nobody logged in to Hytale') ?: $page->head;
+    $results['the server is Stopped, not Crashed, and its head says why'] = str_contains($page->head, 'Orbis Stopped') && str_contains($page->head, 'Stopped at 05:49, as nobody logged in') ?: $page->head;
     $results['the log is given the reason once, with the time'] = $page->cause === 'Nobody logged in to Hytale in 20 minutes, so the server stopped at 05:49:23. Its next start asks again' && $page->of === (string) $missed?->id ?: $page->cause;
     $results['and the foot of it says what Start asks for'] = $page->foot === 'It has never run. Starting it the first time asks for a Hytale login, with an account that owns the game.' && $page->start === 'orange' ?: $page->foot;
     $lets($server, May::ControlConsole);

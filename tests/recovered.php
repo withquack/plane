@@ -234,7 +234,7 @@ try {
     $results['nor is anything said of one that is suspended'] = $page->status === 200 && !str_contains($page->all, 'after a crash') && $page->foot->says === '' ?: $page->head;
     $server->update(['status' => null]);
     $list = $text((string) strstr($open($owner)->all, '<main'));
-    $results['the list of servers has the same line'] = str_contains($list, "Goose IslandRunning $up, after a crash") ?: $list;
+    $results['the list of servers has the same line'] = str_contains($list, "Goose Island Running Running 203.0.113.61 $up, after a crash") ?: $list;
 
     /* On its way up ---------------------------------------------------------------------------------------------------------- */
 

@@ -25,7 +25,7 @@ const SOON = 2500;
 
 const WORDS = {
     offline: "You're offline: what's here is from",
-    none: "No answer from QuackPlane: what's here is from",
+    none: 'No answer from QuackPlane since',
 };
 
 const store = {

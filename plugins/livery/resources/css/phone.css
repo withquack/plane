@@ -188,24 +188,21 @@
         padding-inline: 0.5rem;
     }
 
-    /* In the list of servers, who is on one stands before where it is. */
-    .lv-server-facts > span:last-child:has(> span) {
-        order: -1;
-    }
-
-    /* The line under the server's name wraps, so one of these can stand right under another there, as a link does under Copy:
-       its lines are 24px apart, and each takes 32px, which ends short of the other's words. */
+    /* What is under the server's name stands on lines of its own, so one of these can be right under another there, as a link is
+       under Copy: the lines are 24px apart, and each takes 32px, which ends short of the other's words. */
     .lv-head-line {
-        row-gap: 0.25rem;
-
         & .lv-copy-link {
             min-height: 2rem;
             margin-block: -0.375rem;
         }
 
-        & .lv-link:not(.lv-copy-link) {
+        & .lv-how .lv-link {
             margin-block: -0.375rem;
             padding-block: 0.375rem;
+
+            &:focus-visible {
+                outline-offset: -2px;
+            }
         }
     }
 

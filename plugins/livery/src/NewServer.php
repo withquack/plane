@@ -43,14 +43,14 @@ final class NewServer
         return self::comes($server) || self::stopped($server) || self::waits($server) || ($server->status === ServerState::Installing && Power::untouched($server));
     }
 
-    /** The end of its head's line: "Ordered at 01:28, ready in under two minutes", then "Set up at 01:29, never started". */
+    /** Since when, in its head: "Ready in under two minutes", or, where it takes longer, "Ordered at 01:28", then "Set up at 01:29, never started". */
     public static function since(Server $server): string
     {
         if ($server->installed_at !== null) {
             return 'Set up ' . Power::when($server->installed_at, 'at ') . ', never started';
         }
 
-        return 'Ordered ' . Power::when($server->created_at, 'at ') . ($server->created_at->isAfter(now()->subMinutes(self::READY)) ? ', ready in under two minutes' : '');
+        return $server->created_at->isAfter(now()->subMinutes(self::READY)) ? 'Ready in under two minutes' : 'Ordered ' . Power::when($server->created_at, 'at ');
     }
 
     /** What it runs, or is to, as the list of servers has it, once its files say which version that is: "Fabric 1.21.1". */

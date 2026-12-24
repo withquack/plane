@@ -24,6 +24,12 @@ final class Game
         return config("livery.games.{$server->egg->uuid}.software", $server->egg->name);
     }
 
+    /** Whether it runs a game we know, which keeps a world: an egg of one's own may keep anything. */
+    public static function known(Server $server): bool
+    {
+        return config("livery.games.{$server->egg->uuid}") !== null;
+    }
+
     /**
      * What a stop that is forced loses, and why to wait first: by the game's own saves where they are known, and of a
      * container's files where there is no world we know of.

@@ -7,9 +7,11 @@
  * alone goes to sleep.
  *
  *     window.Livery.sends('worlds', {
- *         head: (server) => 'Sending Smol Pond: 45%',   // by the server's uuid, '' for nothing
- *         going: () => true,                            // to any server
+ *         head: (server) => ['Sending ', 'Smol Pond', ': 45%'],   // by the server's uuid, '' for nothing
+ *         going: () => true,                                      // to any server
  *     });
+ *
+ * What is said has its name in the middle, as a long one is what is cut short there, and never how far it is.
  *
  * A screen goes by its word in its address. Alpine asks both again as what they read changes, so that is kept where it follows
  * it: in a store, or in Alpine.reactive. And window.Livery.download(url) is the way to an address that downloads, which the

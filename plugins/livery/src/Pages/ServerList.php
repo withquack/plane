@@ -31,10 +31,14 @@ use QuackHost\Livery\Whose;
  * first, then those they are staff on, in one list, where Pelican has a tab for each. A row answers what someone opening
  * QuackPlane wants to know before anything else, server by server: is it up, since when, and is anyone on? Its island
  * says it before the words do: lit while it runs, with a goose for each player on, dark and the goose asleep while it
- * is stopped, red once it crashed. The row opens its console. Someone whose role reaches other servers too has a switch
- * beside the title, to a list of them all (Whose). A server that has ended stays in its owner's list while its files are
- * kept, with no address, and leaves its staff's the day it ends (Standing). Over it, once, what an invite just taken up
- * lets someone do (InvitePage).
+ * is stopped, red once it crashed. On the line under its name is since when, and what else there is to know, as much of
+ * it as the line has room for, the most pressing first: that its start waits for a login, that its storage is almost full,
+ * how many ask to join, that it can't keep up, and which newer version of its game can't join it yet. A row is as tall in
+ * every state its server comes to by itself, so none under it moves.
+ *
+ * The row opens its console. Someone whose role reaches other servers too has a switch beside the title, to a list of them
+ * all (Whose). A server that has ended stays in its owner's list while its files are kept, with no address, and leaves its
+ * staff's the day it ends (Standing). Over it, once, what an invite just taken up lets someone do (InvitePage).
  *
  * The whole list asks for itself again every 15 seconds while it is in sight, in one request, where Pelican asks for
  * each server's card apart. LiveryProvider puts this in Pelican's page's place.
@@ -121,8 +125,9 @@ class ServerList extends ListServers
             $memory = $runs ? ServerResourceType::Memory->getResourceAmount($server) : 0;
             $limit = (int) $server->memory * 1024 * 1024;
             [$word, $color] = Power::of($server, $status);
-            $ended = (bool) Standing::of($server)?->ended;
-            $newer = Standing::of($server) ? null : Newer::of($server, $status);
+            $standing = Standing::of($server);
+            $ended = (bool) $standing?->ended;
+            $newer = $standing ? null : Newer::of($server, $status);
 
             return [
                 'id' => $server->id,
@@ -131,6 +136,8 @@ class ServerList extends ListServers
                 'word' => $word,
                 'color' => $color,
                 'since' => Power::since($server, $status),
+                // One that is suspended or has ended changes with a day, not by itself: all there is to say of it is said.
+                'standing' => $standing !== null,
                 'owner' => $names[$server->owner_id] ?? null,
                 'asking' => $players['asking'],
                 'newer' => $newer === null || $newer->stays ? null : $newer->short(yet: ' yet'),
@@ -141,14 +148,22 @@ class ServerList extends ListServers
                 'port' => $ended ? null : Game::port($server),
                 'game' => Game::name($server),
                 // "Paper 1.21.1", or either alone where the other isn't known or is the game's own name.
-                'runs' => implode(' ', array_filter([Game::software($server) === Game::name($server) ? null : Game::software($server), Version::of($server)])),
+                'software' => implode(' ', array_filter([Game::software($server) === Game::name($server) ? null : Game::software($server), Version::of($server)])),
+                'runs' => $runs,
+                // Who is on, and the memory in use, keep their room while it doesn't run: words as long as any, unseen.
                 'on' => match (true) {
-                    !$runs || !$players['counted'] => null,
+                    !$players['counted'] => null,
+                    !$runs => '0 of 20 on',
                     $players['playing'] === null => "Can't tell who is on",
                     default => "{$players['playing']} of {$players['places']} on",
                 },
                 'names' => $runs ? Players::named($players['names']) : '',
-                'memory' => $runs && $memory > 0 ? ['share' => $limit ? min(100, $memory / $limit * 100) : 0, 'words' => self::ofLimit($memory, $limit) . ' memory'] : null,
+                'memory' => [
+                    'known' => $memory > 0,
+                    'share' => $limit ? min(100, $memory / $limit * 100) : 0,
+                    'words' => self::ofLimit($memory, $limit) . ' memory',
+                    'most' => self::ofLimit(self::most($limit), $limit) . ' memory',
+                ],
                 'island' => self::island($server, $status, $players['playing']),
             ];
         });
@@ -192,6 +207,20 @@ class ServerList extends ListServers
             $limit <= 0 => "$usedIs $usedUnit",
             $usedUnit === $limitUnit => "$usedIs of $limitIs $limitUnit",
             default => "$usedIs $usedUnit of $limitIs $limitUnit",
+        };
+    }
+
+    /**
+     * An amount in use that is as long in words as any a server of this size mostly has: "3.9 of 4 GiB", and "1,023 MiB of 2 GiB"
+     * of a small one. Its row keeps the room of that, so it is as tall whatever is in use, and while nothing is.
+     */
+    private static function most(int $limit): int
+    {
+        return match (true) {
+            $limit <= 0 => (int) (9.9 * 1024 ** 3),
+            $limit <= 1024 ** 3 => $limit - 1024 ** 2,
+            $limit < 4 * 1024 ** 3 => 1023 * 1024 ** 2,
+            default => (int) ($limit - 0.1 * 1024 ** 3),
         };
     }
 

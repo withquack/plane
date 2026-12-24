@@ -59,7 +59,7 @@ Http::fake(function ($request) use (&$wings, &$named) {
 
         return $answer(status: 204);
     }
-    $one = fn (string $uuid) => ['configuration' => ['uuid' => $uuid], 'state' => $wings['states'][$uuid] ?? 'offline', 'utilization' => ['uptime' => 60000, 'memory_bytes' => 0, 'disk_bytes' => 5000]];
+    $one = fn (string $uuid) => ['configuration' => ['uuid' => $uuid], 'state' => $wings['states'][$uuid] ?? 'offline', 'utilization' => ['uptime' => 60000, 'memory_bytes' => 0, 'disk_bytes' => $wings['disk'] ?? 5000]];
 
     return $answer(match (true) {
         $uuid === '' => Server::query()->pluck('uuid')->map($one)->all(),
@@ -213,6 +213,11 @@ try {
     $page = $open($owner, $server, 'settings');
     $results['the head of its other screens leads there'] = str_contains($page->head, "Can't keep up: see why") && preg_match('#<a ([^>]*)>Can\'t keep up: see why#', $page->all, $link) && str_contains($link[1], "/server/$server->uuid_short/console") ?: $page->head;
     $results['and the list of servers says it on its row'] = substr_count($open($owner)->all, "Can't keep up") === 1;
+    // One thing at a time is seen there (screens.css, .lv-how), the first of them, so what stops it comes before what slows it.
+    $wings['disk'] = 35 * 1024 ** 3;
+    $page = $open($owner, $server, 'settings');
+    $results['after that its storage is almost full, as that can stop it'] = str_contains($page->head, "Storage is almost full: make room Can't keep up: see why") && preg_match('#Storage is almost full</span>.*Can\'t keep up</span>#s', $open($owner)->all) === 1 ?: $page->head;
+    unset($wings['disk']);
     $ticker->slow = new Slow($says, new HtmlString('A tick has 50 ms and takes 64. <a href="https://vault.test/lag/" class="lv-link">Fixing a laggy server</a> has what helps.'));
     $page = $open($staff, $server);
     $results['with nothing to press, it says what helps, and where'] = str_contains($page->slow, '<a href="https://vault.test/lag/" class="lv-link">Fixing a laggy server</a>') && !str_contains($page->slow, '<button') && !str_contains($page->slow, 'lv-btn') ?: $page->slow;

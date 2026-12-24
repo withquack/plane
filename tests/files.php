@@ -211,7 +211,7 @@ try {
 
     /** What a page has for files on their way up: the places in its head by the screen they lead to, and what sends them, which is one and the same from page to page. */
     $carries = fn (string $page) => [
-        preg_match_all('#href="[^"]*/server/' . $short . '/([a-z]+)"[^>]*x-text="\$store\.liverySends\.head\(\'([a-z]+)\', \'' . $server->uuid . '\'\)#', $page, $match) ? array_combine($match[2], $match[1]) : [],
+        preg_match_all('#href="[^"]*/server/' . $short . '/([a-z]+)"[^>]*x-data="[^"]*\$store\.liverySends\.head\(\'([a-z]+)\', \'' . $server->uuid . '\'\)#', $page, $match) ? array_combine($match[2], $match[1]) : [],
         substr_count($page, 'x-persist="file-upload-manager"'),
     ];
     $settings = $open($owner, "/server/$short/settings");
