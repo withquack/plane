@@ -1,4 +1,5 @@
-{{-- Schedules (Pages/ServerSchedules), as the drawing's: every schedule on the left, the chosen one beside it, to change.
+{{-- Schedules (Pages/ServerSchedules), as the drawing's: every schedule on the left, the chosen one beside it, to change,
+     in sight however long the list is (resources/js/beside.js).
      resources/js/schedules.js keeps what is being changed and asks the page's methods for the rest. What it draws is
      drawn here first (data-first-draw), so nothing moves as it starts. Below 1056px there is room for one panel: the
      chosen schedule takes the list's place. Once one is deleted, none is chosen: where it stood says so, or there the line
@@ -52,7 +53,7 @@
                     </div>
                 @endforeach
                 <template x-for="schedule in list" :key="schedule.id">
-                    <button type="button" class="lv-schedules-row lv-opens" x-bind:aria-current="chosen?.id === schedule.id ? 'true' : null" x-on:click="choose(schedule)">
+                    <button type="button" class="lv-schedules-row lv-opens" aria-controls="chosen" x-bind:aria-current="chosen?.id === schedule.id ? 'true' : null" x-on:click="choose(schedule)">
                         <span x-text="schedule.name"></span>
                         <span class="lv-helper" x-text="schedule.next"></span>
                         <span class="lv-helper" x-text="schedule.words"></span>
@@ -68,7 +69,7 @@
         </section>
 
         {{-- The chosen schedule --}}
-        <section class="lv-panel lv-schedules-side" x-bind:class="{ 'lv-schedules-near': chosen }" aria-labelledby="schedule-title">
+        <section id="chosen" class="lv-panel lv-schedules-side" x-beside x-bind:class="{ 'lv-schedules-near': chosen }" aria-labelledby="schedule-title">
             <div class="lv-panel-head">
                 @include('livery::back', ['to' => 'the schedules', 'press' => 'close()'])
                 <h2 id="schedule-title" x-text="heading()">{{ $first['name'] ?? 'No schedule chosen' }}</h2>

@@ -52,6 +52,14 @@ const give = (element) => {
     element.focus({ preventScroll: true });
 };
 
+/** As little as it takes to have it in sight. In a panel that stays where it is until its list is through (beside.js), the page has to go some more. */
+const intoSight = (element) => {
+    for (let stood = null, times = 0; stood !== window.scrollY && times < 4; times += 1) {
+        stood = window.scrollY;
+        element.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    }
+};
+
 /** What a button says and does. The log has a name, and is the same one whatever is written in it. */
 const sayOf = (element) =>
     [element.tagName, ...[...element.attributes].filter(({ name }) => !CHANGES.includes(name)).map(({ name, value }) => `${name}=${value}`).sort(), element.getAttribute('role') === 'log' ? '' : element.textContent.trim()].join('\n');
@@ -194,7 +202,7 @@ const giveNext = (find, { scroll = false, yields = false } = {}) => {
             given += 1;
             give(one);
             // Nobody writes in a field that isn't in sight.
-            if (scroll || one.matches('input, select, textarea')) one.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+            if (scroll || one.matches('input, select, textarea')) intoSight(one);
         });
     window.Alpine.nextTick(() => requestAnimationFrame(yields ? () => requestAnimationFrame(now) : now));
 };
@@ -205,8 +213,8 @@ const giveNext = (find, { scroll = false, yields = false } = {}) => {
  */
 const goTo = (id, options) => giveNext(() => [id].flat().map((one) => document.getElementById(one)).find(shown), options);
 
-/** The one at this place among those in a screen that a selector finds, once they are drawn again. */
-const giveNth = (root, selector, at) => giveNext(() => [...root.querySelectorAll(selector)].filter(shown)[at]);
+/** The one at this place among those in a screen that a selector finds, once they are drawn again: in sight, as it may be far down its list. */
+const giveNth = (root, selector, at) => giveNext(() => [...root.querySelectorAll(selector)].filter(shown)[at], { scroll: true });
 
 /** What it has gone on to in a list, by itself, and when: a second press by key right then was meant for the one before. */
 let passed = { to: null, at: 0 };
@@ -338,16 +346,20 @@ const seeAnswer = (last = false) => {
     const field = answered && faultOf(waits);
     if (field) {
         give(field);
-        for (const one of [document.getElementById(field.getAttribute('aria-describedby')), field]) one?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+        for (const one of [document.getElementById(field.getAttribute('aria-describedby')), field]) if (one) intoSight(one);
     }
+    const stood = window.scrollY;
     for (const line of field ? [] : came) {
-        const { top, bottom } = line.getBoundingClientRect();
-        // What a phone's keyboard is over isn't in sight either.
-        const foot = window.visualViewport.offsetTop + window.visualViewport.height;
-        const stood = window.scrollY;
-        if (bottom > foot + 1) window.scrollBy({ top: Math.max(0, Math.min(bottom + CLEAR - foot, top - BAR)), behavior: 'instant' });
-        brought += window.scrollY - stood;
+        // One that has the window's height goes by itself, and one that stays where it is takes the page some more (beside.js).
+        if (line.closest('[data-held]')) intoSight(line);
+        for (let times = line.closest('[x-beside]') ? 4 : 1; times; times -= 1) {
+            const { top, bottom } = line.getBoundingClientRect();
+            // What a phone's keyboard is over isn't in sight either.
+            const foot = window.visualViewport.offsetTop + window.visualViewport.height;
+            if (bottom > foot + 1) window.scrollBy({ top: Math.max(0, Math.min(bottom + CLEAR - foot, top - BAR)), behavior: 'instant' });
+        }
     }
+    brought += window.scrollY - stood;
     if (answered) stopWaiting();
     else Object.assign(waits, standing());
 };
@@ -415,7 +427,7 @@ const question = (el, _directive, { cleanup }) => {
             promised -= 1;
             if (!free() && document.activeElement !== (asker && still(asker))) return;
             [...el.querySelectorAll('input, select, button')].find((one) => shown(one) && inUse(one))?.focus({ preventScroll: true });
-            el.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+            intoSight(el);
         });
     };
 

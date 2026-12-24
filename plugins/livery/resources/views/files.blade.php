@@ -182,6 +182,7 @@
                         type="button"
                         class="lv-files-row lv-opens"
                         data-opening="folder-answer"
+                        aria-controls="chosen"
                         x-bind:aria-current="isOpen(entry) ? 'true' : null"
                         x-bind:aria-disabled="entry.coming || entry.gone ? 'true' : null"
                         x-bind:disabled="entry.kind !== 'folder' && ! may.read"
@@ -210,8 +211,8 @@
             </div>
         </section>
 
-        {{-- The open file, or else the folder the reader is in --}}
-        <section @class(['lv-panel', 'lv-files-side', 'lv-files-near' => $open || $path]) x-bind:class="{ 'lv-files-near': open || path.length }" aria-labelledby="side-name">
+        {{-- The open file, or else the folder the reader is in: by key right after the open file's row (resources/js/beside.js) --}}
+        <section id="chosen" @class(['lv-panel', 'lv-files-side', 'lv-files-near' => $open || $path]) x-bind:class="{ 'lv-files-near': open || path.length }" aria-labelledby="side-name">
             <div class="lv-panel-head">
                 <span class="lv-files-back" x-show="open" @if (! $open) x-cloak @endif>@include('livery::back', ['to' => 'the folder', 'press' => 'back()'])</span>
                 <h2 id="side-name" @class(['lv-mono' => $open || $path]) x-bind:class="{ 'lv-mono': open || path.length }" x-text="title()">{{ $open['name'] ?? ($path ? end($path) . '/' : 'Server files') }}</h2>

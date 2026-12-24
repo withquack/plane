@@ -1493,6 +1493,24 @@ html:has(.lv-told-foot) {
 }
 
 /*
+ * What a row opens, beside its list on a wide window (x-beside, resources/js/beside.js): it stays in sight as the list goes by,
+ * or a row far down would open it over the window. Taller than the window, it is as tall as that, and what is in it goes by
+ * itself. For our plugins' screens too.
+ */
+@media (min-width: 66rem) and (min-height: 30rem) {
+    [x-beside] {
+        position: sticky;
+        top: 4rem;
+    }
+
+    [x-beside][data-held] {
+        max-height: calc(100dvh - 5rem);
+        overflow-y: auto;
+        scroll-padding-block: 1rem;
+    }
+}
+
+/*
  * What a screen says over a list, or at a form's foot, that comes and goes as its server does (comes.blade.php): nothing moves for
  * it by itself. One line is there at a time, the one that data-comes names. What came while the page is open isn't until a press
  * in the head shows it, and what has ended leaves its room, with what became of it in it, until that is closed

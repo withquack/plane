@@ -67,7 +67,9 @@ const hush = () => {
 const isLine = (line) => line.checkVisibility() && !line.matches('.fi-sr-only');
 const inSight = (line) => {
     const { top, bottom } = line.getBoundingClientRect();
-    return line.clientWidth > WIDE && top >= BAR && bottom <= window.innerHeight;
+    // What is in a panel that has the window's height goes by itself (beside.js).
+    const held = line.closest('[data-held]')?.getBoundingClientRect() ?? { top: BAR, bottom: window.innerHeight };
+    return line.clientWidth > WIDE && top >= Math.max(BAR, held.top) && bottom <= Math.min(window.innerHeight, held.bottom);
 };
 
 /**

@@ -264,12 +264,12 @@ class LiveryTheme implements HasTheme
             // parts as Alpine starts, so one first brought in by a change of page (the list of servers to a server) came
             // too late, and uploading and dropping files did nothing until a reload. Where the focus is (focus.js), what
             // keeps a number with what it counts (kept.js), what is said while an answer is waited for (meanwhile.js), what
-            // the tab sends (sends.js), and what comes by itself and moves nothing for it (comes.js), are every page's too, and
-            // name parts of their own. What isn't answered is said on the login page as well; with it comes what says that
-            // nothing answers a page at all any more (still.js).
+            // the tab sends (sends.js), what comes by itself and moves nothing for it (comes.js), and what a row opens beside
+            // its list (beside.js), are every page's too, and name parts of their own. What isn't answered is said on the login
+            // page as well; with it comes what says that nothing answers a page at all any more (still.js).
             PanelsRenderHook::HEAD_END => fn () => '<meta name="livery" content="' . self::version() . '">' . view('livery::night')->render() . app(Vite::class)([
                 'plugins/livery/resources/js/unanswered.js',
-                ...(Filament::auth()->check() ? ['resources/js/file-uploader.js', 'plugins/livery/resources/js/focus.js', 'plugins/livery/resources/js/kept.js', 'plugins/livery/resources/js/meanwhile.js', 'plugins/livery/resources/js/sends.js', 'plugins/livery/resources/js/comes.js'] : []),
+                ...(Filament::auth()->check() ? ['resources/js/file-uploader.js', 'plugins/livery/resources/js/focus.js', 'plugins/livery/resources/js/kept.js', 'plugins/livery/resources/js/meanwhile.js', 'plugins/livery/resources/js/sends.js', 'plugins/livery/resources/js/comes.js', 'plugins/livery/resources/js/beside.js'] : []),
             ])->toHtml(),
             PanelsRenderHook::BODY_END => fn () => implode(array_map(fn (string $once) => view("livery::$once")->render(), array_diff(self::ONCE, app()->isLocal() ? ['warm'] : [])))
                 // Pelican keeps what sends files up on a server's screens alone. On the list of servers too, a way to another
