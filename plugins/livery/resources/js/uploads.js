@@ -90,7 +90,16 @@ const lost = ({ rest, stopped }) => rest.length > 0 && !stopped;
 /** Pelican's reason where a machine has no room for a file. */
 const FULL = /not enough disk space/i;
 
-const NOTHING = { stands: '', says: '', far: '', lacks: '', again: '', turned: '', turns: '', head: '' };
+const NOTHING = { stands: '', says: '', far: '', here: '', away: '', lacks: '', again: '', turned: '', turns: '', head: '' };
+
+/** The folder they all go to, or '' for more than one. */
+const oneOf = (files) => (files.length && files.every(({ basePath }) => basePath === files[0].basePath) ? into(files[0].basePath) : '');
+
+/** What is said of those that are there. */
+const here = (files, to, at) => `Uploaded ${some(files)}${to && ` to ${to}`} at ${at}.`;
+
+/** And of those that aren't, with what sends them again. */
+const away = (files) => [`${some(files)} didn't arrive.`, `Upload ${files.length === 1 ? 'it' : 'them'} again`];
 
 /** What there was no room for: in how much, or, where its machine turned it away, just that. For more than all of its storage, nothing that is deleted makes room. */
 const without = ({ files, free, whole }) => {
@@ -139,9 +148,10 @@ const store = {
 
     /**
      * What is said of a server's: in the strip, how far they are apart from what they are, as a screen reader says that once
-     * and not every step; what is wrong (lacks), and what puts it right (again); those turned away for their size (turned), and
-     * how they do come: a world on Worlds, or it, or them, over SFTP (turns). And all of it in a few words, for its head, those
-     * that may be cut short there between what stands before them and after (sends.js).
+     * and not every step; what is said once they are here (here), and once they aren't (away), whose room there is from the
+     * start, so nothing under it moves then; what is wrong (lacks), and what puts it right (again); those turned away for their
+     * size (turned), and how they do come: a world on Worlds, or it, or them, over SFTP (turns). And all of it in a few words, for
+     * its head, those that may be cut short there between what stands before them and after (sends.js).
      */
     said(server) {
         const asked = this.uploader()?.confirming?.files;
@@ -150,7 +160,18 @@ const store = {
         const going = this.going(server);
         if (going.length) {
             const far = `: ${Math.floor(going.reduce((sum, { size, progress }) => sum + size * progress, 0) / (total(going) || 1))}%`;
-            return { ...NOTHING, stands: 'going', says: `Uploading ${some(going)}`, far, head: ['Uploading ', some(going), far] };
+            const come = here(going, oneOf(going), clock());
+            const gone = `${away(going).join(' ')}.`;
+            return {
+                ...NOTHING,
+                stands: 'going',
+                says: `Uploading ${some(going)}`,
+                far,
+                here: come,
+                // Of several, some may be here and others not.
+                away: going.length > 1 ? `${come} ${gone}` : gone,
+                head: ['Uploading ', some(going), far],
+            };
         }
 
         const past = this.past[server];
@@ -160,10 +181,10 @@ const store = {
         const gone = lost(past);
         return {
             stands: gone ? 'lost' : 'said',
-            says: [came.length && `Uploaded ${some(came)}${to && ` to ${to}`} at ${at}.`, rest.length && stopped && `Stopped: ${some(rest)} ${one ? 'was' : 'were'} left out.`].filter(Boolean).join(' '),
+            says: [came.length && here(came, to, at), rest.length && stopped && `Stopped: ${some(rest)} ${one ? 'was' : 'were'} left out.`].filter(Boolean).join(' '),
             far: '',
-            lacks: [gone && `${some(rest)} didn't arrive.`, none && without(none)].filter(Boolean).join(' '),
-            again: gone ? `Upload ${one ? 'it' : 'them'} again` : '',
+            lacks: [gone && away(rest)[0], none && without(none)].filter(Boolean).join(' '),
+            again: gone ? away(rest)[1] : '',
             turned: big.length ? `${big.length === 1 ? `${whole(big[0].name)} is ${bytes(big[0].size)},` : `${counted(big.length, 'file')} are`} more than the ${bytes(this.limits[server])} the browser takes here` : '',
             turns: big.length > 1 ? 'them' : !big.length ? '' : /\.(zip|mcworld)$/i.test(big[0].name) ? 'world' : 'it',
             head: seen ? '' : gone ? ['', some(rest), " didn't arrive"] : came.length && !stopped ? ['', `Uploaded ${some(came)}`, ''] : '',
@@ -385,7 +406,7 @@ const store = {
         const full = those((one) => failed(one) && FULL.test(one.error));
         const stopped = batch.some(({ file }) => quit.has(file));
         const past = {
-            to: new Set(batch.map(({ basePath }) => basePath)).size === 1 ? into(batch[0].basePath) : '',
+            to: oneOf(batch),
             at: clock(),
             came: those((one) => !failed(one)),
             rest: those((one) => failed(one) && !one.tooLarge && !FULL.test(one.error)),

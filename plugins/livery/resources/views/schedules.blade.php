@@ -62,7 +62,7 @@
             <p class="lv-panel-line" x-show="! list.length" @if ($first) style="display: none" @endif>{{ $may['create'] ? 'None yet. New schedule opens on a restart every morning, with a warning before it, to keep or to change into anything else.' : 'None yet.' }}</p>
             @if ($nightly)
                 <p class="lv-schedules-nightly">
-                    The nightly backup {{ $nightly['at'] === null ? 'is off. It is' : ($down ? 'is' : "runs at {$nightly['at']}, and is") }} set on <a href="backups" class="lv-link">Backups</a>.
+                    The nightly backup is {{ $nightly['at'] === null ? 'off. It is ' : '' }}set on <a href="backups" class="lv-link">Backups</a>{{ $nightly['at'] === null || $down ? '' : ", and runs at {$nightly['at']}" }}.
                 </p>
             @endif
         </section>
@@ -251,7 +251,7 @@
                         @endif
                         <button type="button" class="lv-btn lv-btn-quiet" x-show="fresh" x-cloak x-on:click="discard()">Discard</button>
                     </span>
-                    <p class="lv-answer" role="status" x-bind:class="{ 'lv-wrong': answer.wrong }" x-says="asking || (dirty() && ! answer.wrong && ! busy) ? {} : answer"></p>
+                    <p class="lv-answer lv-answer-last" role="status" x-bind:class="{ 'lv-wrong': answer.wrong }" x-says="asking || (dirty() && ! answer.wrong && ! busy) ? {} : answer"></p>
                 </div>
                 <div class="lv-act" x-show="asking === 'delete'" x-cloak x-question role="alert">
                     <span class="lv-schedules-do">

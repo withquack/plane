@@ -34,8 +34,8 @@
                                     <span class="lv-head-owner"><span>{{ $row['owner'] }}</span>'s</span>
                                 @endif
                             </span>
-                            {{-- Since when, and what is to be known or done, the most pressing of it first. --}}
-                            <span @class(['lv-server-how', 'lv-server-how-all' => $row['standing']])>
+                            {{-- Since when, and what is to be known or done, the most pressing of it first. One that is back from its last day has less to say, in the same room (x-room). --}}
+                            <span class="lv-server-hows" x-room wire:ignore.self><span @class(['lv-server-how', 'lv-server-how-all' => $row['standing']])>
                                 @if ($row['since'])
                                     <span class="lv-server-since">{{ $row['since'] }}</span>
                                 @endif
@@ -54,7 +54,7 @@
                                 @if ($row['newer'])
                                     <span class="lv-secondary">{{ $row['newer'] }}</span>
                                 @endif
-                            </span>
+                            </span></span>
                         </span>
                         <span class="lv-server-facts">
                             <span>

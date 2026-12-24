@@ -91,7 +91,8 @@
     }
 
     .lv-helper,
-    .lv-panel-line {
+    .lv-panel-line,
+    .lv-schedules-nightly {
         font-size: 0.875rem;
         line-height: 1.25rem;
         letter-spacing: 0.16px;

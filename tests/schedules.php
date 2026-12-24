@@ -348,7 +348,7 @@ try {
     Schedules::nightlyFrom(fn () => ['at' => Carbon::parse('2026-12-20 03:00', 'UTC'), 'keeps' => 14]);
     $page = $get($owner, "/server/$server->uuid_short/schedules");
     $results['the page opens, with each schedule in it before its script runs'] = $page->getStatusCode() === 200 && str_contains($page->getContent(), 'Every Saturday, 20:00 to 22:00') && str_contains($page->getContent(), 'livery/resources/js/schedules.js');
-    $results['and the nightly backup\'s time, on the reader\'s clock'] = str_contains(preg_replace('/\s+/', ' ', $page->getContent()), 'The nightly backup runs at 04:00, and is set on');
+    $results['and the nightly backup\'s time, on the reader\'s clock'] = str_contains(preg_replace('/\s+/', ' ', $page->getContent()), 'The nightly backup is set on <a href="backups" class="lv-link">Backups</a>, and runs at 04:00.');
     $gone = array_map(fn (string $path) => $get($owner, "/server/$server->uuid_short/schedules/$path")->headers->get('Location'), ['create', (string) $contest->id, "$contest->id/edit"]);
     $results['an address from before leads to it'] = count(array_filter($gone, fn (?string $to) => str_ends_with((string) $to, "/server/$server->uuid_short/schedules"))) === 3;
     $results['and it is Pelican\'s list that it stands in for'] = app(ListSchedules::class) instanceof ServerSchedules;

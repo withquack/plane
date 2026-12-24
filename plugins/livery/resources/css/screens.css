@@ -458,6 +458,10 @@
     margin-inline-end: -2.25rem;
 }
 
+.lv-server-hows {
+    display: block;
+}
+
 /*
  * How it is, as in the head, but in a row that is a link itself, so there is nothing to press in it: since when, and what is to
  * be known, as many of these as fit on one line, the first of them longest. What doesn't fit goes onto a line under it that isn't
@@ -520,10 +524,12 @@
         overflow-wrap: anywhere;
     }
 
+    /* A line of its own also without an address, so what it runs is where it was once it has one again. */
     & .lv-server-at {
         display: flex;
         flex-wrap: wrap;
         column-gap: 0.75rem;
+        min-height: 1.25rem;
     }
 
     /* Room for two lines of names, whether they take both or would take three: how many there are is over it. */
@@ -1852,8 +1858,9 @@ select.lv-field {
         min-width: 0;
     }
 
-    /* Until it speaks, it takes no room, nor the gap before it. */
-    & > p:empty {
+    /* Until it speaks, it has its line; not without a button to answer for, nor beside what one does, in whose place it comes. */
+    & > .lv-answer:only-child:empty,
+    & > :is(.lv-ask, .lv-swap) ~ .lv-answer:empty {
         position: absolute;
     }
 
@@ -3077,11 +3084,6 @@ select.lv-field {
         grid-column: 1 / -1;
         margin-top: 0;
     }
-}
-
-/* What an invite sent is answered with has its room under the button on a phone, where Activity would move for it. */
-.lv-staff-two .lv-answer:empty {
-    position: static;
 }
 
 /* How many have come to a list by themselves, in its panel's head, with Show (components/came.blade.php). */
