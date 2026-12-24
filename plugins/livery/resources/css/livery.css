@@ -21,6 +21,7 @@
 @import "./schedules.css";
 @import "./whose.css";
 @import "./keys.css";
+@import "./requests.css";
 @import "./phone.css";
 @import "./contrast.css";
 
@@ -1620,10 +1621,22 @@ select.fi-select-input,
     box-shadow: none;
 }
 
-/* A startup command reads as code: Plex Mono. */
-.fi-fo-textarea textarea[readonly] {
+/* A startup command reads as code: Plex Mono. So does a script or a log (monaco-editor.blade.php), a line of which stays one. */
+.fi-fo-textarea textarea:is([readonly], .lv-script) {
     font-family: var(--mono-font-family, "IBM Plex Mono"), monospace;
     letter-spacing: 0;
+}
+
+.fi-fo-textarea textarea.lv-script {
+    padding: 0.625rem 1rem;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    white-space: pre;
+    resize: vertical;
+
+    @media (pointer: coarse) {
+        font-size: 1rem;
+    }
 }
 
 /* A group of fields: its title in small print over them, with no line round it. */

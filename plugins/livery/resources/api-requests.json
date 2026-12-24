@@ -1,0 +1,1244 @@
+{
+    "groups": [
+        {
+            "id": "servers",
+            "name": "Your servers",
+            "may": "A key reaches the servers in your list: your own, and those whose staff you are on.",
+            "requests": [
+                {
+                    "id": "account",
+                    "words": "See whose key it is",
+                    "method": "GET",
+                    "address": "/account",
+                    "permission": [],
+                    "says": "What a program can ask first, to see whether its key works.",
+                    "takes": [],
+                    "gives": {
+                        "words": "Whoever made the key.",
+                        "fields": [
+                            { "name": "uuid", "words": "What tells them from everyone else, for good." },
+                            { "name": "username", "words": "What they are called here." },
+                            { "name": "email", "words": "Their email address." },
+                            { "name": "language", "words": "The language they read QuackPlane in, such as `en`." },
+                            { "name": "image", "words": "The address of a picture at Gravatar. QuackPlane doesn't use it." },
+                            { "name": "admin, root_admin", "words": "Whether they run QuackPlane: `false` for a customer." },
+                            { "name": "2fa_enabled", "words": "Whether QuackPlane itself asks them for a second step at login. One that is asked for by their account isn't told of here." },
+                            { "name": "created_at", "words": "When they came. Every time in an answer is in UTC." },
+                            { "name": "updated_at", "words": "When any of this last changed." }
+                        ],
+                        "example": {
+                            "object": "user",
+                            "attributes": {
+                                "uuid": "7b1f0c52-3e0f-4d5a-9f0e-2a6d1c8b4e77",
+                                "username": "gus",
+                                "email": "gus@example.com",
+                                "language": "en",
+                                "image": "https://gravatar.com/avatar/2f1d7e0c5b7a4f8e9d3c6b5a49382716",
+                                "admin": false,
+                                "root_admin": false,
+                                "2fa_enabled": false,
+                                "created_at": "2026-12-01T09:12:44+00:00",
+                                "updated_at": "2026-12-20T18:03:10+00:00"
+                            }
+                        }
+                    }
+                },
+                {
+                    "id": "list-servers",
+                    "words": "List your servers",
+                    "method": "GET",
+                    "address": "/",
+                    "permission": [],
+                    "says": "",
+                    "takes": [
+                        { "name": "filter[*]", "in": "address", "kind": "text", "words": "Only those with this in their name or ID, or with this address.", "optional": true },
+                        { "name": "type", "in": "address", "kind": "text", "words": "`owner` for your own alone.", "optional": true },
+                        { "name": "page", "in": "address", "kind": "number", "words": "Which page of them, from 1.", "optional": true },
+                        { "name": "per_page", "in": "address", "kind": "number", "words": "How many to a page: 50, or up to 100.", "optional": true }
+                    ],
+                    "gives": {
+                        "words": "Your servers, each as [Look at a server](#server) has it.",
+                        "fields": [
+                            { "name": "meta.pagination", "words": "How many there are, and which page of them this is." }
+                        ],
+                        "list": "server",
+                        "meta": {
+                            "pagination": { "total": 1, "count": 1, "per_page": 50, "current_page": 1, "total_pages": 1, "links": {} }
+                        }
+                    }
+                },
+                {
+                    "id": "server",
+                    "words": "Look at a server",
+                    "method": "GET",
+                    "address": "/servers/{server}",
+                    "permission": [],
+                    "says": "What it is and what it has. Whether it runs is in [See how a server is doing](#resources).",
+                    "takes": [],
+                    "gives": {
+                        "words": "The server.",
+                        "fields": [
+                            { "name": "identifier", "words": "Its ID, which every request about it takes as `{server}`." },
+                            { "name": "uuid", "words": "Its ID in full, which works as well." },
+                            { "name": "name", "words": "What it is called in your list." },
+                            { "name": "server_owner", "words": "`true` where it is yours, `false` where you are on its staff." },
+                            { "name": "status", "words": "`null` where nothing is being done to it. Otherwise `installing`, `install_failed`, `reinstall_failed`, `restoring_backup` or `suspended`." },
+                            { "name": "limits", "words": "What its size has: `memory` and `disk` in MiB, and `cpu` in percent, where 100 is one whole core and 0 is no limit." },
+                            { "name": "feature_limits", "words": "How many `databases`, `allocations`, which are ports, and `backups` it can have." },
+                            { "name": "sftp_details", "words": "Where its files are over SFTP: `ip` is the address, and `port` the port." },
+                            { "name": "node", "words": "The machine it is on." },
+                            { "name": "relationships.allocations", "words": "Its ports, as [List the ports](#list-ports) has them." },
+                            { "name": "relationships.variables", "words": "What the game is set to, as [List the game's settings](#list-settings) has it." },
+                            { "name": "meta.user_permissions", "words": "What you may do there, by the names in [List what staff can be let do](#permissions). `*` is everything, as for its owner." }
+                        ],
+                        "example": {
+                            "object": "server",
+                            "attributes": {
+                                "server_owner": true,
+                                "identifier": "c0ffee42",
+                                "internal_id": 12,
+                                "uuid": "c0ffee42-8d1b-4c55-a9d0-6f0e4b7c2a31",
+                                "name": "Goose Island",
+                                "node": "teal",
+                                "is_node_under_maintenance": false,
+                                "sftp_details": { "ip": "teal.quack.host", "alias": null, "port": 2022 },
+                                "description": "",
+                                "limits": { "memory": 4096, "swap": 0, "disk": 20480, "io": 500, "cpu": 0, "threads": null, "oom_disabled": true, "oom_killer": false },
+                                "invocation": "java -Xms128M -XX:MaxRAMPercentage=80.0 -jar server.jar",
+                                "docker_image": "ghcr.io/pelican-eggs/yolks:java_25",
+                                "egg_features": ["eula"],
+                                "feature_limits": { "databases": 3, "allocations": 10, "backups": 5 },
+                                "status": null,
+                                "is_suspended": false,
+                                "is_installing": false,
+                                "is_transferring": false,
+                                "relationships": {
+                                    "allocations": {
+                                        "object": "list",
+                                        "data": [
+                                            { "object": "allocation", "attributes": { "id": 31, "ip": "203.0.113.20", "ip_alias": "teal.quack.host", "port": 25565, "notes": null, "is_default": true } }
+                                        ]
+                                    },
+                                    "variables": {
+                                        "object": "list",
+                                        "data": [
+                                            {
+                                                "object": "egg_variable",
+                                                "attributes": {
+                                                    "name": "Minecraft version",
+                                                    "description": "The version of Minecraft the server runs.",
+                                                    "env_variable": "MINECRAFT_VERSION",
+                                                    "default_value": "latest",
+                                                    "server_value": "26.4.1",
+                                                    "is_editable": true,
+                                                    "rules": "required|string|max:20"
+                                                }
+                                            }
+                                        ]
+                                    }
+                                }
+                            },
+                            "meta": { "is_server_owner": true, "user_permissions": ["*"] }
+                        }
+                    }
+                }
+            ]
+        },
+        {
+            "id": "console",
+            "name": "Console",
+            "may": "Anyone on the staff sees how the server is doing and follows its console. Its power takes “Start, restart and stop”, and a command “Send commands”.",
+            "requests": [
+                {
+                    "id": "resources",
+                    "words": "See how a server is doing",
+                    "method": "GET",
+                    "address": "/servers/{server}/resources",
+                    "permission": [],
+                    "says": "Whether it runs, and what it uses. The answer is kept for 20 seconds, so asking more often says nothing new.",
+                    "takes": [],
+                    "gives": {
+                        "words": "How it is just now.",
+                        "fields": [
+                            { "name": "current_state", "words": "`running`, `starting`, `stopping` or `offline`. `missing` is where its machine didn't answer." },
+                            { "name": "is_suspended", "words": "Whether it is suspended, and so can't start." },
+                            { "name": "resources.memory_bytes", "words": "The memory it uses, in bytes." },
+                            { "name": "resources.cpu_absolute", "words": "The CPU it uses, in percent, where 100 is one whole core." },
+                            { "name": "resources.disk_bytes", "words": "The storage its files take, in bytes." },
+                            { "name": "resources.network_rx_bytes, network_tx_bytes", "words": "What it has received and sent since it started, in bytes." },
+                            { "name": "resources.disk_io_read_bytes, disk_io_write_bytes", "words": "What it has read from its storage and written to it since then, in bytes." },
+                            { "name": "resources.uptime", "words": "How long it has run, in milliseconds." }
+                        ],
+                        "example": {
+                            "object": "stats",
+                            "attributes": {
+                                "current_state": "running",
+                                "is_suspended": false,
+                                "resources": {
+                                    "memory_bytes": 2147483648,
+                                    "cpu_absolute": 31.4,
+                                    "disk_bytes": 5368709120,
+                                    "network_rx_bytes": 48210433,
+                                    "network_tx_bytes": 190522817,
+                                    "disk_io_read_bytes": 310378496,
+                                    "disk_io_write_bytes": 84148224,
+                                    "uptime": 5400000
+                                }
+                            }
+                        }
+                    }
+                },
+                {
+                    "id": "power",
+                    "words": "Start, restart or stop a server",
+                    "method": "POST",
+                    "address": "/servers/{server}/power",
+                    "permission": ["control.start", "control.restart", "control.stop"],
+                    "says": "A restart and a stop give the game the time to save. `kill` is Force stop: the game ends at once, and what it hadn't saved is lost.",
+                    "takes": [
+                        { "name": "signal", "kind": "text", "words": "`start`, `restart`, `stop` or `kill`." }
+                    ],
+                    "sends": { "signal": "restart" },
+                    "gives": { "words": "Nothing, as soon as the server has been told. Whether it is up by now is in [See how a server is doing](#resources).", "status": 204 }
+                },
+                {
+                    "id": "command",
+                    "words": "Send a command",
+                    "method": "POST",
+                    "address": "/servers/{server}/command",
+                    "permission": ["control.console"],
+                    "says": "The server has to be running: one that isn't answers `502`.",
+                    "takes": [
+                        { "name": "command", "kind": "text", "words": "The command, as you'd type it in the console: without a slash in Minecraft." }
+                    ],
+                    "sends": { "command": "say Hello from a script" },
+                    "gives": { "words": "Nothing. What the game says to it is in its console: [Follow the console](#follow).", "status": 204 }
+                },
+                {
+                    "id": "follow",
+                    "words": "Follow the console",
+                    "method": "GET",
+                    "address": "/servers/{server}/websocket",
+                    "permission": ["websocket.connect"],
+                    "says": "Connect to the address you get by WebSocket, with the header `Origin: {panel}`, and send `{\"event\": \"auth\", \"args\": [\"the token\"]}`. From then on the server's machine sends you messages of the same kind: `console output` for each line, `status` as it starts and stops, and `stats` for what it uses. Send `send logs` for the last lines from before you came. At `token expiring`, ask here again, up to five times a minute, and send `auth` with the new token.",
+                    "takes": [],
+                    "gives": {
+                        "words": "Where to connect, and what lets you in there.",
+                        "fields": [
+                            { "name": "data.socket", "words": "The address." },
+                            { "name": "data.token", "words": "The token, good for ten minutes." }
+                        ],
+                        "example": {
+                            "data": {
+                                "token": "eyJ0eXAi…",
+                                "socket": "wss://teal.quack.host:8080/api/servers/c0ffee42-8d1b-4c55-a9d0-6f0e4b7c2a31/ws"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        {
+            "id": "files",
+            "name": "Files",
+            "may": "For whoever may “Manage files”.",
+            "requests": [
+                {
+                    "id": "list-files",
+                    "words": "List the files in a folder",
+                    "method": "GET",
+                    "address": "/servers/{server}/files/list",
+                    "permission": ["file.read"],
+                    "says": "",
+                    "takes": [
+                        { "name": "directory", "in": "address", "kind": "text", "words": "The folder, such as `/plugins`. Without it, the server's top folder.", "optional": true }
+                    ],
+                    "gives": {
+                        "words": "The files and folders in it, but not what those folders have in them.",
+                        "fields": [
+                            { "name": "name", "words": "The file's name, or the folder's." },
+                            { "name": "is_file", "words": "`false` for a folder." },
+                            { "name": "size", "words": "In bytes. A folder's doesn't count what is in it." },
+                            { "name": "modified_at", "words": "When it was last written." },
+                            { "name": "created_at", "words": "When it was made." },
+                            { "name": "mimetype", "words": "What kind of file it is, such as `text/plain; charset=utf-8`. A folder is `inode/directory`." },
+                            { "name": "is_symlink", "words": "Whether it only leads to another." },
+                            { "name": "mode, mode_bits", "words": "Who may read and write it on the machine, as Linux writes it." }
+                        ],
+                        "example": {
+                            "object": "list",
+                            "data": [
+                                {
+                                    "object": "file_object",
+                                    "attributes": {
+                                        "name": "plugins",
+                                        "mode": "drwxr-xr-x",
+                                        "mode_bits": "755",
+                                        "size": 4096,
+                                        "is_file": false,
+                                        "is_symlink": false,
+                                        "mimetype": "inode/directory",
+                                        "created_at": "2026-12-01T09:20:11+00:00",
+                                        "modified_at": "2026-12-20T18:03:10+00:00"
+                                    }
+                                },
+                                {
+                                    "object": "file_object",
+                                    "attributes": {
+                                        "name": "server.properties",
+                                        "mode": "-rw-r--r--",
+                                        "mode_bits": "644",
+                                        "size": 1312,
+                                        "is_file": true,
+                                        "is_symlink": false,
+                                        "mimetype": "text/plain; charset=utf-8",
+                                        "created_at": "2026-12-01T09:20:11+00:00",
+                                        "modified_at": "2026-12-20T18:03:10+00:00"
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                },
+                {
+                    "id": "read-file",
+                    "words": "Read a file",
+                    "method": "GET",
+                    "address": "/servers/{server}/files/contents",
+                    "permission": ["file.read-content"],
+                    "says": "For one of up to 4 MiB. A larger one is downloaded: [Download a file](#download-file).",
+                    "takes": [
+                        { "name": "file", "in": "address", "kind": "text", "words": "The file, with its folders, such as `/plugins/Essentials/config.yml`." }
+                    ],
+                    "gives": {
+                        "words": "The file's text as it is, not JSON.",
+                        "text": "motd=A pond for everyone\nmax-players=20"
+                    }
+                },
+                {
+                    "id": "write-file",
+                    "words": "Write a file",
+                    "method": "POST",
+                    "address": "/servers/{server}/files/write",
+                    "permission": ["file.create"],
+                    "says": "It makes the file, or takes the place of the one that is there, whose text is then gone.",
+                    "takes": [
+                        { "name": "file", "in": "address", "kind": "text", "words": "The file, with its folders, such as `/plugins/Essentials/config.yml`." },
+                        { "name": "", "kind": "text", "words": "All that you send is the file's text, as it is to be: not JSON." }
+                    ],
+                    "text": "motd=A pond for everyone\nmax-players=40",
+                    "gives": { "words": "Nothing, once it is written.", "status": 204 }
+                },
+                {
+                    "id": "new-folder",
+                    "words": "Make a folder",
+                    "method": "POST",
+                    "address": "/servers/{server}/files/create-folder",
+                    "permission": ["file.create"],
+                    "says": "",
+                    "takes": [
+                        { "name": "name", "kind": "text", "words": "What it is to be called." },
+                        { "name": "root", "kind": "text", "words": "The folder to make it in, such as `/plugins`. Without it, the server's top folder.", "optional": true }
+                    ],
+                    "sends": { "root": "/plugins", "name": "Essentials" },
+                    "gives": { "words": "Nothing, once it is there.", "status": 204 }
+                },
+                {
+                    "id": "move-files",
+                    "words": "Rename or move files",
+                    "method": "PUT",
+                    "address": "/servers/{server}/files/rename",
+                    "permission": ["file.update"],
+                    "says": "Folders are renamed and moved the same way, with all that is in them.",
+                    "takes": [
+                        { "name": "root", "kind": "text", "words": "The folder that the names below start from, such as `/`." },
+                        { "name": "files", "kind": "list", "words": "One or more, each with what it is called now, `from`, and what it is to be called, `to`. With a folder before the name, it moves there." }
+                    ],
+                    "sends": { "root": "/", "files": [{ "from": "notes.txt", "to": "old/notes.txt" }] },
+                    "gives": { "words": "Nothing, once it is done.", "status": 204 }
+                },
+                {
+                    "id": "delete-files",
+                    "words": "Delete files",
+                    "method": "POST",
+                    "address": "/servers/{server}/files/delete",
+                    "permission": ["file.delete"],
+                    "final": true,
+                    "says": "Only a backup still has them then. A folder goes with all that is in it.",
+                    "takes": [
+                        { "name": "root", "kind": "text", "words": "The folder they are in, such as `/plugins`." },
+                        { "name": "files", "kind": "list", "words": "The names of one or more files or folders in it." }
+                    ],
+                    "sends": { "root": "/plugins", "files": ["OldPlugin.jar", "OldPlugin"] },
+                    "gives": { "words": "Nothing, once they are gone.", "status": 204 }
+                },
+                {
+                    "id": "zip-files",
+                    "words": "Zip files",
+                    "method": "POST",
+                    "address": "/servers/{server}/files/compress",
+                    "permission": ["file.archive"],
+                    "says": "It is written into the folder they are in, where it takes room of its own.",
+                    "takes": [
+                        { "name": "root", "kind": "text", "words": "The folder they are in. Without it, the server's top folder.", "optional": true },
+                        { "name": "files", "kind": "list", "words": "The names of one or more files or folders in it." },
+                        { "name": "name", "kind": "text", "words": "What the archive is to be called, without its ending. Without a name, it has the date for one.", "optional": true },
+                        { "name": "extension", "kind": "text", "words": "What kind: `zip`, `tar.gz`, `tgz`, `tar.xz`, `txz`, `tar.bz2` or `tbz2`. Without it, `tar.gz`.", "optional": true }
+                    ],
+                    "sends": { "root": "/", "files": ["world"], "name": "my-world", "extension": "zip" },
+                    "gives": {
+                        "words": "The archive, as [List the files in a folder](#list-files) has a file.",
+                        "example": {
+                            "object": "file_object",
+                            "attributes": {
+                                "name": "my-world.zip",
+                                "mode": "-rw-r--r--",
+                                "mode_bits": "644",
+                                "size": 85012480,
+                                "is_file": true,
+                                "is_symlink": false,
+                                "mimetype": "application/zip",
+                                "created_at": "2026-12-20T18:03:10+00:00",
+                                "modified_at": "2026-12-20T18:03:10+00:00"
+                            }
+                        }
+                    }
+                },
+                {
+                    "id": "unzip",
+                    "words": "Unzip an archive",
+                    "method": "POST",
+                    "address": "/servers/{server}/files/decompress",
+                    "permission": ["file.create"],
+                    "says": "It is unzipped into the folder it is in, and takes the place of what is there by the same names.",
+                    "takes": [
+                        { "name": "root", "kind": "text", "words": "The folder it is in. Without it, the server's top folder.", "optional": true },
+                        { "name": "file", "kind": "text", "words": "The archive's name, such as `my-world.zip`." }
+                    ],
+                    "sends": { "root": "/", "file": "my-world.zip" },
+                    "gives": { "words": "Nothing, once all of it is out.", "status": 204 }
+                },
+                {
+                    "id": "download-file",
+                    "words": "Download a file",
+                    "method": "GET",
+                    "address": "/servers/{server}/files/download",
+                    "permission": ["file.read-content"],
+                    "says": "You get an address to download it from, which takes no key. A folder is zipped first: [Zip files](#zip-files).",
+                    "takes": [
+                        { "name": "file", "in": "address", "kind": "text", "words": "The file, with its folders, such as `/world/level.dat`." }
+                    ],
+                    "gives": {
+                        "words": "The address, good for one download within 15 minutes.",
+                        "fields": [
+                            { "name": "url", "words": "The address." }
+                        ],
+                        "example": {
+                            "object": "signed_url",
+                            "attributes": { "url": "https://teal.quack.host:8080/download/file?token=eyJ0eXAi…" }
+                        }
+                    }
+                },
+                {
+                    "id": "upload-files",
+                    "words": "Upload files",
+                    "method": "GET",
+                    "address": "/servers/{server}/files/upload",
+                    "permission": ["file.create"],
+                    "says": "You get an address to send them to, which takes no key. Send a form to it, as `multipart/form-data`, with each file in a field called `files`, and put the folder at the address's end: `&directory=/plugins`. A file can have up to 100 MiB.",
+                    "takes": [],
+                    "gives": {
+                        "words": "The address, good for one upload within 15 minutes.",
+                        "fields": [
+                            { "name": "url", "words": "The address." }
+                        ],
+                        "example": {
+                            "object": "signed_url",
+                            "attributes": { "url": "https://teal.quack.host:8080/upload/file?token=eyJ0eXAi…" }
+                        }
+                    }
+                }
+            ]
+        },
+        {
+            "id": "backups",
+            "name": "Backups",
+            "may": "For whoever may “Take and restore backups”.",
+            "requests": [
+                {
+                    "id": "list-backups",
+                    "words": "List the backups",
+                    "method": "GET",
+                    "address": "/servers/{server}/backups",
+                    "permission": ["backup.read"],
+                    "says": "",
+                    "takes": [
+                        { "name": "page", "in": "address", "kind": "number", "words": "Which page of them, from 1.", "optional": true },
+                        { "name": "per_page", "in": "address", "kind": "number", "words": "How many to a page: 20, or up to 50.", "optional": true }
+                    ],
+                    "gives": {
+                        "words": "The backups, each as [Look at a backup](#backup) has it.",
+                        "fields": [
+                            { "name": "meta.backup_count", "words": "How many there are, without those that failed." },
+                            { "name": "meta.pagination", "words": "Which page of them this is." }
+                        ],
+                        "list": "backup",
+                        "meta": {
+                            "backup_count": 1,
+                            "pagination": { "total": 1, "count": 1, "per_page": 20, "current_page": 1, "total_pages": 1, "links": {} }
+                        }
+                    }
+                },
+                {
+                    "id": "backup",
+                    "words": "Look at a backup",
+                    "method": "GET",
+                    "address": "/servers/{server}/backups/{backup}",
+                    "permission": ["backup.read"],
+                    "says": "`{backup}` is its `uuid`.",
+                    "takes": [],
+                    "gives": {
+                        "words": "The backup.",
+                        "fields": [
+                            { "name": "uuid", "words": "What tells it from the others." },
+                            { "name": "name", "words": "What it is called." },
+                            { "name": "completed_at", "words": "When it was done, and `null` until then." },
+                            { "name": "is_successful", "words": "Whether it can be restored. With `completed_at` and `false` here, it failed." },
+                            { "name": "is_scheduled", "words": "`true` for one QuackPlane took by itself, each night or before a change. Those go by themselves after some days, and don't count against how many the server can have." },
+                            { "name": "bytes", "words": "What it holds, in bytes." },
+                            { "name": "ignored_files", "words": "What was left out of it." },
+                            { "name": "is_locked", "words": "Whether it was locked, and so can't be deleted." },
+                            { "name": "checksum", "words": "What it is known by where the backups are kept." },
+                            { "name": "created_at", "words": "When it was begun." }
+                        ],
+                        "example": {
+                            "object": "backup",
+                            "attributes": {
+                                "uuid": "0b8f5f0e-52d7-4a4d-8f43-9d6f7f2a1c11",
+                                "is_successful": true,
+                                "is_locked": false,
+                                "is_scheduled": false,
+                                "name": "Before the update",
+                                "ignored_files": [],
+                                "checksum": "restic:5c1f0a7e",
+                                "bytes": 1288490188,
+                                "created_at": "2026-12-20T18:03:10+00:00",
+                                "completed_at": "2026-12-20T18:04:02+00:00"
+                            }
+                        }
+                    }
+                },
+                {
+                    "id": "take-backup",
+                    "words": "Take a backup",
+                    "method": "POST",
+                    "address": "/servers/{server}/backups",
+                    "permission": ["backup.create"],
+                    "says": "The server goes on running meanwhile. It is refused once the server has as many as it can (`feature_limits.backups`), and after two within ten minutes.",
+                    "takes": [
+                        { "name": "name", "kind": "text", "words": "What to call it. Without a name, it has the date and time for one.", "optional": true },
+                        { "name": "ignored", "kind": "text", "words": "What to leave out, a file or folder on each line, such as `logs/`.", "optional": true }
+                    ],
+                    "sends": { "name": "Before the update" },
+                    "gives": {
+                        "words": "The backup, as [Look at a backup](#backup) has it, with `completed_at` still `null`: ask for it again to know when it is done.",
+                        "example": {
+                            "object": "backup",
+                            "attributes": {
+                                "uuid": "0b8f5f0e-52d7-4a4d-8f43-9d6f7f2a1c11",
+                                "is_successful": false,
+                                "is_locked": false,
+                                "is_scheduled": false,
+                                "name": "Before the update",
+                                "ignored_files": [],
+                                "checksum": null,
+                                "bytes": 0,
+                                "created_at": "2026-12-20T18:03:10+00:00",
+                                "completed_at": null
+                            }
+                        }
+                    }
+                },
+                {
+                    "id": "download-backup",
+                    "words": "Download a backup",
+                    "method": "GET",
+                    "address": "/servers/{server}/backups/{backup}/download",
+                    "permission": ["backup.download"],
+                    "says": "You get an address to download it from as a zip, which takes no key.",
+                    "takes": [],
+                    "gives": {
+                        "words": "The address, good for 15 minutes.",
+                        "fields": [
+                            { "name": "url", "words": "The address." }
+                        ],
+                        "example": {
+                            "object": "signed_url",
+                            "attributes": { "url": "{panel}/backups/0b8f5f0e-52d7-4a4d-8f43-9d6f7f2a1c11/download?expires=1766254390" }
+                        }
+                    }
+                },
+                {
+                    "id": "restore-backup",
+                    "words": "Restore a backup",
+                    "method": "POST",
+                    "address": "/servers/{server}/backups/{backup}/restore",
+                    "permission": ["backup.restore"],
+                    "says": "The server stops for it, and starts again after if it was running. A backup of how it is now is taken first. Three within 15 minutes are the most.",
+                    "takes": [
+                        { "name": "truncate", "kind": "true or false", "words": "`true` to have the server just as the backup has it, as Backups does. With `false`, the files made since stay beside those put back." }
+                    ],
+                    "sends": { "truncate": true },
+                    "gives": { "words": "Nothing, as soon as it has begun. Until it is done, the server's `status` is `restoring_backup`: [Look at a server](#server).", "status": 204 }
+                },
+                {
+                    "id": "delete-backup",
+                    "words": "Delete a backup",
+                    "method": "DELETE",
+                    "address": "/servers/{server}/backups/{backup}",
+                    "permission": ["backup.delete"],
+                    "final": true,
+                    "says": "One that is locked stays until it is unlocked on Backups.",
+                    "takes": [],
+                    "gives": { "words": "Nothing, once it is gone.", "status": 204 }
+                }
+            ]
+        },
+        {
+            "id": "schedules",
+            "name": "Schedules",
+            "may": "For the server's owner.",
+            "requests": [
+                {
+                    "id": "list-schedules",
+                    "words": "List the schedules",
+                    "method": "GET",
+                    "address": "/servers/{server}/schedules",
+                    "permission": ["schedule.read"],
+                    "says": "",
+                    "takes": [],
+                    "gives": {
+                        "words": "The schedules, each as [Look at a schedule](#schedule) has it.",
+                        "list": "schedule"
+                    }
+                },
+                {
+                    "id": "schedule",
+                    "words": "Look at a schedule",
+                    "method": "GET",
+                    "address": "/servers/{server}/schedules/{schedule}",
+                    "permission": ["schedule.read"],
+                    "says": "`{schedule}` is its `id`.",
+                    "takes": [],
+                    "gives": {
+                        "words": "The schedule, with what it does.",
+                        "fields": [
+                            { "name": "id", "words": "What tells it from the others." },
+                            { "name": "name", "words": "What it is called." },
+                            { "name": "cron", "words": "When it runs: `minute`, `hour`, `day_of_month`, `month` and `day_of_week`, where `*` is every one. One made with a key goes by UTC, and one made on Schedules by the clock of whoever made it." },
+                            { "name": "next_run_at, last_run_at", "words": "When it runs next, and when it last did." },
+                            { "name": "is_active", "words": "`false` while it is turned off." },
+                            { "name": "only_when_online", "words": "Whether it is left out while the server isn't running." },
+                            { "name": "is_processing", "words": "Whether it is running just now." },
+                            { "name": "created_at, updated_at", "words": "When it was made, and last changed." },
+                            { "name": "relationships.tasks", "words": "What it does, a step each, in order. See [Add a step](#add-step) for what each has." }
+                        ],
+                        "example": {
+                            "object": "server_schedule",
+                            "attributes": {
+                                "id": 4,
+                                "name": "Restart each morning",
+                                "cron": { "day_of_week": "*", "day_of_month": "*", "month": "*", "hour": "5", "minute": "0" },
+                                "is_active": true,
+                                "is_processing": false,
+                                "only_when_online": true,
+                                "last_run_at": "2026-12-20T05:00:00+00:00",
+                                "next_run_at": "2026-12-21T05:00:00+00:00",
+                                "created_at": "2026-12-01T09:20:11+00:00",
+                                "updated_at": "2026-12-20T05:00:04+00:00",
+                                "relationships": {
+                                    "tasks": {
+                                        "object": "list",
+                                        "data": [
+                                            {
+                                                "object": "schedule_task",
+                                                "attributes": {
+                                                    "id": 9,
+                                                    "sequence_id": 1,
+                                                    "action": "power",
+                                                    "payload": "restart",
+                                                    "time_offset": 0,
+                                                    "is_queued": false,
+                                                    "continue_on_failure": false,
+                                                    "created_at": "2026-12-01T09:20:11+00:00",
+                                                    "updated_at": "2026-12-01T09:20:11+00:00"
+                                                }
+                                            }
+                                        ]
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                {
+                    "id": "make-schedule",
+                    "words": "Make a schedule",
+                    "method": "POST",
+                    "address": "/servers/{server}/schedules",
+                    "permission": ["schedule.create"],
+                    "says": "It does nothing until it has a step: [Add a step](#add-step). Two a minute are the most.",
+                    "takes": [
+                        { "name": "name", "kind": "text", "words": "What to call it." },
+                        { "name": "minute", "kind": "text", "words": "The minute it runs at, by UTC: `0`, or `*/10` for every ten minutes." },
+                        { "name": "hour", "kind": "text", "words": "The hour, such as `5`, or `*` for every one." },
+                        { "name": "day_of_month", "kind": "text", "words": "The day of the month, or `*`." },
+                        { "name": "month", "kind": "text", "words": "The month, from 1 to 12, or `*`." },
+                        { "name": "day_of_week", "kind": "text", "words": "The day of the week, from `0` for Sunday to `6`, or `*`." },
+                        { "name": "is_active", "kind": "true or false", "words": "Whether it runs at all. Without it, the schedule is turned off.", "optional": true },
+                        { "name": "only_when_online", "kind": "true or false", "words": "`true` to leave it out while the server isn't running.", "optional": true }
+                    ],
+                    "sends": { "name": "Restart each morning", "minute": "0", "hour": "5", "day_of_month": "*", "month": "*", "day_of_week": "*", "is_active": true, "only_when_online": true },
+                    "gives": {
+                        "words": "The schedule, as [Look at a schedule](#schedule) has it, with no steps yet.",
+                        "example": {
+                            "object": "server_schedule",
+                            "attributes": {
+                                "id": 4,
+                                "name": "Restart each morning",
+                                "cron": { "day_of_week": "*", "day_of_month": "*", "month": "*", "hour": "5", "minute": "0" },
+                                "is_active": true,
+                                "is_processing": false,
+                                "only_when_online": true,
+                                "last_run_at": null,
+                                "next_run_at": "2026-12-21T05:00:00+00:00",
+                                "created_at": "2026-12-20T18:03:10+00:00",
+                                "updated_at": "2026-12-20T18:03:10+00:00",
+                                "relationships": { "tasks": { "object": "list", "data": [] } }
+                            }
+                        }
+                    }
+                },
+                {
+                    "id": "change-schedule",
+                    "words": "Change a schedule",
+                    "method": "POST",
+                    "address": "/servers/{server}/schedules/{schedule}",
+                    "permission": ["schedule.update"],
+                    "says": "Send all of it, as for [Make a schedule](#make-schedule), not only what is to be different. What it does stays: that is changed step by step.",
+                    "takes": [
+                        { "name": "name", "kind": "text", "words": "What to call it." },
+                        { "name": "minute, hour, day_of_month, month, day_of_week", "kind": "text", "words": "When it runs, by the clock it goes by." },
+                        { "name": "is_active", "kind": "true or false", "words": "Whether it runs at all. Without it, the schedule is turned off.", "optional": true },
+                        { "name": "only_when_online", "kind": "true or false", "words": "`true` to leave it out while the server isn't running. Without it, it runs then as well.", "optional": true }
+                    ],
+                    "sends": { "name": "Restart each morning", "minute": "30", "hour": "6", "day_of_month": "*", "month": "*", "day_of_week": "*", "is_active": true, "only_when_online": true },
+                    "gives": { "words": "The schedule as it is now, as [Look at a schedule](#schedule) has it.", "one": "schedule" }
+                },
+                {
+                    "id": "run-schedule",
+                    "words": "Run a schedule now",
+                    "method": "POST",
+                    "address": "/servers/{server}/schedules/{schedule}/execute",
+                    "permission": ["schedule.update"],
+                    "says": "Also while it is turned off. When it runs next stays as it was.",
+                    "takes": [],
+                    "gives": { "words": "Nothing, as soon as it has begun.", "status": 202 }
+                },
+                {
+                    "id": "delete-schedule",
+                    "words": "Delete a schedule",
+                    "method": "DELETE",
+                    "address": "/servers/{server}/schedules/{schedule}",
+                    "permission": ["schedule.delete"],
+                    "final": true,
+                    "says": "It goes with all its steps.",
+                    "takes": [],
+                    "gives": { "words": "Nothing, once it is gone.", "status": 204 }
+                },
+                {
+                    "id": "add-step",
+                    "words": "Add a step",
+                    "method": "POST",
+                    "address": "/servers/{server}/schedules/{schedule}/tasks",
+                    "permission": ["schedule.update"],
+                    "says": "What the schedule does, one step after the other, ten at the most. You have to be allowed to do yourself what the step does.",
+                    "takes": [
+                        { "name": "action", "kind": "text", "words": "`power`, `command` or `backup`." },
+                        { "name": "payload", "kind": "text", "words": "For `power`, one of `start`, `restart`, `stop` and `kill`. For `command`, the command. For `backup`, what to leave out, a file or folder on each line, or nothing.", "optional": true },
+                        { "name": "time_offset", "kind": "number", "words": "How long to wait after the step before it, in seconds, up to 900." },
+                        { "name": "sequence_id", "kind": "number", "words": "Its place among them, from 1. Without it, it is the last.", "optional": true },
+                        { "name": "continue_on_failure", "kind": "true or false", "words": "`true` to go on with the next step where this one fails.", "optional": true }
+                    ],
+                    "sends": { "action": "command", "payload": "say Restarting in five minutes", "time_offset": 0 },
+                    "gives": {
+                        "words": "The step.",
+                        "fields": [
+                            { "name": "id", "words": "What tells it from the others." },
+                            { "name": "sequence_id", "words": "Its place among them." },
+                            { "name": "action, payload", "words": "What it does." },
+                            { "name": "time_offset", "words": "How long it waits first, in seconds." },
+                            { "name": "is_queued", "words": "Whether it is waiting to run just now." },
+                            { "name": "continue_on_failure", "words": "Whether the next step runs where this one fails." },
+                            { "name": "created_at, updated_at", "words": "When it was made, and last changed." }
+                        ],
+                        "example": {
+                            "object": "schedule_task",
+                            "attributes": {
+                                "id": 10,
+                                "sequence_id": 1,
+                                "action": "command",
+                                "payload": "say Restarting in five minutes",
+                                "time_offset": 0,
+                                "is_queued": false,
+                                "continue_on_failure": false,
+                                "created_at": "2026-12-20T18:03:10+00:00",
+                                "updated_at": "2026-12-20T18:03:10+00:00"
+                            }
+                        }
+                    }
+                },
+                {
+                    "id": "change-step",
+                    "words": "Change a step",
+                    "method": "POST",
+                    "address": "/servers/{server}/schedules/{schedule}/tasks/{task}",
+                    "permission": ["schedule.update"],
+                    "says": "`{task}` is its `id`. Send all of it, as for [Add a step](#add-step), not only what is to be different.",
+                    "takes": [
+                        { "name": "action", "kind": "text", "words": "`power`, `command` or `backup`." },
+                        { "name": "payload", "kind": "text", "words": "What goes with it, as for a new one.", "optional": true },
+                        { "name": "time_offset", "kind": "number", "words": "How long to wait after the step before it, in seconds, up to 900." },
+                        { "name": "sequence_id", "kind": "number", "words": "Its place among them, from 1. Without it, it stays where it is.", "optional": true },
+                        { "name": "continue_on_failure", "kind": "true or false", "words": "`true` to go on with the next step where this one fails.", "optional": true }
+                    ],
+                    "sends": { "action": "command", "payload": "say Restarting in ten minutes", "time_offset": 0 },
+                    "gives": { "words": "The step as it is now, as [Add a step](#add-step) has it.", "one": "add-step" }
+                },
+                {
+                    "id": "delete-step",
+                    "words": "Delete a step",
+                    "method": "DELETE",
+                    "address": "/servers/{server}/schedules/{schedule}/tasks/{task}",
+                    "permission": ["schedule.delete"],
+                    "says": "Those after it move up.",
+                    "takes": [],
+                    "gives": { "words": "Nothing, once it is gone.", "status": 204 }
+                }
+            ]
+        },
+        {
+            "id": "staff",
+            "name": "Staff",
+            "may": "For the server's owner. Nobody is added to the staff with a key: invite them on Staff, and they take it up themselves.",
+            "requests": [
+                {
+                    "id": "list-staff",
+                    "words": "List the staff",
+                    "method": "GET",
+                    "address": "/servers/{server}/users",
+                    "permission": ["user.read"],
+                    "says": "",
+                    "takes": [],
+                    "gives": {
+                        "words": "Everyone on it but the owner, each as [Look at someone on the staff](#member) has them.",
+                        "list": "member"
+                    }
+                },
+                {
+                    "id": "member",
+                    "words": "Look at someone on the staff",
+                    "method": "GET",
+                    "address": "/servers/{server}/users/{user}",
+                    "permission": ["user.read"],
+                    "says": "`{user}` is their `uuid`.",
+                    "takes": [],
+                    "gives": {
+                        "words": "Who they are, and what they may do.",
+                        "fields": [
+                            { "name": "permissions", "words": "What they may do, by the names in [List what staff can be let do](#permissions)." },
+                            { "name": "uuid, username, email", "words": "Who they are. The rest is as [See whose key it is](#account) has it." }
+                        ],
+                        "example": {
+                            "object": "server_subuser",
+                            "attributes": {
+                                "uuid": "c4d0a1b2-6e3f-4f5a-8b7c-1d2e3f4a5b6c",
+                                "username": "mallory",
+                                "email": "mallory@example.com",
+                                "language": "en",
+                                "image": "https://gravatar.com/avatar/8c5a1e7b0d3f4c6a9e2b7f1d5c3a8e60",
+                                "created_at": "2026-12-02T14:31:09+00:00",
+                                "updated_at": "2026-12-02T14:31:09+00:00",
+                                "permissions": ["control.console", "control.restart", "control.start", "control.stop", "websocket.connect"]
+                            }
+                        }
+                    }
+                },
+                {
+                    "id": "change-staff",
+                    "words": "Change what someone on the staff may do",
+                    "method": "POST",
+                    "address": "/servers/{server}/users/{user}",
+                    "permission": ["user.update"],
+                    "says": "Nobody changes their own, or gives what they don't have themselves.",
+                    "takes": [
+                        { "name": "permissions", "kind": "list", "words": "All they may do from now on, by the names in [List what staff can be let do](#permissions). What you leave out is taken from them." }
+                    ],
+                    "sends": { "permissions": ["control.console", "control.start", "control.restart", "control.stop"] },
+                    "gives": { "words": "The one you changed, as [Look at someone on the staff](#member) has them.", "one": "member" }
+                },
+                {
+                    "id": "remove-staff",
+                    "words": "Remove someone from the staff",
+                    "method": "DELETE",
+                    "address": "/servers/{server}/users/{user}",
+                    "permission": ["user.delete"],
+                    "says": "Their own keys reach the server no more either.",
+                    "takes": [],
+                    "gives": { "words": "Nothing, once it is done.", "status": 204 }
+                },
+                {
+                    "id": "permissions",
+                    "words": "List what staff can be let do",
+                    "method": "GET",
+                    "address": "/permissions",
+                    "permission": [],
+                    "says": "The boxes on Staff stand for `control.console` (Send commands), for `control.start`, `control.restart` and `control.stop` (Start, restart and stop), for all that begin with `file.` (Manage files) and with `backup.` (Take and restore backups), and for `players.manage` (Manage players). The others only a key gives.",
+                    "takes": [],
+                    "gives": {
+                        "words": "The names of all there are. The example has the first few.",
+                        "fields": [
+                            { "name": "permissions", "words": "The names." }
+                        ],
+                        "example": {
+                            "object": "system_permissions",
+                            "attributes": {
+                                "permissions": ["websocket.connect", "control.console", "control.start", "control.stop", "control.restart", "file.read"]
+                            }
+                        }
+                    }
+                },
+                {
+                    "id": "activity",
+                    "words": "See who did what",
+                    "method": "GET",
+                    "address": "/servers/{server}/activity",
+                    "permission": ["activity.read"],
+                    "says": "",
+                    "takes": [
+                        { "name": "sort", "in": "address", "kind": "text", "words": "`-timestamp` for the newest first.", "optional": true },
+                        { "name": "include", "in": "address", "kind": "text", "words": "`actor` to have who did it with each.", "optional": true },
+                        { "name": "filter[event]", "in": "address", "kind": "text", "words": "Only what has this in `event`, such as `server:power`.", "optional": true },
+                        { "name": "page", "in": "address", "kind": "number", "words": "Which page of it, from 1.", "optional": true },
+                        { "name": "per_page", "in": "address", "kind": "number", "words": "How many to a page: 25, or up to 100.", "optional": true }
+                    ],
+                    "gives": {
+                        "words": "What was done to the server, and by whom.",
+                        "fields": [
+                            { "name": "event", "words": "What was done, such as `server:power.restart`." },
+                            { "name": "timestamp", "words": "When." },
+                            { "name": "properties", "words": "What there is to say of it, such as the name of a file." },
+                            { "name": "is_api", "words": "Whether it was done with a key." },
+                            { "name": "ip", "words": "From which address, for what you did yourself. `null` for the others." },
+                            { "name": "relationships.actor", "words": "Who did it, where you asked for that, as the example has it." },
+                            { "name": "id, description, has_additional_metadata", "words": "What tells it from the others, and what QuackPlane itself shows it by." },
+                            { "name": "meta.pagination", "words": "How much there is, and which page of it this is." }
+                        ],
+                        "example": {
+                            "object": "list",
+                            "data": [
+                                {
+                                    "object": "activity_log",
+                                    "attributes": {
+                                        "id": "9f2feb0f1ef425b292f2f94bc8482494df430413",
+                                        "event": "server:power.restart",
+                                        "is_api": true,
+                                        "ip": "198.51.100.24",
+                                        "description": null,
+                                        "properties": {},
+                                        "has_additional_metadata": false,
+                                        "timestamp": "2026-12-20T18:03:10+00:00",
+                                        "relationships": {
+                                            "actor": {
+                                                "object": "user",
+                                                "attributes": {
+                                                    "uuid": "7b1f0c52-3e0f-4d5a-9f0e-2a6d1c8b4e77",
+                                                    "username": "gus",
+                                                    "email": "gus@example.com",
+                                                    "language": "en",
+                                                    "image": "https://gravatar.com/avatar/2f1d7e0c5b7a4f8e9d3c6b5a49382716",
+                                                    "created_at": "2026-12-01T09:12:44+00:00",
+                                                    "updated_at": "2026-12-20T18:03:10+00:00"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            ],
+                            "meta": {
+                                "pagination": { "total": 1, "count": 1, "per_page": 25, "current_page": 1, "total_pages": 1, "links": {} }
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        {
+            "id": "settings",
+            "name": "Settings",
+            "may": "For the server's owner.",
+            "requests": [
+                {
+                    "id": "rename-server",
+                    "words": "Rename a server",
+                    "method": "POST",
+                    "address": "/servers/{server}/settings/rename",
+                    "permission": ["settings.rename"],
+                    "says": "What players see is the game's own setting, not this.",
+                    "takes": [
+                        { "name": "name", "kind": "text", "words": "What it is to be called in your list." }
+                    ],
+                    "sends": { "name": "Goose Island" },
+                    "gives": { "words": "Nothing, once it is done.", "status": 204 }
+                },
+                {
+                    "id": "list-settings",
+                    "words": "List the game's settings",
+                    "method": "GET",
+                    "address": "/servers/{server}/startup",
+                    "permission": ["startup.read"],
+                    "says": "Those that Settings has: the version, and what else the game is started with. The rest is in the game's own files.",
+                    "takes": [],
+                    "gives": {
+                        "words": "The settings.",
+                        "fields": [
+                            { "name": "name, description", "words": "What it is, in words." },
+                            { "name": "env_variable", "words": "What it is changed by: [Change one of the game's settings](#change-setting)." },
+                            { "name": "server_value", "words": "What it is set to." },
+                            { "name": "default_value", "words": "What it was before anyone changed it." },
+                            { "name": "is_editable", "words": "Whether you can change it." },
+                            { "name": "rules", "words": "What it takes: `required`, `numeric`, `max:20`." },
+                            { "name": "meta.startup_command, meta.raw_startup_command", "words": "What the server is started with, with the settings filled in and as it is written." },
+                            { "name": "meta.docker_images", "words": "The images it can run in, such as one for each Java." }
+                        ],
+                        "example": {
+                            "object": "list",
+                            "data": [
+                                {
+                                    "object": "egg_variable",
+                                    "attributes": {
+                                        "name": "Minecraft version",
+                                        "description": "The version of Minecraft the server runs.",
+                                        "env_variable": "MINECRAFT_VERSION",
+                                        "default_value": "latest",
+                                        "server_value": "26.4.1",
+                                        "is_editable": true,
+                                        "rules": "required|string|max:20"
+                                    }
+                                }
+                            ],
+                            "meta": {
+                                "startup_command": "java -Xms128M -XX:MaxRAMPercentage=80.0 -jar server.jar",
+                                "docker_images": { "Java 25": "ghcr.io/pelican-eggs/yolks:java_25" },
+                                "raw_startup_command": "java -Xms128M -XX:MaxRAMPercentage=80.0 -jar {{SERVER_JARFILE}}"
+                            }
+                        }
+                    }
+                },
+                {
+                    "id": "change-setting",
+                    "words": "Change one of the game's settings",
+                    "method": "PUT",
+                    "address": "/servers/{server}/startup/variable",
+                    "permission": ["startup.update"],
+                    "says": "The server takes it as it next starts. One that is only used to set the game up, such as the version, waits until it is set up again: [Set the game up again](#set-up-again). Nothing asks here whether your world, plugins and mods go with another version, as Settings does.",
+                    "takes": [
+                        { "name": "key", "kind": "text", "words": "Which one, by its `env_variable`." },
+                        { "name": "value", "kind": "text", "words": "What it is to be. `null` makes it empty, where its `rules` let it be." }
+                    ],
+                    "sends": { "key": "MINECRAFT_VERSION", "value": "26.4.1" },
+                    "gives": {
+                        "words": "The setting as it is now, as [List the game's settings](#list-settings) has it.",
+                        "example": {
+                            "object": "egg_variable",
+                            "attributes": {
+                                "name": "Minecraft version",
+                                "description": "The version of Minecraft the server runs.",
+                                "env_variable": "MINECRAFT_VERSION",
+                                "default_value": "latest",
+                                "server_value": "26.4.1",
+                                "is_editable": true,
+                                "rules": "required|string|max:20"
+                            },
+                            "meta": {
+                                "startup_command": "java -Xms128M -XX:MaxRAMPercentage=80.0 -jar server.jar",
+                                "raw_startup_command": "java -Xms128M -XX:MaxRAMPercentage=80.0 -jar {{SERVER_JARFILE}}"
+                            }
+                        }
+                    }
+                },
+                {
+                    "id": "set-up-again",
+                    "words": "Set the game up again",
+                    "method": "POST",
+                    "address": "/servers/{server}/settings/reinstall",
+                    "permission": ["settings.reinstall"],
+                    "says": "The game's own files are put back, by the settings it has now. Worlds, plugins and your configs stay. The server stops for it and isn't started after, and no backup is taken first, as Settings does: [Take a backup](#take-backup).",
+                    "takes": [],
+                    "gives": { "words": "Nothing, as soon as it has begun. Until it is done, the server's `status` is `installing`: [Look at a server](#server).", "status": 202 }
+                },
+                {
+                    "id": "list-ports",
+                    "words": "List the ports",
+                    "method": "GET",
+                    "address": "/servers/{server}/network/allocations",
+                    "permission": ["allocation.read"],
+                    "says": "",
+                    "takes": [],
+                    "gives": {
+                        "words": "The server's ports.",
+                        "fields": [
+                            { "name": "id", "words": "What tells it from the others." },
+                            { "name": "ip_alias", "words": "The address it is reached at. Where it is `null`, `ip` is." },
+                            { "name": "port", "words": "The port." },
+                            { "name": "is_default", "words": "`true` for the one players join by." },
+                            { "name": "notes", "words": "What it is for, where that was said." },
+                            { "name": "ip", "words": "The machine's own address." }
+                        ],
+                        "example": {
+                            "object": "list",
+                            "data": [
+                                { "object": "allocation", "attributes": { "id": 31, "ip": "203.0.113.20", "ip_alias": "teal.quack.host", "port": 25565, "notes": null, "is_default": true } },
+                                { "object": "allocation", "attributes": { "id": 44, "ip": "203.0.113.20", "ip_alias": "teal.quack.host", "port": 8123, "notes": "Dynmap", "is_default": false } }
+                            ]
+                        }
+                    }
+                },
+                {
+                    "id": "open-port",
+                    "words": "Open a port",
+                    "method": "POST",
+                    "address": "/servers/{server}/network/allocations",
+                    "permission": ["allocation.create"],
+                    "says": "It takes traffic once the server has restarted. Two a minute are the most.",
+                    "takes": [
+                        { "name": "port", "kind": "number", "words": "The port, from 1024 to 65535, such as the one a plugin's page names." },
+                        { "name": "notes", "kind": "text", "words": "What it is for, in up to 40 letters.", "optional": true }
+                    ],
+                    "sends": { "port": 8123, "notes": "Dynmap" },
+                    "gives": {
+                        "words": "The port, as [List the ports](#list-ports) has it.",
+                        "example": {
+                            "object": "allocation",
+                            "attributes": { "id": 44, "ip": "203.0.113.20", "ip_alias": "teal.quack.host", "port": 8123, "notes": "Dynmap", "is_default": false }
+                        }
+                    }
+                },
+                {
+                    "id": "close-port",
+                    "words": "Close a port",
+                    "method": "DELETE",
+                    "address": "/servers/{server}/network/allocations/{allocation}",
+                    "permission": ["allocation.delete"],
+                    "says": "`{allocation}` is its `id`. The one players join by can't be closed.",
+                    "takes": [],
+                    "gives": { "words": "Nothing, once it is closed.", "status": 204 }
+                },
+                {
+                    "id": "list-databases",
+                    "words": "List the databases",
+                    "method": "GET",
+                    "address": "/servers/{server}/databases",
+                    "permission": ["database.read"],
+                    "says": "",
+                    "takes": [
+                        { "name": "include", "in": "address", "kind": "text", "words": "`password` to have the password with each.", "optional": true }
+                    ],
+                    "gives": {
+                        "words": "The server's databases.",
+                        "fields": [
+                            { "name": "id", "words": "What tells it from the others." },
+                            { "name": "host.address, host.port", "words": "Where it is." },
+                            { "name": "name", "words": "The database's name." },
+                            { "name": "username", "words": "Who logs in to it." },
+                            { "name": "connections_from", "words": "From where: `%` is anywhere." },
+                            { "name": "max_connections", "words": "How many at once. `null` is no limit." },
+                            { "name": "relationships.password", "words": "Its password, where you asked for that, as the example has it." }
+                        ],
+                        "example": {
+                            "object": "list",
+                            "data": [
+                                {
+                                    "object": "server_database",
+                                    "attributes": {
+                                        "id": 7,
+                                        "host": { "address": "teal.quack.host", "port": 3306 },
+                                        "name": "s12_coreprotect",
+                                        "username": "u12_kX3bq0",
+                                        "connections_from": "%",
+                                        "max_connections": null,
+                                        "relationships": { "password": { "object": "database_password", "attributes": { "password": "its-password" } } }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                },
+                {
+                    "id": "make-database",
+                    "words": "Make a database",
+                    "method": "POST",
+                    "address": "/servers/{server}/databases",
+                    "permission": ["database.create"],
+                    "says": "Two a minute are the most.",
+                    "takes": [
+                        { "name": "database", "kind": "text", "words": "What to call it: 3 to 48 letters, numbers and `_`. Its name begins with the server's number, as in `s12_coreprotect`." },
+                        { "name": "remote", "kind": "text", "words": "From which address it can be used. `%` is anywhere, as Settings makes them." }
+                    ],
+                    "sends": { "database": "coreprotect", "remote": "%" },
+                    "gives": {
+                        "words": "The database, as [List the databases](#list-databases) has it, with its password.",
+                        "fields": [
+                            { "name": "relationships.password", "words": "The password." }
+                        ],
+                        "example": {
+                            "object": "server_database",
+                            "attributes": {
+                                "id": 7,
+                                "host": { "address": "teal.quack.host", "port": 3306 },
+                                "name": "s12_coreprotect",
+                                "username": "u12_kX3bq0",
+                                "connections_from": "%",
+                                "max_connections": null,
+                                "relationships": {
+                                    "password": { "object": "database_password", "attributes": { "password": "its-password" } }
+                                }
+                            }
+                        }
+                    }
+                },
+                {
+                    "id": "new-password",
+                    "words": "Give a database a new password",
+                    "method": "POST",
+                    "address": "/servers/{server}/databases/{database}/rotate-password",
+                    "permission": ["database.update"],
+                    "says": "`{database}` is its `id`. The old password stops working at once, so whatever uses the database needs the new one in its config.",
+                    "takes": [],
+                    "gives": { "words": "The database with its new password, as [Make a database](#make-database) has it.", "one": "make-database" }
+                },
+                {
+                    "id": "delete-database",
+                    "words": "Delete a database",
+                    "method": "DELETE",
+                    "address": "/servers/{server}/databases/{database}",
+                    "permission": ["database.delete"],
+                    "final": true,
+                    "says": "It goes with everything in it.",
+                    "takes": [],
+                    "gives": { "words": "Nothing, once it is gone.", "status": 204 }
+                }
+            ]
+        }
+    ]
+}

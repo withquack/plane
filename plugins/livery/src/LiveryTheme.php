@@ -25,6 +25,7 @@ use Livewire\Livewire;
 use QuackHost\Livery\Livewire\Navbar;
 use QuackHost\Livery\Pages\AllServers;
 use QuackHost\Livery\Pages\ApiKeys;
+use QuackHost\Livery\Pages\ApiRequests;
 use QuackHost\Livery\Pages\InvitePage;
 use QuackHost\Livery\Pages\Login;
 use QuackHost\Livery\Pages\Profile;
@@ -122,10 +123,10 @@ class LiveryTheme implements HasTheme
         ]);
 
         // The account's sections are its screens, in the navbar while it is open. The list of servers has none. Everyone's
-        // servers are a page of their own beside it, for whoever's role reaches them (Whose), and so are the reader's API keys
-        // and each invite.
+        // servers are a page of their own beside it, for whoever's role reaches them (Whose), and so are the reader's API keys,
+        // what those can ask, and each invite.
         if ($panel->getId() === 'app') {
-            $panel->navigationItems($this->account())->pages([AllServers::class, ApiKeys::class, InvitePage::class]);
+            $panel->navigationItems($this->account())->pages([AllServers::class, ApiKeys::class, ApiRequests::class, InvitePage::class]);
         }
 
         // The admin dashboard is what needs an admin (NeedsYou): failing health checks, silent nodes, failed installs,

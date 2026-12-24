@@ -18,6 +18,14 @@ final class Network
 
     public const HIGHEST = 65535;
 
+    /** Why no more can be opened, or nothing. */
+    public static function full(Server $server): ?string
+    {
+        return $server->allocations()->count() >= $server->allocation_limit
+            ? "$server->allocation_limit ports are open, the most this server has. Close one to open another."
+            : null;
+    }
+
     /** What is wrong with a port asked for, or nothing: not one Wings itself listens on, nor another server's on this address. */
     public static function wrong(Server $server, string $typed): ?string
     {

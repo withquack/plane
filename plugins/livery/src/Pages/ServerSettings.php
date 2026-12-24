@@ -348,8 +348,8 @@ class ServerSettings extends Settings
         $server = $this->getRecord();
         $this->said['ports'] = ['', false];
         abort_unless((bool) config('panel.client_features.allocations.enabled') && $server->allocation !== null, 403);
-        if ($server->allocations()->count() >= $server->allocation_limit) {
-            $this->say('ports', "{$server->allocation_limit} ports are open, the most this server has. Close one to open another.", true);
+        if ($full = Network::full($server)) {
+            $this->say('ports', $full, true);
 
             return;
         }

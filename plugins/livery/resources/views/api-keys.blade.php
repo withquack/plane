@@ -6,6 +6,7 @@
      words about a key are under its name. --}}
 @use('QuackHost\Livery\Keys')
 @use('QuackHost\Livery\Pages\ApiKeys')
+@use('QuackHost\Livery\Pages\ApiRequests')
 @php($over = $said[0] !== '' && $said[1] === null)
 <x-filament-panels::page>
     @include('livery::still')
@@ -57,7 +58,7 @@
             @empty
                 <p class="lv-keys-none lv-secondary">{{ $gone ?: 'None yet. A key lets a Discord bot, a script or anything else you write do what you do here: start a server, send it a command, take a backup.' }}</p>
             @endforelse
-            <p class="lv-panel-line lv-panel-end">How to use one is in QuackVault: <a class="lv-link" href="https://vault.quack.host/quackplane/api/">Using the QuackPlane API</a>.</p>
+            <p class="lv-panel-line lv-panel-end">How to use one is in QuackVault: <a class="lv-link" href="https://vault.quack.host/quackplane/api/">Using the QuackPlane API</a>. Every request there is: <a class="lv-link" href="{{ ApiRequests::getUrl(panel: 'app') }}" wire:navigate.hover>What an API key can ask</a>.</p>
         </section>
 
         <section class="lv-panel" aria-labelledby="make-title">

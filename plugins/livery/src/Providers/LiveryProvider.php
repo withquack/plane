@@ -24,6 +24,8 @@ use App\Filament\Server\Resources\Schedules\Pages\ListSchedules;
 use App\Filament\Server\Resources\Subusers\Pages\ListSubusers;
 use App\Filament\Server\Resources\Subusers\SubuserResource;
 use App\Filament\Server\Resources\Webhooks\WebhookResource;
+use App\Http\Controllers\Api\Client\Servers\CommandController;
+use App\Http\Controllers\Api\Client\Servers\NetworkAllocationController;
 use App\Http\Middleware\Activity\AccountSubject;
 use App\Http\Middleware\Api\AuthenticateIPAccess;
 use App\Listeners\Server\ServerInstalledListener;
@@ -31,6 +33,7 @@ use App\Models\Backup;
 use App\Models\Server;
 use App\Models\User;
 use App\Services\Schedules\ProcessScheduleService;
+use App\Services\Subusers\SubuserCreationService;
 use DateTimeZone;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -70,6 +73,8 @@ use QuackHost\Livery\Invite;
 use QuackHost\Livery\Kept;
 use QuackHost\Livery\KeyAccount;
 use QuackHost\Livery\KeyAddress;
+use QuackHost\Livery\KeyCommand;
+use QuackHost\Livery\KeyPorts;
 use QuackHost\Livery\Keys;
 use QuackHost\Livery\Language;
 use QuackHost\Livery\LiveryAvatar;
@@ -82,6 +87,7 @@ use QuackHost\Livery\Livewire\Recovered;
 use QuackHost\Livery\Livewire\ServerHead;
 use QuackHost\Livery\LockedBackups;
 use QuackHost\Livery\Login;
+use QuackHost\Livery\MachineRefused;
 use QuackHost\Livery\Pages\AdminEggs;
 use QuackHost\Livery\Pages\AdminLogs;
 use QuackHost\Livery\Pages\AdminNodes;
@@ -97,12 +103,14 @@ use QuackHost\Livery\Pages\ServerList;
 use QuackHost\Livery\Pages\ServerSchedules;
 use QuackHost\Livery\Pages\ServerSettings;
 use QuackHost\Livery\Pages\ServerStaff;
+use QuackHost\Livery\Requests;
 use QuackHost\Livery\Schedules;
 use QuackHost\Livery\ScheduleRuns;
 use QuackHost\Livery\ServerProfile;
 use QuackHost\Livery\SetUpAgain;
 use QuackHost\Livery\ProviderAccount;
 use QuackHost\Livery\SingleLogout;
+use QuackHost\Livery\StaffByInvite;
 use QuackHost\Livery\StaleCallback;
 use QuackHost\Livery\Standing;
 use QuackHost\Livery\TakenOver;
@@ -158,6 +166,12 @@ class LiveryProvider extends ServiceProvider
         // From where an API key works, and that it reaches its maker's servers, not their account (Keys).
         $this->app->bind(AuthenticateIPAccess::class, KeyAddress::class);
         $this->app->bind(AccountSubject::class, KeyAccount::class);
+
+        // By a request to the API nobody is put on a server's staff, its ports are opened and closed as on Settings, and a
+        // command it couldn't be sent isn't taken for one that was.
+        $this->app->bind(SubuserCreationService::class, StaffByInvite::class);
+        $this->app->bind(NetworkAllocationController::class, KeyPorts::class);
+        $this->app->bind(CommandController::class, KeyCommand::class);
 
         // Who is told that a server was installed. A plugin that has put a listener of its own there, on top of this one,
         // may have come first.
@@ -264,43 +278,6 @@ class LiveryProvider extends ServiceProvider
         WebhookResource::modifyTable(fn (Table $table) => Words::head($table, 'Webhooks', words: ['create' => 'New webhook'])
             ->filters([])
             ->emptyStateHeading('No webhooks yet'));
-        // The file editor's colors, as the drawing's: the file on near black in Carbon's gray, its line numbers
-        // gray, the line with the caret a shade lighter, the caret orange; strings cyan, numbers purple, comments gray.
-        config([
-            'monaco-editor.general.default-theme' => 'livery',
-            'monaco-editor.general.font-size' => '14px',
-            'monaco-editor.themes.livery' => [
-                'base' => 'vs-dark',
-                'inherit' => true,
-                'rules' => [
-                    ['token' => '', 'foreground' => 'f4f4f4', 'background' => '0b0b0b'],
-                    ['token' => 'comment', 'foreground' => '8d8d8d'],
-                    ['token' => 'string', 'foreground' => '82cfff'],
-                    ['token' => 'number', 'foreground' => 'be95ff'],
-                    ['token' => 'keyword', 'foreground' => 'ffb784'],
-                    ['token' => 'delimiter', 'foreground' => '8d8d8d'],
-                    ['token' => 'operator', 'foreground' => '8d8d8d'],
-                ],
-                'colors' => [
-                    'editor.background' => '#0b0b0b',
-                    'editor.foreground' => '#f4f4f4',
-                    'editorLineNumber.foreground' => '#8d8d8d',
-                    'editorLineNumber.activeForeground' => '#f4f4f4',
-                    'editor.lineHighlightBackground' => '#1c1c1c',
-                    'editor.lineHighlightBorder' => '#1c1c1c',
-                    'editorCursor.foreground' => '#ff9c20',
-                    'editor.selectionBackground' => '#525252',
-                    'editor.inactiveSelectionBackground' => '#393939',
-                    'editorIndentGuide.background1' => '#262626',
-                    'editorWhitespace.foreground' => '#393939',
-                    'editorWidget.background' => '#262626',
-                    'editorWidget.border' => '#393939',
-                    'scrollbarSlider.background' => '#52525280',
-                    'scrollbarSlider.hoverBackground' => '#6f6f6f80',
-                    'scrollbarSlider.activeBackground' => '#8d8d8d80',
-                ],
-            ],
-        ]);
         Livewire::component('livery-corner', Corner::class);
         Livewire::component('livery-navbar', Navbar::class);
         Livewire::component('livery-server-head', ServerHead::class);
@@ -411,6 +388,10 @@ class LiveryProvider extends ServiceProvider
 
         // An API key made, and what is said of keys that went all at once (Keys).
         Keys::boot();
+        // What one can ask, in the place of the panel's own pages on its API (Requests, Pages\ApiRequests).
+        Requests::boot();
+        // What it says where a server's machine doesn't answer, or turns something down (MachineRefused).
+        MachineRefused::boot($this->app->make(ExceptionHandler::class));
 
         // Sent back from the account provider a second time for one log-in: on to the panel, not a 500 (StaleCallback).
         StaleCallback::boot($this->app->make(ExceptionHandler::class));

@@ -4,8 +4,6 @@ namespace QuackHost\Livery;
 
 use App\Models\ApiKey;
 use App\Models\User;
-use Dedoc\Scramble\Scramble;
-use Illuminate\Routing\Route;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -52,13 +50,6 @@ final class Keys
     public static function boot(): void
     {
         Event::listen('eloquent.created: ' . ApiKey::class, [self::class, 'made']);
-
-        // What a key may not ask for isn't among what the panel's own page on its API lists, either.
-        app()->booted(function () {
-            $docs = Scramble::getGeneratorConfig('client');
-            $listed = $docs->routes();
-            $docs->routes(fn (Route $route) => $listed($route) && (!str_starts_with($route->uri(), 'api/client/account') || KeyAccount::lets($route)));
-        });
     }
 
     /** One is made: its maker is told, and those that went before it are spoken of no more. */

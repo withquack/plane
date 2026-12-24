@@ -1,0 +1,216 @@
+/*
+ * What an API key can ask (Pages/ApiRequests): a panel for each group of requests, a row for each request, which opens to what
+ * it takes and what comes back, with an example beside that from 1056px and under it below.
+ */
+
+.lv-requests-top {
+    display: grid;
+    gap: 0.75rem;
+    color: #c6c6c6;
+
+    & > p {
+        max-width: 44rem;
+        text-wrap: pretty;
+    }
+
+    & > nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem 1.5rem;
+    }
+}
+
+/* Who may, under a group's head. */
+.lv-requests-may {
+    padding: 0.75rem 1rem;
+    color: #a8a8a8;
+    text-wrap: pretty;
+}
+
+/* A row, 48px with its hairline, which belongs to the row below; the whole of it is what opens it. */
+.lv-request {
+    border-top: 1px solid #393939;
+
+    & > summary {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 1.25rem;
+        gap: 0 1rem;
+        padding: 0.6875rem 1rem 0.75rem;
+        overflow-wrap: anywhere;
+        list-style: none;
+        cursor: pointer;
+        transition: background-color 70ms cubic-bezier(0.2, 0, 0.38, 0.9);
+
+        &::-webkit-details-marker {
+            display: none;
+        }
+
+        &:hover {
+            background: #333333;
+        }
+
+        &:focus-visible {
+            outline-offset: -2px;
+        }
+
+        & > span:first-child {
+            display: flex;
+            flex-wrap: wrap;
+            grid-area: 1 / 1;
+            column-gap: 0.75rem;
+        }
+
+        & > .lv-mono {
+            grid-area: 2 / 1;
+            font-size: 0.875rem;
+            line-height: 1.25rem;
+        }
+
+        & > svg {
+            grid-area: 1 / 2;
+            transition: transform 110ms cubic-bezier(0.2, 0, 0.38, 0.9);
+        }
+
+    }
+
+    &[open] > summary > svg {
+        transform: rotate(180deg);
+    }
+
+    /* A link leads to this, so that it opens: its row is over it. */
+    & > div {
+        display: grid;
+        gap: 1.5rem;
+        padding: 0.25rem 1rem 1.5rem;
+        scroll-margin-top: 5rem;
+
+        & > p {
+            max-width: 44rem;
+            text-wrap: pretty;
+        }
+    }
+}
+
+.lv-request-part {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: 1rem 2rem;
+
+    & h3 {
+        margin-bottom: 0.5rem;
+        font-size: 0.875rem;
+        font-weight: 600;
+        line-height: 1.25rem;
+
+        & > .lv-helper {
+            margin-inline-start: 0.5rem;
+            font-weight: 400;
+        }
+    }
+
+    & > div > p {
+        max-width: 44rem;
+        text-wrap: pretty;
+    }
+
+    & > div > p + .lv-request-pairs {
+        margin-top: 0.75rem;
+    }
+}
+
+/* A name, and what it is: beside it from 672px, under it on a phone. */
+.lv-request-pairs {
+    display: grid;
+    gap: 0.75rem;
+    min-width: 0;
+
+    & > div {
+        display: grid;
+        gap: 0.125rem 1rem;
+    }
+
+    & dt {
+        overflow-wrap: anywhere;
+    }
+
+    & dd {
+        min-width: 0;
+        max-width: 44rem;
+        color: #c6c6c6;
+        overflow-wrap: anywhere;
+        text-wrap: pretty;
+
+        & > .lv-helper,
+        & > .lv-secondary {
+            display: block;
+        }
+    }
+}
+
+.lv-request-pairs code,
+.lv-request p code,
+.lv-request-part p code {
+    overflow-wrap: anywhere;
+}
+
+/* An example stands on the page's own black, a step under its panel. */
+.lv-code {
+    min-width: 0;
+    background: #161616;
+
+    & > p {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 0 1rem;
+        padding: 0.5rem 1rem 0;
+        color: #a8a8a8;
+
+        & > .lv-copy-link {
+            justify-items: end;
+        }
+    }
+
+    & > pre {
+        margin: 0;
+        padding: 0.5rem 1rem 0.75rem;
+        font-family: "IBM Plex Mono", monospace;
+        font-size: 0.875rem;
+        line-height: 1.25rem;
+        letter-spacing: 0;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+}
+
+@media (min-width: 42rem) {
+    .lv-request {
+        & > summary {
+            grid-template-columns: minmax(0, 5fr) minmax(0, 8fr) 1.25rem;
+            padding-block: 0.8125rem 0.875rem;
+
+            & > .lv-mono {
+                grid-area: 1 / 2;
+            }
+
+            & > svg {
+                grid-area: 1 / 3;
+            }
+        }
+    }
+
+    .lv-request-pairs > div {
+        grid-template-columns: 11rem minmax(0, 1fr);
+    }
+
+    .lv-request-numbers > div {
+        grid-template-columns: 3rem minmax(0, 1fr);
+    }
+}
+
+@media (min-width: 66rem) {
+    .lv-request-part:has(> .lv-code) {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
