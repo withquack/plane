@@ -392,12 +392,14 @@ class ServerFiles extends ListFiles
         $this->allow(SubuserPermission::FileRead);
         $server = $this->server();
         cache()->forget("servers.$server->uuid.resources");
-        if (Fix::stands($server)) {
-            $here = $this->amiss() !== null;
+        // What the change put right may be known by now, and the head still has it.
+        $stands = Fix::stands($server);
+        if ($stands || Fix::of($server) !== null) {
+            $here = $stands && $this->amiss() !== null;
             if ($here) {
                 Fix::look($server, again: true);
             }
-            $this->dispatch($here ? 'livery-mends' : 'livery-changed');
+            $this->dispatch($stands && !$here ? 'livery-changed' : 'livery-mends');
         }
 
         return ['disk' => $this->inUse(), 'storage' => $this->storage(), 'amiss' => $this->amiss()];
