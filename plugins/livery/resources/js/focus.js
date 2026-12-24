@@ -118,7 +118,7 @@ const giveBack = (spot) => {
 
 /** What had the focus last, until the reader lets go of it. */
 let had = null;
-/** What was pressed last, by pointer or by key: what a question that opens is asked from. */
+/** What was pressed last, by pointer or by key, and what had the focus then: what a question that opens is asked from. */
 let pressed = null;
 /** How many requests of Livewire's are under way. */
 let asked = 0;
@@ -255,7 +255,7 @@ document.addEventListener(
             event.preventDefault();
             event.stopPropagation();
         } else {
-            pressed = spotOf(what);
+            pressed = { ...spotOf(what), focused: document.activeElement };
         }
         awaitAnswer();
     },
@@ -425,7 +425,8 @@ const question = (el, _directive, { cleanup }) => {
         // What is in it shows a moment after it does, where it isn't all the same each time.
         setTimeout(() => {
             promised -= 1;
-            if (!free() && document.activeElement !== (asker && still(asker))) return;
+            // A link to another of our pages leaves it in the field it was in: Livewire takes the press before the link is given it.
+            if (!free() && ![asker && still(asker), asker?.focused].includes(document.activeElement)) return;
             [...el.querySelectorAll('input, select, button')].find((one) => shown(one) && inUse(one))?.focus({ preventScroll: true });
             intoSight(el);
         });

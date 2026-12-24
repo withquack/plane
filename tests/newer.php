@@ -3,8 +3,9 @@
 // plugin that keeps servers on their game's newest (Newer::from), as design's drawing has it (?newer): what stands at its
 // log's foot, to its owner and to others, and what its two presses come to; which button is the one to press; the line under
 // its name, the menu and the list of servers; how its console hears that something took the server, and what was done to it
-// meanwhile (Power::doneFrom); and what stands on Settings where such a plugin's part has the place of Software. From
-// .local/panel, after ./local.sh:
+// meanwhile (Power::doneFrom); and what stands on Settings where such a plugin's part has the place of Software, or one
+// with how its game is played stands under that, and the port that a game takes beside its own. From .local/panel, after
+// ./local.sh:
 //   ../php/php.exe ../../tests/newer.php
 // It leaves no user, node, egg or server behind.
 define('LARAVEL_START', microtime(true)); // as public/index.php does; Pelican's footer reads it
@@ -41,6 +42,7 @@ use QuackHost\Livery\Keeper;
 use QuackHost\Livery\Livewire\Behind;
 use QuackHost\Livery\Livewire\Navbar;
 use QuackHost\Livery\Livewire\ServerHead;
+use QuackHost\Livery\Network;
 use QuackHost\Livery\Newer;
 use QuackHost\Livery\Pages\ServerSettings;
 use QuackHost\Livery\Players;
@@ -155,6 +157,17 @@ $part = new class() extends Component
     }
 };
 Livewire::component('newer-part', $part::class);
+// And one under that, with how the game is played.
+$plays = new class() extends Component
+{
+    public Server $server;
+
+    public function render(): string
+    {
+        return '<section class="lv-panel" id="game"><h2>Game settings</h2><p>Made up too</p></section>';
+    }
+};
+Livewire::component('newer-plays', $plays::class);
 
 /* Who asks, and what they see ------------------------------------------------------------------------------------------- */
 
@@ -530,7 +543,9 @@ try {
 
     /* What of Settings a plugin's part leaves ------------------------------------------------------------------------------- */
 
-    $panels = fn (Testable $page) => collect($read($page->html())->querySelectorAll('section.lv-panel[id]'))->mapWithKeys(fn (Element $panel) => [$panel->id => array_map($text, iterator_to_array($panel->querySelectorAll('h2, dt, dd, label:not(.fi-sr-only), button.lv-btn')))])->only(['software', 'game'])->all();
+    // Without the plugins that are here.
+    (fn () => self::$game = [])->bindTo(null, ServerSettings::class)();
+    $panels = fn (Testable $page) => collect($read($page->html())->querySelectorAll('section.lv-panel[id]'))->mapWithKeys(fn (Element $panel) => [$panel->id => array_map($text, iterator_to_array($panel->querySelectorAll('h2, dt, dd, label:not(.fi-sr-only), button.lv-btn')))])->only(['software', 'game', 'rest'])->all();
     $page = $settings($owner, $server);
     $results['a game\'s own settings are its Software, by the name its maker gives that'] = $panels($page) === ['software' => ['Software', 'Game', 'Minecraft: Bedrock Edition', 'Software', 'Bedrock Dedicated Server', 'Version', 'World Name', 'Save', 'Set up again']] ?: json_encode($panels($page));
     $sets = fn () => ['GAME_VERSION'];
@@ -569,6 +584,77 @@ try {
     $results['someone who may see them has no Save'] = $panels($settings($staff, $server)) === ['software' => ['Software'], 'game' => ['Game settings', 'World Name']] ?: json_encode($panels($settings($staff, $server)));
     (fn () => self::$software = [[fn (Server $server) => 'newer-part', null]])->bindTo(null, ServerSettings::class)();
     $results['and a part that leaves nothing to say so has nothing saved beside it'] = [array_keys($panels($settings($owner, $server))), $status(fn () => $settings($owner, $server)->set("values.$world", 'Geese')->call('saveSoftware'))] === [['software'], 403] ?: json_encode($status(fn () => $settings($owner, $server)->call('saveSoftware')));
+
+    /* Where a plugin has how its game is played ---------------------------------------------------------------------------- */
+
+    $hint = fn (Testable $page) => $text($read($page->html())->querySelector('#name-hint'));
+    $results['only its owner and its staff see a server\'s name, and that is all there is to say of it'] = $hint($settings($owner, $server)) === 'Only you and your staff see it.' ?: $hint($settings($owner, $server));
+    (fn () => self::$software = [])->bindTo(null, ServerSettings::class)();
+    ServerSettings::softwareFrom(fn (Server $server) => $server->egg_id === $bedrock->id ? 'newer-part' : null, fn () => ['GAME_VERSION']);
+    $play = ['part' => 'newer-plays', 'has' => ['WORLD'], 'seen' => 'The name players see'];
+    ServerSettings::gameFrom(fn (Server $server) => null);
+    ServerSettings::gameFrom(function (Server $server) use (&$play, $bedrock) {
+        return $server->egg_id === $bedrock->id ? $play : null;
+    });
+    $page = $settings($owner, $server);
+    $results['that stands under Software, and where it has the rest, nothing under it'] = $panels($page) === ['software' => ['Software'], 'game' => ['Game settings']] ?: json_encode($panels($page));
+    $results['and by the server\'s name stands where what its players see is set'] = $hint($page) === 'Only you and your staff see it. The name players see is under Game settings.' ?: $hint($page);
+    $play = ['part' => 'newer-plays', 'out' => ['WORLD']];
+    $results['nor for what it leaves out on purpose'] = $panels($settings($owner, $server)) === ['software' => ['Software'], 'game' => ['Game settings']] ?: json_encode($panels($settings($owner, $server)));
+    $play = ['part' => 'newer-plays', 'has' => ['GAME_VERSION'], 'rest' => 'World'];
+    $page = $settings($owner, $server);
+    $results['what neither has stands under both, by what it is about'] = $panels($page) === ['software' => ['Software'], 'game' => ['Game settings'], 'rest' => ['World', 'World Name', 'Save']] ?: json_encode($panels($page));
+    $page->set("values.$world", 'Swans')->call('saveSoftware');
+    $results['and is saved there'] = $text($read($page->html())->querySelector('#rest .lv-answer')) === 'Saved at 01:30. It takes effect once the server has restarted.' && $server->fresh()->serverVariables()->where('variable_id', $world)->value('variable_value') === 'Swans' ?: json_encode($panels($page));
+    $results['a game that no plugin knows has none'] = [array_keys($panels($settings($owner, $hall))), $hint($settings($owner, $hall))] === [['software'], 'Only you and your staff see it.'] ?: json_encode($panels($settings($owner, $hall)));
+    $may = Subuser::query()->withoutGlobalScopes()->firstWhere(['user_id' => $staff->id, 'server_id' => $server->id]);
+    $can = $may->permissions;
+    $may->update(['permissions' => ['websocket.connect', 'allocation.read']]);
+    $results['nor does someone who may not see how it is set up'] = array_keys($panels($settings($staff, $server))) === [] ?: json_encode($panels($settings($staff, $server)));
+    $may->update(['permissions' => $can]);
+    // Where Software is the page's own: a container's image is chosen with how it runs, or in Software.
+    (fn () => self::$software = [])->bindTo(null, ServerSettings::class)();
+    $bedrock->update(['docker_images' => ['One' => 'one', 'Two' => 'two']]);
+    $server->update(['image' => 'one']);
+    $play = ['part' => 'newer-plays', 'has' => ['WORLD', 'GAME_VERSION'], 'image' => true];
+    $page = $settings($owner, $server);
+    $order = array_keys($panels($page));
+    $results['under a Software of the page\'s own too, which leaves what it runs in to that'] = $order === ['software', 'game'] && !in_array('Runs in', $panels($page)['software'], true) && $read($page->html())->querySelector('#software select') === null ?: json_encode($panels($page));
+    $page->set('image', 'two')->call('saveSoftware');
+    $results['and can\'t be made to change it'] = $server->fresh()->image === 'one' ?: $server->fresh()->image;
+    unset($play['image']);
+    $page = $settings($owner, $server);
+    $results['but where that doesn\'t have it, it is there'] = $read($page->html())->querySelector('#software select') !== null ?: json_encode($panels($page));
+    $play = ['part' => 'newer-plays', 'has' => ['WORLD'], 'out' => ['GAME_VERSION']];
+    $page = $settings($owner, $server)->set("values.$version", '26.67')->call('saveSoftware');
+    $results['and so is what that leaves out, as nothing else would set its version'] = [count($page->get('values')), $server->fresh()->serverVariables()->where('variable_id', $version)->value('variable_value')] === [1, '26.67'] || $page->get('asking') === 'change' ?: json_encode([$page->get('values'), $page->get('asking'), $panels($page)]);
+    $bedrock->update(['docker_images' => ['One' => 'one']]);
+
+    /* The port a game takes beside its own ----------------------------------------------------------------------------------- */
+
+    $server->update(['allocation_limit' => 2]);
+    $first = $server->allocation->port;
+    $ports = fn (Testable $page) => array_map($text, iterator_to_array($read($page->html())->querySelectorAll('#ports .lv-row, #ports .lv-panel-head > span')));
+    Allocation::query()->withoutGlobalScopes()->where('node_id', $node->id)->where('port', $first + 1)->where('server_id', null)->delete();
+    $taken = Allocation::query()->withoutGlobalScopes()->where('node_id', $node->id)->where('port', $first + 1)->first();
+    $results['the port beside another server\'s can\'t be opened with it, and that is said'] = $taken !== null && Network::openBeside($server->fresh()) === 'Port ' . ($first + 1) . ", which players need beside $first, isn't free on this address." && Network::beside($server->fresh()) === null ?: json_encode([$taken?->server_id, Network::beside($server->fresh())]);
+    $server->allocation->update(['port' => 25900]);
+    $server->unsetRelation('allocation');
+    $results['a free one is'] = Network::openBeside($server->fresh()) === null && Network::beside($server->fresh())?->port === 25901 ?: json_encode(Network::beside($server->fresh()));
+    $results['once, however often'] = Network::openBeside($server->fresh()) === null && $server->allocations()->count() === 2 ?: $server->allocations()->count();
+    $page = $settings($owner, $server);
+    $results['it stands with the port it goes with, not as one of those the server has'] = $ports($page) === ['1 of 2', '203.0.113.61:25900 Minecraft: players join here, with 25901 open beside it'] ?: json_encode($ports($page), JSON_UNESCAPED_SLASHES);
+    $beside = Network::beside($server->fresh());
+    $page->call('closePort', $beside->id);
+    $results['nobody closes it by hand'] = $beside->fresh()->server_id === $server->id ?: json_encode($beside->fresh());
+    $results['and it takes the place of none that may be opened'] = Network::full($server->fresh()) === null ?: Network::full($server->fresh());
+    Network::open($server->fresh(), 25950, 'Voice chat');
+    $results['which there are as many of as ever'] = Network::full($server->fresh()) === '2 ports are open, the most this server has. Close one to open another.' ?: (Network::full($server->fresh()) ?? 'not full');
+    Network::closeBeside($server->fresh());
+    $results['closed, it is free again, and the others stay'] = Network::beside($server->fresh()) === null && $server->allocations()->pluck('port')->sort()->values()->all() === [25900, 25950] ?: json_encode($server->allocations()->pluck('port'));
+    Allocation::query()->withoutGlobalScopes()->where('node_id', $node->id)->where('port', 25901)->delete();
+    $server->allocations()->where('port', 25950)->update(['port' => 25901]);
+    $results['one that was open already for something else is that from now on'] = [Network::openBeside($server->fresh()), Network::beside($server->fresh())?->port, $server->allocations()->count()] === [null, 25901, 2] ?: json_encode($server->allocations()->get());
 
     /* Of several plugins ------------------------------------------------------------------------------------------------------- */
 

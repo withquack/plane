@@ -1554,6 +1554,24 @@ html:has(.lv-told-foot) {
     background: #262626;
 }
 
+/* What waits for a restart, at a form's foot, with that restart beside it, or under it where less than 15rem would be left. */
+.lv-waits {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0.5rem 1rem;
+    padding: 0.6875rem 1rem 0.75rem;
+    border-top: 1px solid #393939;
+
+    & > p {
+        flex: 1 1 15rem;
+        min-width: 0;
+        padding-block: 0.375rem;
+        color: #c6c6c6;
+        text-wrap: pretty;
+    }
+}
+
 /* Until there is something to say it takes no room, and is there all the same: a screen reader hears what comes into what was. */
 [data-comes]:not([data-comes='past']) > .lv-past {
     height: 0;
@@ -1845,6 +1863,46 @@ select.lv-field {
     .lv-field.lv-half {
         width: 50%;
     }
+}
+
+/* What takes both of the columns; and what is about the field before it, under that. */
+.lv-whole {
+    grid-column: 1 / -1;
+}
+
+.lv-place {
+    display: grid;
+    align-content: start;
+    gap: 1rem;
+    min-width: 0;
+
+    & .lv-tick {
+        color: #f4f4f4;
+    }
+}
+
+/* All that can be said under a field, in one place, the longest of it unseen: nothing under it moves as another is said. */
+.lv-hints {
+    display: grid;
+    margin-top: 0.5rem;
+
+    & > .lv-hint {
+        grid-area: 1 / 1;
+        min-width: 0;
+        margin-top: 0;
+        overflow-wrap: anywhere;
+        text-wrap: wrap;
+    }
+
+    & > [aria-hidden],
+    & > .lv-unseen {
+        visibility: hidden;
+    }
+}
+
+.lv-tick + .lv-hints {
+    margin-top: 0;
+    padding-inline-start: 1.75rem;
 }
 
 /* Each field's name over it, the button on the fields' line. */

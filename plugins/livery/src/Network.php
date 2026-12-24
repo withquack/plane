@@ -18,10 +18,13 @@ final class Network
 
     public const HIGHEST = 65535;
 
+    /** What Pelican has the port after the one players join by down as, where the game takes both (openBeside()). */
+    public const BESIDE = 'Beside the port players join by';
+
     /** Why no more can be opened, or nothing. */
     public static function full(Server $server): ?string
     {
-        return $server->allocations()->count() >= $server->allocation_limit
+        return $server->allocations()->whereKeyNot(self::beside($server)?->id)->count() >= $server->allocation_limit
             ? "$server->allocation_limit ports are open, the most this server has. Close one to open another."
             : null;
     }
@@ -62,6 +65,40 @@ final class Network
             $server->id => "$port is open already.",
             default => "Port $port is in use on this address. Choose another.",
         };
+    }
+
+    /**
+     * The port after the one players join by, where the game takes that one too, and it is open for that. It comes and goes
+     * with what the game takes it for, so it is none of the ports the server has to open, nor one to close.
+     */
+    public static function beside(Server $server): ?Allocation
+    {
+        $first = $server->allocation;
+
+        return $first === null ? null : $server->allocations()->where('ip', $first->ip)->where('port', $first->port + 1)->where('notes', self::BESIDE)->first();
+    }
+
+    /** Opens it, or says why it can't be. One that is open already, for whatever that was, is that one from now on. */
+    public static function openBeside(Server $server): ?string
+    {
+        $first = $server->allocation;
+        if ($first === null) {
+            return null;
+        }
+        $port = $first->port + 1;
+        if ($server->allocations()->where('ip', $first->ip)->where('port', $port)->doesntExist() && self::wrong($server, (string) $port) !== null) {
+            return "Port $port, which players need beside $first->port, isn't free on this address.";
+        }
+        self::open($server, $port, self::BESIDE);
+
+        return null;
+    }
+
+    public static function closeBeside(Server $server): void
+    {
+        if ($its = self::beside($server)) {
+            $server->releaseAllocations([$its->id], keepOne: true);
+        }
     }
 
     /** Gives the server the port on its own address, making the port on the node first if it is not there yet. */

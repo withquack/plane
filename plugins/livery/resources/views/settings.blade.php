@@ -12,11 +12,10 @@
     $fault = fn (string $field) => is_string($faults[$field] ?? '') ? ($faults[$field] ?? '') : '';
     $size = fn (int $mebibytes) => $mebibytes > 0 ? ($mebibytes % 1024 === 0 ? intdiv($mebibytes, 1024) . ' GiB' : number_format($mebibytes) . ' MiB') : 'Unlimited';
     $software = Game::software($server);
-    $minecraft = str_starts_with(Game::name($server), 'Minecraft: ');
     $backs = (bool) $server->backup_limit;
     $hasFields = $variables->isNotEmpty() || count($images) > 1 || count($startups) > 1;
-    // What the egg lets its owner set is all of Software, or what a plugin's part leaves of that.
-    $its = $part ? 'game' : 'software';
+    // What the egg lets its owner set is all of Software, or what plugins' parts leave of that.
+    $its = $part ? ($play['part'] ? 'rest' : 'game') : 'software';
     $sftp = [preg_replace('#//[^@/]*@#', '//', $server->getSftpUrl()), user()->username . '.' . $server->uuid_short];
 @endphp
 <x-filament-panels::page>
@@ -34,7 +33,7 @@
                                 <input id="server-name" class="lv-field" wire:model="name" value="{{ $name }}" maxlength="{{ ServerSettings::NAME_LENGTH }}" autocomplete="off" aria-describedby="name-hint" aria-invalid="{{ $fault('name') ? 'true' : 'false' }}" />
                                 <button type="submit" class="lv-btn lv-btn-main" x-data aria-disabled="{{ in_array(trim($name), ['', $server->name], true) ? 'true' : 'false' }}" x-bind:aria-disabled="! $wire.name.trim() || $wire.name.trim() === @js($server->name)" wire:loading.attr="aria-disabled" wire:target="rename">Save</button>
                             </div>
-                        <p id="name-hint" @class(['lv-helper', 'lv-wrong' => $fault('name')])>{{ $fault('name') ?: 'Only you and your staff see it.' . ($minecraft ? ' Players see the message of the day.' : '') }}</p>
+                        <p id="name-hint" @class(['lv-helper', 'lv-wrong' => $fault('name')])>{{ $fault('name') ?: 'Only you and your staff see it.' . ($play['seen'] !== '' ? " $play[seen] is under Game settings." : '') }}</p>
                     </form>
                 </section>
             @endif
@@ -42,11 +41,14 @@
             @if ($part && ServerSettings::showsSoftware($server))
                 @livewire($part, ['server' => $server], key('software'))
             @endif
-            {{-- And, where that leaves some of what its egg lets its owner set, those, under it. --}}
+            @if ($part && $play['part'] && $may(May::StartupRead))
+                @livewire($play['part'], ['server' => $server], key('play'))
+            @endif
+            {{-- And, where those leave some of what its egg lets its owner set, that, under them. --}}
             @if ($part ? $under && $hasFields : ServerSettings::showsSoftware($server))
                 <section class="lv-panel" id="{{ $its }}" aria-labelledby="{{ $its }}-title">
                     <div class="lv-panel-head">
-                        <h2 id="{{ $its }}-title">{{ $part ? 'Game settings' : 'Software' }}</h2>
+                        <h2 id="{{ $its }}-title">{{ $part ? $play['rest'] : 'Software' }}</h2>
                     </div>
                     <form class="lv-panel-body" novalidate wire:submit="saveSoftware">
                         @if ($waiting)
@@ -125,6 +127,9 @@
                                 @endif
                                 @if (! $part && $may(May::SettingsReinstall))
                                     <button type="button" @class(['lv-btn', $unset ? 'lv-btn-main' : 'lv-btn-second']) @if ($waiting) aria-disabled="true" @endif wire:click="askAgain" wire:loading.attr="aria-disabled" wire:target="askAgain">Set up again</button>
+                                    @if (! $hasFields && $setUp[0] === '')
+                                        <p class="lv-helper lv-swap">Puts the software's own files back as new</p>
+                                    @endif
                                 @endif
                                 <p role="status" @class(['lv-answer', 'lv-wrong' => $setUp[1]])>{{ $setUp[0] }}</p>
                             @else
@@ -153,6 +158,11 @@
                 </section>
             @endif
 
+            {{-- Where Software is the page's own, how it runs comes under that. --}}
+            @if (! $part && $play['part'] && $may(May::StartupRead))
+                @livewire($play['part'], ['server' => $server], key('play'))
+            @endif
+
             @if ($may(May::AllocationRead))
                 <section class="lv-panel" id="ports" aria-labelledby="ports-title">
                     <div class="lv-panel-head">
@@ -163,7 +173,7 @@
                         <div class="lv-row" wire:key="port-{{ $one->id }}">
                             <span>
                                 <span class="lv-mono">{{ $one->alias }}{{ $one->show_port ? ":$one->port" : '' }}</span>
-                                <span class="lv-helper">{{ $one->id === $server->allocation_id ? Game::joined($server) : ($one->notes ?: 'Not said what for') }}</span>
+                                <span class="lv-helper">{{ $one->id === $server->allocation_id ? Game::joined($server) . ($beside ? ", with $beside->port open beside it" : '') : ($one->notes ?: 'Not said what for') }}</span>
                             </span>
                             @if ($this->closable($one))
                                 <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet" aria-label="Close {{ $one->alias }}:{{ $one->port }}" wire:click="closePort({{ $one->id }})" wire:loading.attr="aria-disabled">Close</button>

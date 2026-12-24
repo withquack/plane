@@ -187,6 +187,10 @@
         min-height: 2.5rem;
     }
 
+    .lv-tick + .lv-hints {
+        padding-inline-start: 2rem;
+    }
+
     /* The words stay where they are, and the room around them is pressed too. */
     .lv-copy-link {
         min-height: 2.5rem;

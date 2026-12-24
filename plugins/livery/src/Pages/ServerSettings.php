@@ -43,9 +43,9 @@ use Throwable;
  * and the page is there for whoever has a part. Each press is answered where it was pressed ($said), and what can't be
  * undone is asked in place. LiveryProvider puts this in Pelican's page's place.
  *
- * A plugin that knows a game's software has a part of its own in the place of Software (softwareFrom()), and what else its
- * egg lets its owner set stands under that, as Game settings. One that backs up databases says whether one about to be
- * deleted can be brought back (databasesKeptBy()). The page stays open
+ * A plugin that knows a game's software has a part of its own in the place of Software (softwareFrom()), one that knows its
+ * settings has one under that (gameFrom()), and what else its egg lets its owner set stands under both. One that backs up
+ * databases says whether one about to be deleted can be brought back (databasesKeptBy()). The page stays open
  * while the software is set up, or its set-up failed (SetUpAgain), and all but the software works as ever; and while a
  * backup is restored, as after a change that failed, but for the databases, which the backup may have too.
  */
@@ -101,6 +101,9 @@ class ServerSettings extends Settings
     /** @var list<array{0: Closure(Server): ?string, 1: ?Closure(Server): string[]}> */
     private static array $software = [];
 
+    /** @var list<Closure(Server): ?array{part: string, has?: string[], out?: string[], image?: bool, seen?: string, rest?: string}> */
+    private static array $game = [];
+
     /** @var ?Closure(Database): ?string */
     private static ?Closure $kept = null;
 
@@ -115,6 +118,20 @@ class ServerSettings extends Settings
     public static function softwareFrom(Closure $tell, ?Closure $has = null): void
     {
         self::$software[] = [$tell, $has];
+    }
+
+    /**
+     * How a server's game is played and who can join it, for the servers whose game a plugin knows the settings of, in a part
+     * under Software: "part", by the name Livewire has it under; "has", which of the egg's variables are set there; "out",
+     * which more are left out on purpose where a plugin has Software too, as nothing else would set its version; "image",
+     * whether what it runs in is chosen there too; "seen", what its players know it by, where that is set there, as a
+     * sentence begins with it; and "rest", what the egg's other settings are about, over those.
+     *
+     * @param Closure(Server): ?array{part: string, has?: string[], out?: string[], image?: bool, seen?: string, rest?: string} $tell
+     */
+    public static function gameFrom(Closure $tell): void
+    {
+        self::$game[] = $tell;
     }
 
     /**
@@ -254,7 +271,7 @@ class ServerSettings extends Settings
                 $faults[$one->variable_id] = $this->faultOf($one, $failed);
             }
         }
-        $image = $this->image !== $server->image && in_array($this->image, $server->egg->docker_images, true) && $this->may(SubuserPermission::StartupDockerImage);
+        $image = !self::play($server)['image'] && $this->image !== $server->image && in_array($this->image, $server->egg->docker_images, true) && $this->may(SubuserPermission::StartupDockerImage);
         $startup = $this->startup !== $server->startup && in_array($this->startup, $server->egg->startup_commands, true) && $this->may(SubuserPermission::StartupUpdate);
         $this->faults['variables'] = $faults;
         if ($faults || (!$unset && !$image && !$startup && $changed->isEmpty())) {
@@ -554,7 +571,9 @@ class ServerSettings extends Settings
             $said = [$line['text'], $line['refused']];
         }
         [$part, $has] = self::part($server);
-        $images = $server->egg->docker_images;
+        $play = self::play($server);
+        $images = $play['image'] ? [] : $server->egg->docker_images;
+        $beside = Network::beside($server);
 
         return [
             'server' => $server,
@@ -562,6 +581,7 @@ class ServerSettings extends Settings
             'mine' => $server->owner_id === user()?->id || user()?->can('update', $server),
             'part' => $part,
             'under' => $has !== null,
+            'play' => $play,
             'setUp' => $part === null ? $said ?? $this->said['software'] ?? ['', false] : $this->said['game'] ?? ['', false],
             'variables' => $this->may(SubuserPermission::StartupRead) ? $this->variables() : collect(),
             'images' => in_array($server->image, $images, true) ? $images : [],
@@ -571,7 +591,8 @@ class ServerSettings extends Settings
             'waiting' => $under,
             'unset' => $part === null && NewServer::stopped($server),
             'runs' => $server->retrieveStatus()->isStartingOrRunning(),
-            'ports' => $this->may(SubuserPermission::AllocationRead) ? $server->allocations()->orderByRaw('id = ? desc', [$server->allocation_id])->orderBy('port')->get() : collect(),
+            'ports' => $this->may(SubuserPermission::AllocationRead) ? $server->allocations()->whereKeyNot($beside?->id)->orderByRaw('id = ? desc', [$server->allocation_id])->orderBy('port')->get() : collect(),
+            'beside' => $beside,
             'databases' => $this->may(SubuserPermission::DatabaseRead) ? $server->databases()->with('host')->get() : collect(),
             'hasHosts' => $server->node->databaseHosts()->exists(),
             'mounts' => LiveryTheme::offersMounts($server) && user()?->can(SubuserPermission::MountRead, $server),
@@ -591,6 +612,18 @@ class ServerSettings extends Settings
         return [null, null];
     }
 
+    /** @return array{part: ?string, has: string[], out: string[], image: bool, seen: string, rest: string} a plugin's part with how its game is played (gameFrom()) */
+    private static function play(Server $server): array
+    {
+        foreach (self::$game as $tell) {
+            if ($play = $tell($server)) {
+                break;
+            }
+        }
+
+        return ($play ?? []) + ['part' => null, 'has' => [], 'out' => [], 'image' => false, 'seen' => '', 'rest' => 'Game settings'];
+    }
+
     private static function partOf(Server $server): ?string
     {
         return self::part($server)[0];
@@ -604,14 +637,16 @@ class ServerSettings extends Settings
 
     /**
      * The settings of its software its owner may see, in the egg's order: those of the egg it has now, as a server keeps
-     * the ones of each egg it had, and none that a plugin's part has.
+     * the ones of each egg it had, and none that a plugin's part has, in Software's place or under it.
      *
      * @return Collection<int, ServerVariable>
      */
     private function variables(): Collection
     {
         $server = $this->getRecord();
-        $has = self::part($server)[1] ?? [];
+        [$part, $has] = self::part($server);
+        $play = self::play($server);
+        $has = [...$has ?? [], ...$play['has'], ...$part === null ? [] : $play['out']];
 
         return $server->serverVariables()->with('variable')->get()
             ->filter(fn (ServerVariable $one) => $one->variable?->user_viewable && $one->variable->egg_id === $server->egg_id && !in_array($one->variable->env_variable, $has, true))
@@ -695,12 +730,12 @@ class ServerSettings extends Settings
         return ['type' => StartupVariable::typeForRules($one->variable->rules), 'options' => $in ? array_map('trim', explode(',', substr($in, 3))) : []];
     }
 
-    /** A port can be closed but for the one players join by, and one an admin has locked. */
+    /** A port can be closed but for the one players join by, with the one beside it, and one an admin has locked. */
     public function closable(Allocation $allocation): bool
     {
         $server = $this->getRecord();
 
-        return $allocation->id !== $server->allocation_id && $this->may(SubuserPermission::AllocationDelete)
+        return !in_array($allocation->id, [$server->allocation_id, Network::beside($server)?->id], true) && $this->may(SubuserPermission::AllocationDelete)
             && (!$allocation->is_locked || user()?->can('update', $server->node));
     }
 
