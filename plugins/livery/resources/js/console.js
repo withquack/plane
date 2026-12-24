@@ -1151,7 +1151,7 @@ const makePrompt = (root, uuid, send) => {
 /**
  * A player the whitelist turned away, offered in at the log's foot, as Minecraft turns it on for every new server, so
  * its owner is turned away on their first join. The name is read from the line that says so: letters, digits and "_"; only
- * such a name goes into a command.
+ * such a name goes into a command. Minecraft up to 1.20.1 has the whole account there: GameProfile@18dd377a[id=…,name=PipSqueak,…].
  *
  * Someone on Bedrock Edition, who comes through Geyser, has no name in that line until they have been on: Geyser gave it as
  * they came (GEYSER), or it starts with ".", as Floodgate writes it. Minecraft can't look a gamertag up, so what lets them
@@ -1168,7 +1168,7 @@ const makeOffer = (root, send, lines) => {
     strip.querySelector('[data-off]').addEventListener('click', ({ currentTarget }) => send('whitelist off', currentTarget, answer));
     strip.querySelector('[data-no]').addEventListener('click', answer.went);
     return (line) => {
-        const name = plain(line).match(/(?:^|\s)(\.?\w{1,32})(?: \([^)]*\))? lost connection: you are not white-?listed/i)?.[1] ?? '';
+        const name = plain(line).match(/(?:^|\s)(?<!\bIP )(?:\S*GameProfile@\w+\[id=[^,]*,name=)?(\.?\w{1,32})(?:,.*\])?(?: \([^)]*\))? lost connection: you are not white-?listed/i)?.[1] ?? '';
         const gamertag = name ? name.match(/^\.(.+)/)?.[1].replaceAll('_', ' ') : lines().map((one) => plain(one).match(GEYSER)?.[1]).findLast(Boolean);
         const who = gamertag ?? name;
         letsIn = gamertag ? `fwhitelist add "${gamertag}"` : `whitelist add ${name}`;
