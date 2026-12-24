@@ -127,7 +127,7 @@
     }
 
     /* The button beside the goose says where the reader is, so the word is for screen readers alone. */
-    .lv-home-goose .lv-brand:has(> svg) > span {
+    .lv-home-goose .lv-brand > svg + span {
         position: absolute;
         width: 1px;
         height: 1px;
@@ -144,11 +144,11 @@
         & > .lv-brand {
             min-width: 0;
         }
+    }
 
-        & > .lv-brand > span {
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
+    .lv-home-goose > .lv-brand > span:first-child {
+        overflow: hidden;
+        text-overflow: ellipsis;
     }
 }
 
@@ -161,7 +161,7 @@
     }
 
     .lv-menu-item kbd,
-    .fi-dropdown-panel:has(.lv-menu-item) > .lv-menu-keys {
+    .lv-menu-keys {
         display: none;
     }
 }
@@ -215,7 +215,7 @@
     }
 }
 
-.fi-dropdown-panel:has(.lv-menu-item) > .lv-menu-who {
+.lv-menu-who {
     display: flex;
     align-items: center;
     gap: 0.75rem;
@@ -284,7 +284,7 @@
     color: #78a9ff;
 }
 
-.fi-dropdown-panel:has(.lv-menu-item) > .lv-menu-keys {
+.lv-menu-keys {
     padding: 0.6875rem 0.75rem 0.75rem;
     border-top: 1px solid #393939 !important;
     color: #a8a8a8;
@@ -2133,10 +2133,6 @@ select.lv-field {
         align-items: center;
         gap: 0.5rem;
         white-space: nowrap;
-
-        & > span:not([data-value]) {
-            color: #a8a8a8;
-        }
     }
 
     & i {
@@ -2147,6 +2143,10 @@ select.lv-field {
 
         &.lv-figure-out {
             background: #ee5396;
+        }
+
+        & + span {
+            color: #a8a8a8;
         }
     }
 }
@@ -2201,14 +2201,14 @@ select.lv-field {
 /* Five of them. Their values are 14px until there is room for 16px, and 16px until there is for 20px, which the longest,
    "Paused while empty", has from 1360px. */
 .lv-figures:has(> [data-figure="ticks"]:not([hidden])) {
-    & > :first-child {
+    & > [data-figure]:first-child {
         grid-column: span 2;
     }
 
     @media (min-width: 42rem) {
         grid-template-columns: repeat(6, minmax(0, 1fr));
 
-        & > figure {
+        & > [data-figure] {
             grid-column: span 2;
         }
 
@@ -2221,7 +2221,7 @@ select.lv-field {
     @media (min-width: 66rem) {
         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.65fr) minmax(0, 1fr);
 
-        & > figure:nth-child(n) {
+        & > [data-figure]:nth-child(n) {
             grid-column: auto;
         }
     }

@@ -7,6 +7,10 @@
  *
  * This loads after Pelican's styles, whose rules all sit in cascade layers, so a plain rule here wins without
  * !important.
+ *
+ * A rule that goes on after a :has() ends in a class, an id or an attribute, never in *, div or span. At each change on a
+ * page Chrome works out the styles of all that end can mean again, wherever it is, and one that ended in * had it do the
+ * whole page: with 3,000 lines in the console, three seconds of a phone's time for each new line (tests/has.php).
  */
 @import "@fontsource/ibm-plex-sans/300.css";
 @import "@fontsource/ibm-plex-sans/400.css";
@@ -966,8 +970,7 @@ html {
     border-bottom: 0;
 
     & > .fi-ta-header,
-    & > .fi-ta-header-toolbar,
-    & > .fi-ta-header > div:first-child {
+    & > .fi-ta-header-toolbar {
         display: contents;
     }
 
@@ -978,14 +981,6 @@ html {
         padding: 0 1rem;
         font-size: 1rem;
         letter-spacing: 0;
-    }
-
-    & .fi-ta-header-toolbar > div:has(.fi-ta-search-field) {
-        display: flex;
-        grid-area: 1 / 2;
-        margin-inline-start: 0.5rem;
-        align-self: stretch;
-        margin: 0;
     }
 
     & .fi-ta-search-field {
@@ -1083,6 +1078,18 @@ html {
     }
 }
 
+/* What its words and its search are in has no name of its own, so both are found by the head before them. */
+.fi-ta-header-ctn > .fi-ta-header > div:first-child {
+    display: contents;
+}
+
+.fi-ta-header-ctn > .fi-ta-header ~ .fi-ta-header-toolbar > div:has(.fi-ta-search-field) {
+    display: flex;
+    grid-area: 1 / 2;
+    align-self: stretch;
+    margin: 0;
+}
+
 /* On a phone the row is stacked: what the list is and its count, then the search the box's width, then the buttons,
    sharing the width and wrapping. In one row it was twice as wide as the box, which cut off all but its first
    button (Files' Upload among them). */
@@ -1094,10 +1101,6 @@ html {
             grid-area: 1 / 1;
         }
 
-        & .fi-ta-header-toolbar > div:has(.fi-ta-search-field) {
-            grid-area: 2 / 1;
-        }
-
         & .fi-ta-search-field {
             flex: 1;
             width: auto;
@@ -1106,11 +1109,6 @@ html {
         & .fi-ta-header > .fi-ta-actions {
             grid-area: 3 / 1;
             flex-wrap: wrap;
-
-            & > * {
-                flex: 1 1 auto;
-            }
-
             padding: 0 1rem 0.5rem;
 
             & > div > .fi-btn {
@@ -1126,6 +1124,14 @@ html {
         & .fi-ta-header-toolbar > .fi-ta-actions {
             grid-area: 5 / 1;
         }
+    }
+
+    .fi-ta-header-ctn > .fi-ta-header ~ .fi-ta-header-toolbar > div:has(.fi-ta-search-field) {
+        grid-area: 2 / 1;
+    }
+
+    .fi-ta-header-ctn > .fi-ta-header > .fi-ta-actions > * {
+        flex: 1 1 auto;
     }
 }
 
@@ -1615,7 +1621,7 @@ select.fi-select-input,
 }
 
 /* A startup command reads as code: Plex Mono. */
-.fi-fo-textarea:has(textarea[readonly]) textarea {
+.fi-fo-textarea textarea[readonly] {
     font-family: var(--mono-font-family, "IBM Plex Mono"), monospace;
     letter-spacing: 0;
 }
@@ -1790,8 +1796,7 @@ select.fi-select-input,
     margin-top: -0.5rem;
     box-shadow: none;
 
-    & > *,
-    & .fi-dropdown-list + .fi-dropdown-list {
+    & > :is(.fi-dropdown-header, .fi-dropdown-list, .lv-menu-who, .lv-menu-pin, .lv-menu-keys) {
         border: 0;
     }
 
