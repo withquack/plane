@@ -71,6 +71,7 @@ const LEFT_OUT = [
     'POST /servers/{server}/files/copy' => 'Files has no such button',
     'POST /servers/{server}/files/chmod' => 'nor this one',
     'POST /servers/{server}/files/pull' => 'nor this one',
+    'GET /servers/{server}/files/uploads' => 'for Files alone: a program asks for one address at a time (Uploads)',
     'PUT /servers/{server}/backups/{backup}/rename' => 'a backup keeps its name on Backups',
     'POST /servers/{server}/backups/{backup}/lock' => 'none is locked there, only unlocked',
     'POST /servers/{server}/network/allocations/{allocation}' => 'a port says what it is for as it is opened, on Settings',

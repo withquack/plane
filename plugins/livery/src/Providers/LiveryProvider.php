@@ -115,6 +115,7 @@ use QuackHost\Livery\StaleCallback;
 use QuackHost\Livery\Standing;
 use QuackHost\Livery\TakenOver;
 use QuackHost\Livery\UnknownProvider;
+use QuackHost\Livery\Uploads;
 use QuackHost\Livery\Whose;
 use QuackHost\Livery\Words;
 
@@ -392,6 +393,9 @@ class LiveryProvider extends ServiceProvider
         Requests::boot();
         // What it says where a server's machine doesn't answer, or turns something down (MachineRefused).
         MachineRefused::boot($this->app->make(ExceptionHandler::class));
+
+        // Where files are sent to, many addresses in one answer, for a folder of thousands (Uploads).
+        Uploads::boot();
 
         // Sent back from the account provider a second time for one log-in: on to the panel, not a 500 (StaleCallback).
         StaleCallback::boot($this->app->make(ExceptionHandler::class));

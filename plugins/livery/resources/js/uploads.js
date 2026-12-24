@@ -11,8 +11,11 @@
  * Each has its row in its folder's list from the start, where its name puts it, with how much of it is here where its size will
  * be, so nothing in the list moves as they arrive. One that doesn't arrive keeps its row for as long as that is said.
  *
- * There may be thousands, each with something new to say many times a second. So all that is said of them is worked out a few
- * times a second (look), from a list that Alpine doesn't watch.
+ * There may be thousands, as when somebody moves in from another host, each with something new to say many times a second. So all
+ * that is said of them is worked out a few times a second (look), from a list that Alpine doesn't watch. Each goes to an address of
+ * its own, and those are asked for many at a time (address): Pelican asks as each file's turn comes, and is answered 256 times a
+ * minute, so most of a big folder came back as not there. And all that was dropped at once is one line in Activity, not one for
+ * each folder in it.
  */
 
 import { bytes, clock, counted } from './says.js';
@@ -38,6 +41,27 @@ let begun = [];
 const STEP = 150;
 let next = 0;
 
+/**
+ * How many addresses are asked for at once (Uploads::MANY), and for how long they are used, in milliseconds, as they are good
+ * for a quarter of an hour. By a server's uuid, those there are, or that there are none for what is left (none); how many files
+ * wait for one; and what is on its way for all of those.
+ */
+const MANY = 100;
+const GOOD = 10 * 60000;
+const ready = {};
+const waiting = {};
+const asked = {};
+/** While nothing answers, or QuackPlane has too much to answer, they are asked for again so many times, so far apart: for a minute, that is, not counting the time that a laptop is closed. */
+const TRIES = 20;
+const APART = 3000;
+const BUSY = [0, 429, 502, 503, 504];
+
+/** The most of names in one line of Activity, in bytes: Livewire takes no more than a mebibyte in a request. */
+const NAMES = 500000;
+const weight = (text) => new TextEncoder().encode(text).length;
+
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+
 /** A list that Alpine leaves alone, by the mark it goes by itself: Pelican's window, which is hidden, would draw a row for each file in it, and go through them all as each is put there. */
 const unwatched = (list) => Object.defineProperty(list, '__v_skip', { value: true });
 
@@ -50,6 +74,9 @@ export const wayOf = (one) => {
     if (!ways.has(one)) ways.set(one, `/${one.basePath}/${one.path ?? ''}/${one.name}`.replace(/\/+/g, '/'));
     return ways.get(one);
 };
+
+/** A file's way from the folder it was dropped on, "Homes/config.yml". */
+const wayIn = ({ path, name }) => `${path ?? ''}/${name}`.replace(/^\/+/, '');
 
 /** What its row in a folder's list goes by (where, "/plugins/"): its name, or that of the folder it goes further into, with a slash, "Homes/"; or '' where it has none there. */
 const rowIn = (one, where) => {
@@ -216,6 +243,7 @@ const store = {
             over.delete(file);
         }
         waits.delete(server);
+        if (ready[server]?.none) delete ready[server];
         this.limits[server] = limit;
         this.kept[server] = {
             big: [...big, ...those.filter(({ size }) => size > limit)],
@@ -239,7 +267,7 @@ const store = {
      */
     listen(uploader) {
         if (uploader.liveryTells) return;
-        const { enqueue, upload, fetchUploadUrl, close } = uploader;
+        const { enqueue, upload, close } = uploader;
         let asks = null;
         Object.assign(uploader, {
             liveryTells: true,
@@ -258,12 +286,32 @@ const store = {
                 asks = one.file;
                 await upload.call(uploader, one);
                 if (one.status === 'complete') one.landed = Date.now();
+                // With the connection gone, the next waits for QuackPlane to answer again (ask), and isn't lost to an address there is.
+                else if (!navigator.onLine) delete ready[one.serverUuid];
             },
             fetchUploadUrl: async (server) => {
                 const file = asks;
-                const url = quit.has(file) ? '' : await fetchUploadUrl.call(uploader, server);
+                const url = quit.has(file) ? '' : await this.address(server, uploader);
                 if (quit.has(file)) throw new Error('It was stopped.');
                 return url;
+            },
+            logUploaded: async (those) => {
+                const drops = {};
+                for (const one of those) (drops[JSON.stringify([one.serverUuid, one.basePath])] ??= []).push(wayIn(one));
+                for (const [to, ways] of Object.entries(drops)) {
+                    const [server, folder] = JSON.parse(to);
+                    let names = [];
+                    let weighs = 0;
+                    for (const way of ways) {
+                        if (names.length && weighs + weight(way) > NAMES) {
+                            await uploader.call('logUploadedFiles', server, names, folder);
+                            [names, weighs] = [[], 0];
+                        }
+                        names.push(way);
+                        weighs += weight(way) + 3;
+                    }
+                    await uploader.call('logUploadedFiles', server, names, folder);
+                }
             },
             notify: (batch) => {
                 const those = batch.filter(({ file }) => !over.has(file));
@@ -277,6 +325,50 @@ const store = {
             },
             guardUnload() {},
         });
+    },
+
+    /** Where the next file to a server goes. All that wait for one wait for the same answer, and where that is none, so is it for all that are left. */
+    async address(server, uploader) {
+        waiting[server] = (waiting[server] ?? 0) + 1;
+        try {
+            for (;;) {
+                const { urls = [], until = 0, none = false } = ready[server] ?? {};
+                if (none) throw new Error('There is no address.');
+                if (urls.length && Date.now() < until) return urls.pop();
+                await (asked[server] ??= this.ask(server, uploader).finally(() => delete asked[server]));
+            }
+        } finally {
+            waiting[server] -= 1;
+        }
+    },
+
+    /** Asks for as many as there are files left, and again for a while where nothing answers: that changes nothing on the server, and else all that are left would come back as not there. */
+    async ask(server, uploader) {
+        for (let tries = 1; ; tries += 1) {
+            const going = this.going(server);
+            // Stopped meanwhile.
+            if (!going.length) {
+                ready[server] = { none: true };
+                return;
+            }
+            const left = going.filter(({ status = 'pending' }) => status === 'pending').length + waiting[server];
+            const answer = await fetch(`/api/client/servers/${server}/files/uploads?count=${Math.min(left, MANY)}`, {
+                headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                credentials: 'same-origin',
+            })
+                .then(async (came) => ({ status: came.status, urls: came.ok ? (await came.json()).urls : null }))
+                .catch(() => ({ status: 0, urls: null }));
+            if (answer.urls?.length) {
+                ready[server] = { urls: answer.urls, until: Date.now() + GOOD };
+                return;
+            }
+            uploader.haltOnExpiredSession(answer.status);
+            if (!BUSY.includes(answer.status) || tries === TRIES) {
+                ready[server] = { none: true };
+                return;
+            }
+            await wait(APART);
+        }
     },
 
     /** What came in, and what did not and why. */
