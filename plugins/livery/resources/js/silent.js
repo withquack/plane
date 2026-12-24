@@ -44,7 +44,7 @@ export const noAnswer = (status = 0, unsaved = false) => ({ text: saysOf(status,
 const says = (el, { expression }, { evaluateLater, effect }) => {
     const told = evaluateLater(expression);
     const write = ({ text = '', status = 0, unsaved = false }) => {
-        if (!TURNED_AWAY[status]) el.textContent = text;
+        if (!TURNED_AWAY[status]) el.textContent = window.Livery?.kept?.(text) ?? text;
         // Said already, its press may have the focus.
         else if (el.textContent !== text) sayIn(el, status, unsaved);
     };

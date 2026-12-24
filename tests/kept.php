@@ -37,16 +37,19 @@ $words = [
 $got = array_map(fn (string $in) => $show(Kept::text($in)), array_keys($words));
 $check('a number keeps its unit, a month its day and a time its zone, and nothing else', $got === array_values($words) ?: $got);
 
-$script = realpath('plugins/livery/resources/js/kept.js') ?: '';
+$script = fn (string $name) => json_encode('file:///' . ltrim(str_replace('\\', '/', realpath("plugins/livery/resources/js/$name.js") ?: ''), '/'));
 $file = tempnam(sys_get_temp_dir(), 'kept') . '.mjs';
-file_put_contents($file, 'globalThis.window = { Alpine: { directive: (name, text) => (window.text = [name, text]), mutateDom: (write) => write() } };'
-    . 'const { kept } = await import(' . json_encode('file:///' . ltrim(str_replace('\\', '/', $script), '/')) . ');'
-    . 'const shown = (value) => { const el = {}; window.text[1](el, { expression: "" }, { effect: (run) => run(), evaluateLater: () => (say) => say(value) }); return el.textContent; };'
-    . 'console.log(JSON.stringify({ kept: ' . json_encode(array_keys($words)) . '.map(kept), name: window.text[0], shown: [shown("4 GiB"), shown(4), shown(null)] }));');
+file_put_contents($file, 'const drawn = {}; globalThis.window = { Alpine: { directive: (name, draw) => (drawn[name] = draw), mutateDom: (write) => write() } };'
+    . 'await import(' . $script('silent') . ');'
+    . 'const shown = (name, value) => { const el = {}; drawn[name](el, { expression: "" }, { effect: (run) => run(), evaluateLater: () => (say) => say(value) }); return el.textContent; };'
+    . 'const alone = shown("says", { text: "4 GiB" });'
+    . 'const { kept } = await import(' . $script('kept') . ');'
+    . 'console.log(JSON.stringify({ kept: ' . json_encode(array_keys($words)) . '.map(kept), shown: ["4 GiB", 4, null].map((value) => shown("text", value)), says: [alone, shown("says", { text: "4 GiB" }), shown("says", {})] }));');
 $said = json_decode((string) shell_exec('node ' . escapeshellarg($file)), true);
 unlink($file);
 $check('the scripts keep them the same way', array_map($show, $said['kept'] ?? []) === array_values($words) ?: $said);
-$check('whatever x-text is given, words or not', ($said['name'] ?? '') === 'text' && [$show((string) $said['shown'][0]), $said['shown'][1], $said['shown'][2]] === ['4~GiB', 4, null] ?: $said);
+$check('whatever x-text is given, words or not', isset($said['shown']) && [$show((string) $said['shown'][0]), $said['shown'][1], $said['shown'][2]] === ['4~GiB', 4, null] ?: $said);
+$check('and x-says, but on the login page, which has no kept.js', array_map(fn (?string $one) => $show((string) $one), $said['says'] ?? []) === ['4 GiB', '4~GiB', ''] ?: $said);
 
 foreach ([
     '<p>so a <b>4</b> GiB server has 36 GiB.</p>' => '<p>so a <b>4</b> GiB server has 36~GiB.</p>',
