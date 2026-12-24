@@ -25,7 +25,7 @@ final class Power
     /** @var ?Closure(Server): ?DateTimeInterface */
     private static ?Closure $crashes = null;
 
-    /** @var ?Closure(Server): ?array{0: DateTimeInterface, 1: string} */
+    /** @var ?Closure(Server): ?array{0: DateTimeInterface, 1: string, 2?: string} */
     private static ?Closure $stops = null;
 
     /** @var array<int, Closure(Server): ?array{0: ?DateTimeInterface, 1: string, 2?: ?string}> */
@@ -45,9 +45,10 @@ final class Power
 
     /**
      * When a server was stopped with no button of it pressed, and where, in words for its head's line, as its log has it: by
-     * a command "in the game". Its machine starts it again once, and leaves it down where that happens twice.
+     * a command "in the game". Its machine starts it again once, and leaves it down where that happens twice. Or, with nowhere
+     * for that (''), why it wasn't started at all, after "as": "an add-on can't be loaded".
      *
-     * @param Closure(Server): ?array{0: DateTimeInterface, 1: string} $tell
+     * @param Closure(Server): ?array{0: DateTimeInterface, 1: string, 2?: string} $tell
      */
     public static function stoppedFrom(Closure $tell): void
     {
@@ -122,8 +123,8 @@ final class Power
      * one, and until then "Crashed at 01:22, starting again" (Recovery); "Gus pressed Start at 01:29", on its way up or down;
      * "Crashed at 00:52"; "Stopped by Gus yesterday at 22:14", when the last thing anyone did to its power was to stop it, by
      * the button or by its stop command in the console, without a name where a schedule did, "Stopped in the game at 01:30"
-     * (stoppedFrom), "Stopped at 01:49, as nobody logged in" (Login), "Stopped at 01:29, as its storage is full" (Storage),
-     * and "Stopped at 18:00: the EULA isn't accepted" (Eula). A suspended server's or an ended one's own line (Standing), which
+     * and "Stopped at 18:00, as an add-on can't be loaded" (stoppedFrom), "Stopped at 01:49, as nobody logged in" (Login),
+     * "Stopped at 01:29, as its storage is full" (Storage), and "Stopped at 18:00: the EULA isn't accepted" (Eula). A suspended server's or an ended one's own line (Standing), which
      * its machine isn't asked for, and a new one's (NewServer). What holds it, or did last, where that is known (doneFrom), and
      * when its set-up stopped. Nothing where none is known. It has one line under the server's name, a phone's wide at most.
      */
@@ -184,9 +185,9 @@ final class Power
             return 'Stopped ' . self::when($stopped, 'at ') . ', as its storage ' . (Storage::full($server) === null ? 'was' : 'is') . ' full';
         }
 
-        [$when, $where] = (self::$stops ? (self::$stops)($server) : null) ?? [null, null];
+        [$when, $where, $why] = ((self::$stops ? (self::$stops)($server) : null) ?? []) + [null, '', ''];
         if ($when !== null && ($did === null || Carbon::instance($when)->greaterThan($at))) {
-            return "Stopped $where " . self::when($when, 'at ');
+            return 'Stopped ' . ($where === '' ? '' : "$where ") . self::when($when, 'at ') . ($why === '' ? '' : ", as $why");
         }
 
         $when = Eula::stopped($server);
@@ -212,7 +213,7 @@ final class Power
 
     /**
      * When a server that is down, and hasn't crashed, had stopped, where that is known: by someone's hand or a schedule's, in
-     * the game, as its storage was full, or for its EULA or its login. Without why, so its players can be told it too.
+     * the game, as its storage was full, or for its EULA, its login or an add-on. Without why, so its players can be told it too.
      */
     public static function stopped(Server $server): ?Carbon
     {

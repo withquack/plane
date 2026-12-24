@@ -92,6 +92,9 @@ const WRITTEN = [300, 5000];
 const lineOf = (said) => (/\. /.test(said) ? said : said.replace(/\.$/, ''));
 /** What a server's machine says in its log by itself, after its own name. */
 const MACHINE = /^\[[^\]]+ Daemon\]: (.*)/;
+/** What QuackPlane looks for on the server before its game starts says there, after ours; and where that keeps it from starting. */
+const OURS = /^\[QuackPlane\]: (.*)/;
+const HOLDS = /^The server isn't started: /;
 /**
  * What Minecraft writes right after its stamp, where no player's own words are, as it is told to stop, by whom, with nobody
  * named where that came from the console, and Rcon where a tool said it from outside the game, all of it after "System chat: "
@@ -1430,12 +1433,13 @@ window.LiveryConsole = ($wire, about) => {
     let gone = false;
     /** How the server is has been heard on this connection, so the next word of it is the next thing that happened. */
     let followed = false;
-    /** A command stopped it, as its log says, in the game or not; it ends in order, as its log says too; it broke; and it wants its EULA accepted. */
+    /** A command stopped it, as its log says, in the game or not; it ends in order, as its log says too; it broke; it wants its EULA accepted; and QuackPlane kept it from starting. */
     let stopped = '';
     let ends = false;
     let broke = false;
     let unaccepted = false;
-    /** It went down by itself, which isn't said yet: when, whether for its memory, by which command, whether in order, and whether for its EULA. */
+    let held = false;
+    /** It went down by itself, which isn't said yet: when, whether for its memory, by which command, whether in order, whether for its EULA, and whether QuackPlane kept it from starting. */
     let fell = null;
     let falling = 0;
     /** Whether a crash was said here before, or a stop for its EULA, and the states the last thing said tells of already. */
@@ -1484,12 +1488,17 @@ window.LiveryConsole = ($wire, about) => {
     const sayFall = (then) => {
         clearTimeout(falling);
         if (!fell) return;
-        const { at, memory, asked, ended, eula } = fell;
+        const { at, memory, asked, ended, eula, kept } = fell;
         const all = Number(root.querySelector('.lv-figures')?.dataset.memory);
         const spent = !asked && memory && then === 'again';
         const what = asked ? `was stopped ${asked}` : spent ? `ran out of memory${all ? `, all ${bytes(all)} of it,` : ''}` : ended ? 'stopped by itself' : 'crashed';
         fell = null;
         said = then === 'again' ? ['starting'] : [];
+        if (kept) {
+            // Why is said already. Its machine takes it for a crash, and starts it once more, which ends the same way.
+            if (then === 'again') log.own('Its machine starts it once more');
+            return;
+        }
         if (eula) {
             // Its machine starts it again once all the same.
             const next = then === 'again' ? ', and is started again' : about.starts ? '. Start accepts it' : '';
@@ -1552,6 +1561,12 @@ window.LiveryConsole = ($wire, about) => {
         const [, words] = written.match(MACHINE) ?? [];
         if (words && ofMachine(words)) return;
         const live = Date.now() > opened + 3000;
+        const [, ours] = written.match(OURS) ?? [];
+        if (ours) {
+            held ||= HOLDS.test(ours);
+            log.own(lineOf(ours), false, !live);
+            return;
+        }
         const line = log.line(raw, live ? Date.now() : 0);
         // The first it sends isn't here yet, so there may be some before it, unless the log begins with that, as the server was down.
         if (sends && !again.whole && line.stamp) {
@@ -1602,7 +1617,7 @@ window.LiveryConsole = ($wire, about) => {
             // someone in the game stopped it.
             const alone = followed && state === 'offline' && ['starting', 'running'].includes(known);
             if (alone) {
-                fell = { at: hms(new Date()), asked: stopped, ended: known === 'running' && ends && !broke, eula: unaccepted };
+                fell = { at: hms(new Date()), asked: stopped, ended: known === 'running' && ends && !broke, eula: unaccepted, kept: held };
                 falls('', TELLS);
             } else if (fell) {
                 sayFall(state === 'starting' ? 'again' : '');
@@ -1621,7 +1636,7 @@ window.LiveryConsole = ($wire, about) => {
             known = state;
             followed = true;
             stopped = '';
-            ends = broke = unaccepted = false;
+            ends = broke = unaccepted = held = false;
             figures.state(state);
             if (!alone) {
                 $wire.dispatch('console-status', { state });
