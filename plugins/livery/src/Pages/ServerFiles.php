@@ -148,6 +148,7 @@ class ServerFiles extends ListFiles
      *
      * @return array{text?: string, comes?: string, mark?: string, kind?: string, trouble?: string, gone?: bool}
      */
+    #[Async]
     #[Renderless]
     public function read(string $path): array
     {
@@ -297,10 +298,12 @@ class ServerFiles extends ListFiles
     }
 
     /**
-     * An archive, unzipped into a folder of its name beside it; a file packed by itself, into itself.
+     * An archive, unzipped into a folder of its name beside it; a file packed by itself, into itself. A big one takes a while,
+     * so it runs beside whatever its reader does meanwhile, as packing does.
      *
      * @return array{entries?: array<int, array<string, mixed>>, said?: string, trouble?: string}
      */
+    #[Async]
     #[Renderless]
     public function unzip(string $path, string $name): array
     {
@@ -349,6 +352,7 @@ class ServerFiles extends ListFiles
      *
      * @return array{url?: string, trouble?: string}
      */
+    #[Async]
     #[Renderless]
     public function pack(string $path, string $name): array
     {
@@ -544,9 +548,9 @@ class ServerFiles extends ListFiles
     /**
      * How near its storage is to full (Storage::room), for whoever may delete some of what is in it, with how much is in use,
      * whether the server is down, as it is stopped once there is none left, and whether it can start as it is now; and how many
-     * bytes there is room for, for whoever may put more in, if there is an end to it.
+     * bytes there is room for, and how many it has in all, for whoever may put more in, if there is an end to it.
      *
-     * @return array{room: string, said: string, free: ?int, down: bool, starts: bool}
+     * @return array{room: string, said: string, free: ?int, whole: ?int, down: bool, starts: bool}
      */
     private function storage(): array
     {
@@ -558,6 +562,7 @@ class ServerFiles extends ListFiles
             'room' => $told ? Storage::room($server) : '',
             'said' => $told ? Storage::said($server) : '',
             'free' => $this->may(SubuserPermission::FileCreate) ? Storage::free($server) : null,
+            'whole' => $this->may(SubuserPermission::FileCreate) && $server->disk > 0 ? $server->disk * 1024 ** 2 : null,
             'down' => $down,
             'starts' => $down && !Fix::stands($server),
         ];

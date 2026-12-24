@@ -58,10 +58,13 @@ const sent = new Map();
 
 const isPoll = (message) => [...message.actions].every(({ metadata }) => metadata.type === 'poll');
 
-/** Gives up what was asked for more than ten seconds ago in these parts, as Livewire sends nothing more for a part until that is answered. */
+/**
+ * Gives up what was asked for more than ten seconds ago in these parts, as Livewire sends nothing more for a part until that is
+ * answered. What runs beside the rest (#[Async]) holds nothing up, and may take as long as it does.
+ */
 export const giveUp = (parts, after = SAYS) => {
     // Found before any is given up, as what waited behind it goes then.
-    const late = [...sent].filter(([{ component }, at]) => parts.includes(component) && Date.now() - at >= after);
+    const late = [...sent].filter(([message, at]) => parts.includes(message.component) && !message.isAsync() && Date.now() - at >= after);
     for (const [message] of late) message.cancel();
 };
 

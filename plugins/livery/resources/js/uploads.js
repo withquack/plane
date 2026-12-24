@@ -36,12 +36,14 @@ const FULL = /not enough disk space/i;
 
 const NOTHING = { stands: '', says: '', far: '', lacks: '', again: '', turned: '', turns: '', head: '' };
 
-/** What there was no room for: in how much, or, where its machine turned it away, just that. */
-const without = ({ files, free }) => {
+/** What there was no room for: in how much, or, where its machine turned it away, just that. For more than all of its storage, nothing that is deleted makes room. */
+const without = ({ files, free, whole }) => {
     if (free === null) return `There was no room for ${some(files)}. Delete what the server can do without first.`;
+    const are = `${some(files)} ${files.length === 1 ? 'is' : 'are'} ${bytes(total(files))}`;
+    if (total(files) > whole) return `${are}, more than the server's whole storage of ${bytes(whole)}. A bigger size has more.`;
     if (free <= 0) return `There is no room for ${some(files)}: the server's storage is full.`;
     const had = free < 2 ** 30 ? bytes(free) : `${(free / 2 ** 30).toFixed(1)} GiB`;
-    return `${some(files)} ${files.length === 1 ? 'is' : 'are'} ${bytes(total(files))}, and the server had ${had} free. Delete what it can do without first.`;
+    return `${are}, and the server had ${had} free. Delete what it can do without first.`;
 };
 
 const store = {
@@ -103,7 +105,7 @@ const store = {
         };
     },
 
-    /** How much room a server has for more, once those on their way are there: free is as its page last heard, or null where there is no end to it. */
+    /** How much room a server has for more, once those on their way are there: free is as its page last heard, or null where there is no end to it, as is the whole of its storage. */
     room(server, free) {
         return free === null ? Infinity : free - this.going(server).reduce((sum, { size, progress, status }) => sum + (status === 'error' ? 0 : size * (1 - progress / 100)), 0);
     },
@@ -116,7 +118,7 @@ const store = {
      * Sends files to a server, with those on their way if there are any, each to a folder (basePath) by the folders it was
      * in where it was dropped (path), and makes those with nothing in them. Done once they are on their way.
      */
-    async send(server, files, folders, { limit, free }) {
+    async send(server, files, folders, { limit, free, whole }) {
         const uploader = this.uploader();
         if (!uploader) return;
         this.listen(uploader);
@@ -135,7 +137,7 @@ const store = {
         this.limits[server] = limit;
         this.kept[server] = {
             big: [...big, ...those.filter(({ size }) => size > limit)],
-            none: fit ? none : { files: takes, free: this.room(server, free) },
+            none: fit ? none : { files: takes, free: this.room(server, free), whole },
         };
 
         const to = { serverUuid: server };

@@ -188,7 +188,8 @@ try {
     $short = $server->uuid_short;
     $server->update(['disk' => 100]);
     $page = $files($owner, $server);
-    $results['the page knows how much room there is, and how big one may be, in bytes'] = [$page->data['storage']['free'], $page->data['uploadLimit']] === [100 * 1024 ** 2 - 5000, $node->upload_size * 1024 ** 2] ?: json_encode([$page->data['storage']['free'], $page->data['uploadLimit']]);
+    $room = fn (object $page) => [$page->data['storage']['free'], $page->data['storage']['whole']];
+    $results['the page knows how much room there is, of how much, and how big one may be, in bytes'] = [...$room($page), $page->data['uploadLimit']] === [100 * 1024 ** 2 - 5000, 100 * 1024 ** 2, $node->upload_size * 1024 ** 2] ?: json_encode([...$room($page), $page->data['uploadLimit']]);
     /** How bigger ones come in, as the strip says it, with what leads there. */
     $bigger = function (object $page) {
         preg_match('#: bigger ones over (.*?)\.</span>#s', $page->html, $match);
@@ -198,12 +199,12 @@ try {
     $results['bigger ones come in over SFTP, which Settings says how'] = ($said = $bigger($page)) === 'SFTP (settings#sftp)' ?: $said;
     $lets(May::FileRead, May::FileCreate);
     $page = $files($staff, $server);
-    $results['for staff who have no login for that too, with no way to it'] = [$bigger($page), $page->data['storage']['free']] === ['SFTP', 100 * 1024 ** 2 - 5000] ?: json_encode([$bigger($page), $page->data['storage']['free']]);
+    $results['for staff who have no login for that too, with no way to it'] = [$bigger($page), ...$room($page)] === ['SFTP', 100 * 1024 ** 2 - 5000, 100 * 1024 ** 2] ?: json_encode([$bigger($page), ...$room($page)]);
     $lets(May::FileRead, May::FileDelete);
     $page = $files($staff, $server);
-    $results['and staff who put nothing in are told nothing of either'] = [$bigger($page), $page->data['storage']['free']] === ['', null] ?: json_encode([$bigger($page), $page->data['storage']['free']]);
+    $results['and staff who put nothing in are told nothing of either'] = [$bigger($page), ...$room($page)] === ['', null, null] ?: json_encode([$bigger($page), ...$room($page)]);
     $server->update(['disk' => 0]);
-    $results['a storage with no end to it has room for all of it'] = array_key_exists('free', $said = $files($owner, $server)->data['storage']) && $said['free'] === null ?: json_encode($said);
+    $results['a storage with no end to it has room for all of it'] = ($said = $room($files($owner, $server))) === [null, null] ?: json_encode($said);
     $server->update(['disk' => 100, 'status' => ServerState::Suspended]);
     $results['a suspended server lets nobody in over SFTP'] = ($said = $bigger($files($owner, $server))) === 'SFTP' ?: $said;
     $server->update(['status' => null]);

@@ -52,7 +52,7 @@
         @vite('plugins/livery/resources/js/files.js')
     @endassets
 
-    <div class="lv-files" x-data="liveryFiles" wire:ignore data-answers x-on:keydown.window.ctrl.s.prevent="save()" x-on:keydown.window.meta.s.prevent="save()" x-on:livery-power.window="powered()" x-on:livery-settled.window="settled($event.detail)">
+    <div class="lv-files" x-data="liveryFiles" wire:ignore data-answers x-on:keydown.window.ctrl.s.prevent="$refs.save?.click()" x-on:keydown.window.meta.s.prevent="$refs.save?.click()" x-on:livery-power.window="powered()" x-on:livery-settled.window="settled($event.detail)">
         <script type="application/json" data-files>@json($data)</script>
 
         {{-- The folder --}}
@@ -123,7 +123,7 @@
             </div>
 
             {{-- What a row being opened says in the place of its size, for a screen reader, which hears nothing inside a button. --}}
-            <p role="status" class="fi-sr-only" x-text="opening && `Opening ${opening}`"></p>
+            <p role="status" class="fi-sr-only" x-text="opening()"></p>
 
             <div class="lv-files-list" x-ref="list">
                 @if ($may['create'])
@@ -144,8 +144,9 @@
                     <button type="button" class="lv-btn lv-btn-sm lv-btn-second" x-on:click="again()" x-bind:aria-disabled="left.busy">Try again</button>
                 </div>
 
-                <button type="button" class="lv-files-row lv-files-up" x-show="path.length" @if (! $path) x-cloak @endif x-on:click="up()">
+                <button type="button" class="lv-files-row lv-files-up" data-opening="folder-answer" x-show="path.length" @if (! $path) x-cloak @endif x-on:click="up()">
                     <span class="lv-mono">../</span>
+                    <span x-text="isOpening('..') ? 'Opening' : ''"></span>
                 </button>
 
                 {{-- The first folder is drawn here, before the script runs, and kept by it from then on. --}}
@@ -153,6 +154,7 @@
                     <button
                         type="button"
                         class="lv-files-row lv-opens"
+                        data-opening="folder-answer"
                         x-bind:aria-current="isOpen(entry) ? 'true' : null"
                         x-bind:disabled="entry.kind !== 'folder' && ! may.read"
                         x-on:click="choose(entry)"
@@ -199,7 +201,7 @@
                         <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet lv-files-wide" x-show="! news?.gone" @disabled(! $may['remove']) x-bind:aria-disabled="right.busy" x-on:click="asking = 'delete'">Delete</button>
                     @endif
                     @if ($has['update'])
-                        <button type="button" class="lv-btn lv-btn-sm lv-btn-main" x-show="isText()" @if (! $open || $other) x-cloak @endif aria-disabled="true" x-bind:aria-disabled="! savable() || right.busy" x-on:click="save()">Save</button>
+                        <button type="button" class="lv-btn lv-btn-sm lv-btn-main" x-ref="save" x-show="isText()" @if (! $open || $other) x-cloak @endif aria-disabled="true" x-bind:aria-disabled="! savable() || right.busy" x-on:click="save()">Save</button>
                     @endif
                 </span>
             </div>
@@ -237,7 +239,7 @@
                 <p role="status" x-bind:class="{ 'lv-wrong': mistake(), 'lv-secondary': ! mistake() }" x-text="faultWords()" class="{{ $wrong ? 'lv-wrong' : '' }}">{{ $wrong['says'] ?? '' }}</p>
                 <button type="button" class="lv-btn lv-btn-sm lv-btn-second" x-show="mistake()?.line" @if (! isset($wrong['line'])) x-cloak @endif x-on:click="goToLine()" x-text="`Go to line ${mistake()?.line}`">Go to line {{ $wrong['line'] ?? '' }}</button>
                 @if ($starts)
-                    <button type="button" class="lv-btn lv-btn-sm lv-btn-main lv-files-start" x-show="! mistake() && mended === 'The server can start again.'" x-cloak x-on:click="start()">Start</button>
+                    <button type="button" class="lv-btn lv-btn-sm lv-btn-main lv-files-start" x-show="! mistake() && mended === 'The server can start again.'" x-cloak x-bind:aria-disabled="right.busy" x-on:click="start()">Start</button>
                 @endif
             </div>
 
@@ -283,8 +285,8 @@
                 @endif
 
                 <p>The editor opens text files up to {{ $edit }}: configs, properties, JSON and logs.</p>
-                {{-- The answer to Download or Unzip, at the foot, where its room is not missed. --}}
-                <p class="lv-answer" role="status" x-bind:class="{ 'lv-wrong': aside().wrong }" x-text="aside().text">{{ $first['missing'] ?? '' }}</p>
+                {{-- The answer to Download or Unzip, and of a row that couldn't be opened, at the foot, where its room is not missed. --}}
+                <p id="folder-answer" class="lv-answer" role="status" x-bind:class="{ 'lv-wrong': aside().wrong }" x-text="aside().text">{{ $first['missing'] ?? '' }}</p>
             </div>
 
             <div class="lv-panel-body lv-secondary" x-show="open && ! isText()" @if (! $other) x-cloak @endif>

@@ -8,6 +8,10 @@
  * open file stays open while the reader looks in other folders; going anywhere it would be lost with changes in it asks
  * first. What is dropped on the folder goes up to it while the reader goes on, here or on another screen (uploads.js).
  *
+ * A row whose file or folder takes a second to open says so in the place of its size. What isn't answered is said where it was
+ * pressed, and may be pressed again (unanswered.js): for a row, in the panel beside the list, where it would open. It may be
+ * done all the same, so the folder, or the open file, is looked at soon after.
+ *
  * A file of YAML or JSON with a mistake in it says so over its text as it is opened, and as it is saved, before a start
  * meets it: on which line, which is marked, what is wrong there, and what that comes to (mistakes.js). From then on it is
  * looked for as the reader types, until there is none. A server that can't start for one leads here from its console, and
@@ -55,6 +59,8 @@ const quiet = () => ({ text: '', wrong: false });
 const done = (text) => ({ text, wrong: false });
 const refused = (text) => ({ text, wrong: true });
 const same = (one, other) => one.length === other.length && one.every((step, at) => step === other[at]);
+/** Why something wasn't done, where that isn't said at what was pressed: in words already, or by the number of an answer, 0 where there was none. */
+const wordsOf = (why, unsaved) => (typeof why === 'number' ? saysOf(why, unsaved) : why);
 /** How a folder's rows are in order, as ServerFiles::listing has them. */
 const byName = new Intl.Collator('en', { numeric: true, sensitivity: 'base' }).compare;
 const escape = (text) => text.replace(/[&<>]/g, (mark) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[mark]);
@@ -110,10 +116,11 @@ const walk = async (entry, path, files, directories) => {
 
 const files = () => {
     // What Alpine need not watch, as none of it is drawn by it.
-    const quietly = { list: null, peeked: new Map(), places: new Map(), press: null, hovering: 0, pending: null, leaving: false, off: new AbortController(), depth: 0, of: null, lines: [], looked: null, asked: 0 };
+    const quietly = { list: null, peeked: new Map(), places: new Map(), press: undefined, rows: {}, given: {}, hovering: 0, anew: 0, pending: null, leaving: false, starts: false, off: new AbortController(), depth: 0, of: null, lines: [], looked: null, asked: 0, lost: new Set() };
     // The open file, as it may be another by now: the text as it was before what was typed last, the look that is under way and
     // what it found, which waits until the reader pauses, and since when they have, and when they last did anything at all.
-    Object.assign(quietly, { last: '', glances: 0, glancing: 0, waits: null, waiting: 0, rests: 0, holds: false, composes: false, here: Date.now(), up: false, found: 0, steadies: 0, still: false, said: null });
+    // And what was saved, for as long as it isn't known whether it is.
+    Object.assign(quietly, { tries: { texts: [], says: null }, last: '', glances: 0, glancing: 0, waits: null, waiting: 0, rests: 0, holds: false, composes: false, here: Date.now(), up: false, found: 0, steadies: 0, still: false, said: null });
 
     return {
         about: {},
@@ -141,15 +148,14 @@ const files = () => {
         ups: {},
         /** The answer to a press in the panel on the right, and what came of a file that has closed since. */
         here: quiet(),
-        /** Whether there is room for one panel alone, and the row that is being opened there, once that takes a while. */
+        /** Whether there is room for one panel alone. */
         narrow: !wide.matches,
-        opening: '',
         /** What of the files keeps the server from starting: one with a mistake in it (path, line, why), or that they take all of its storage (full). */
         amiss: null,
         /** Whether the open file has a mistake in it as it was opened or saved: from then on it is looked for as the file is typed in. */
         faulty: false,
         /** How near its storage is to full (ServerFiles::storage). */
-        storage: { room: '', said: '', free: null, down: false, starts: false },
+        storage: { room: '', said: '', free: null, whole: null, down: false, starts: false },
         /** What takes the most of it, in words, or null while that is asked for, and how much each large folder does, by the way to it. */
         most: null,
         sizes: {},
@@ -159,9 +165,9 @@ const files = () => {
         /** What has come of the open file since it was opened, until it is saved or left (news.js), and which of the lines the other changed the button leads to next. */
         news: null,
         went: 0,
-        /** What each side is waiting for: whether its buttons are out of use, and what it says once that takes a while. */
-        left: { turn: 0, busy: false, says: '' },
-        right: { turn: 0, busy: false, says: '' },
+        /** What each side is waiting for: whether its buttons are out of use, and once that takes a while, what it says, or the row that does (its way from the top). */
+        left: { turn: 0, busy: false, says: '', row: '' },
+        right: { turn: 0, busy: false, says: '', row: '' },
 
         init() {
             const about = JSON.parse(this.$root.querySelector('[data-files]').textContent);
@@ -206,6 +212,7 @@ const files = () => {
                 cover(this.narrow && !!this.open);
             });
             on(this.$root, 'click', () => this.past(), { capture: true });
+            for (const name of ['click', 'input', 'keydown']) on(document, name, ({ key }) => (name !== 'keydown' || key === 'Escape') && this.elsewhere(), { capture: true });
 
             // Files are taken wherever on the page they are dropped: let go of a little beside the strip, the browser would
             // open them in the page's place.
@@ -249,41 +256,106 @@ const files = () => {
         },
 
         /**
-         * Asks the page for something, for one side of the screen. Its buttons are out of use until the answer; after a
-         * second the side says what it is doing, and after ten that there is no answer yet, and may be pressed again. What was
-         * pressed where that side isn't in sight says so itself (from).
+         * Asks the page for something, for one side of the screen. Its buttons are out of use until the answer. After a second
+         * it says what it is doing: a row in the place of its size, anything else in its side's head. After ten, or at once
+         * where none can come, it says where it was pressed that there is no answer (from), and may be pressed again. What may
+         * take longer than that says what it is doing until it is done (long). What the page asks for by itself says nothing, has
+         * every button in use, and is let go as one of them is pressed.
          */
         async ask(side, doing, call, { long = false, from = {} } = {}) {
             const lane = this[side];
             const turn = ++lane.turn;
             const mine = () => lane.turn === turn;
-            const over = (says = '') => {
-                Object.assign(lane, { busy: false, says: from.under ? '' : says });
-                if (this.opening === from.row) this.opening = '';
-                from.under?.(says);
+            const over = (why = '') => {
+                Object.assign(lane, { busy: false, says: '', row: '' });
+                from.says?.(why, this.dirty());
             };
-            Object.assign(lane, { busy: true, says: '' });
+            Object.assign(lane, { busy: !!from.says, says: '', row: '' });
+            quietly.rows[side] = from.row;
             // What was found of the open file is found again after, if it is still open and still so.
             if (side === 'right') quietly.waits = null;
-            const timers = [setTimeout(() => mine() && (from.row ? (this.opening = from.row) : (lane.says = doing)), 1000)];
-            if (!long) timers.push(setTimeout(() => mine() && over(saysOf()), 10000));
+            const timers = from.says ? [setTimeout(() => mine() && Object.assign(lane, from.row ? { row: from.row } : { says: doing }), 1000)] : [];
+            const giveUp = () => {
+                if (!mine()) return;
+                over(0);
+                // It may still come, until its reader does something else.
+                if (from.says) quietly.given[side] = turn;
+            };
+            if (!long) timers.push(setTimeout(giveUp, 10000));
+            let told;
+            let why = '';
             try {
-                return { ...(await call()), late: !mine() };
+                told = await call();
             } catch (error) {
-                return { trouble: saysOf(error?.status, this.dirty()), late: !mine() };
-            } finally {
-                timers.forEach(clearTimeout);
-                if (mine()) over();
+                told = { unanswered: true };
+                why = error?.status ?? 0;
             }
+            timers.forEach(clearTimeout);
+            if (mine()) {
+                over(why);
+                if (told.unanswered) quietly.given[side] = turn;
+            }
+            return { ...told, late: !mine() };
         },
 
         /**
-         * What is being pressed, to open a file or a folder. Below 1056px the panel that says how that goes isn't there yet, and
-         * the head of a long list is out of sight: a row says there that it is being opened, in the place of its size, and why it
-         * can't be stands under what was pressed, as everywhere else.
+         * The same for what changes a folder (dir). Where no answer comes it may be done all the same, so the folder is looked
+         * at until that is answered, at once when the page is there again. Once it shows that it is done, all goes on as if this
+         * had been, unless its reader has done something else by then: that is asked once, for the list.
          */
+        async change(side, doing, call, dir, isDone, options) {
+            const told = await this.ask(side, doing, call, options);
+            if (!told.unanswered) return told;
+            const { turn } = this[side];
+            const waits = () => !told.late && this[side].turn === turn;
+            const isIt = ({ entries }) => !!entries && waits() && isDone(entries.map((one) => one.name));
+            // The open file isn't looked at meanwhile, or this would be found as done on another page.
+            const mine = { looks: null };
+            quietly.lost.add(mine);
+            quietly.glances += 1;
+            let found;
+            let next = SOON;
+            do {
+                await new Promise((looks) => {
+                    mine.looks = looks;
+                    setTimeout(looks, next);
+                });
+                if (quietly.off.signal.aborted) return told;
+                found = await this.$wire.look(this.where(dir)).catch(() => ({}));
+                next = LOOKS;
+            } while (!found.entries && !found.gone && waits());
+            const came = isIt(found) && (await this.$wire.changed().catch(() => ({})));
+            quietly.lost.delete(mine);
+            if (!came || !waits()) {
+                this.take(found.entries, dir);
+                return told;
+            }
+            options.from?.says('');
+            return { ...came, entries: found.entries, late: false };
+        },
+
+        /** The reader does something else: what was said of a press goes with that, and so does the press. */
+        elsewhere() {
+            for (const side of ['left', 'right']) {
+                if (quietly.given[side] === this[side].turn) this[side].turn += 1;
+            }
+        },
+
+        /** What is being pressed, if anything is: a row by its name, and what says something of it where it is (unanswered.js). */
         pressed(row = '') {
-            return this.narrow ? { row, under: under() } : {};
+            const says = under();
+            return says ? { says, row: row && `${this.where()}${row}` } : undefined;
+        },
+
+        /** Whether this row says that it is being opened. */
+        isOpening(name) {
+            return [this.left.row, this.right.row].includes(`${this.where()}${name}`);
+        },
+
+        /** What it says of that to whoever hears the page, as nothing inside a button is heard as it changes. */
+        opening() {
+            const name = (this.left.row || this.right.row).split('/').at(-1);
+            return name && `Opening ${name === '..' ? 'the folder it is in' : name}`;
         },
 
         /* The folder --------------------------------------------------------------------------------------------------- */
@@ -332,15 +404,15 @@ const files = () => {
             return found;
         },
 
-        async goTo(path, { push = true, changed = [], instead = false, from: press = {} } = {}) {
+        /** Whether it is open now. What is said of it where nothing was pressed, as with the browser's own Back, stands over the list. */
+        async goTo(path, { push = true, changed = [], instead = false, from: press = { says: (why = '', unsaved = false) => (this.trouble = wordsOf(why, unsaved)) } } = {}) {
             this.creating = null;
             const from = this.path;
             const found = await this.ask('left', `Opening ${this.where(path)}`, () => this.peek(this.where(path)), { from: press });
             quietly.peeked.clear();
-            if (found.late) return false;
+            if (found.late || found.unanswered) return false;
             if (!found.entries) {
-                if (press.under) press.under(found.trouble);
-                else this.trouble = found.trouble;
+                press.says(found.trouble);
                 return false;
             }
             this.bringIn(path, from, found.entries);
@@ -387,27 +459,51 @@ const files = () => {
 
         choose(entry) {
             const from = this.pressed(entry.name);
+            // Pressed again, it is on its way already.
+            if (this.isAsked(from)) return;
             if (entry.kind === 'folder') return this.goTo([...this.path, entry.name], { changed: [...this.changed, entry.modified], from });
             if (!this.isOpen(entry)) this.leave(() => this.show(entry, { from }));
         },
 
         up() {
-            return this.goTo(this.path.slice(0, -1), { changed: this.changed.slice(0, -1) });
+            const from = this.pressed('..');
+            if (!this.isAsked(from)) this.goTo(this.path.slice(0, -1), { changed: this.changed.slice(0, -1), from });
+        },
+
+        /** Whether what is being pressed is a row that is being opened as it is. */
+        isAsked({ row } = {}) {
+            return ['left', 'right'].some((side) => this[side].busy && !!row && quietly.rows[side] === row);
         },
 
         /** The folder as it is now, and the open file, a log only without changes: after Try again, an upload, and for a copy of the page. */
         async again() {
+            const from = this.pressed();
+            const later = () => (quietly.anew = setTimeout(() => quietly.off.signal.aborted || this.again(), LOOKS));
             this.glance(true);
             // A folder on its way is as it is now already.
             if (this.left.busy) return;
+            // Try again is for the one the address leads to, where Back led there and it wasn't answered.
+            if (from && !same(this.address().path, this.path)) return this.arrive(from);
+            clearTimeout(quietly.anew);
+            // What had no answer is looked for first, now that there may be one.
+            if (!from && quietly.lost.size) {
+                quietly.lost.forEach(({ looks }) => looks());
+                later();
+                return;
+            }
             quietly.peeked.clear();
             const path = this.path;
-            const found = await this.ask('left', `Opening ${this.where()}`, () => this.$wire.look(this.where()), { from: this.pressed() });
+            const found = await this.ask('left', `Opening ${this.where()}`, () => this.$wire.look(this.where()), { from });
             if (found.late || !same(path, this.path)) return;
+            if (found.unanswered) {
+                // The page asks again for what it asked for by itself.
+                if (!from) later();
+                return;
+            }
             if (found.entries) this.entries = found.entries;
             this.trouble = found.trouble ?? '';
             if (found.gone && path.length) await this.goTo([], { push: true });
-            if (this.isText() && !this.shared() && !this.dirty()) await this.reread();
+            if (this.isText() && !this.shared() && !this.dirty() && !this.right.busy) await this.reread();
         },
 
         /** What came back from a change in a folder, if that folder is still the one open. */
@@ -429,18 +525,24 @@ const files = () => {
 
         async make() {
             const folder = this.creating === 'folder';
-            const name = this.newName.trim().replace(/\/$/, '');
+            const typed = this.newName;
+            const name = typed.trim().replace(/\/$/, '');
             const path = [...this.path];
-            const made = await this.ask('left', `Making ${name}`, () => this.$wire.add(this.where(path), name, folder));
+            const from = this.pressed();
+            const had = this.entries.some((one) => one.name === name);
+            const made = await this.change('left', `Making ${name}`, () => this.$wire.add(this.where(path), name, folder), path, (names) => !had && names.includes(name), { from });
+            // Its reader may be at another name by then.
+            const asks = this.creating && this.newName === typed;
+            if (made.unanswered) return;
             if (!made.entries) {
-                this.nameFault = made.fault ?? made.trouble;
+                if (asks) this.nameFault = made.fault ?? made.trouble;
                 return;
             }
             this.take(made.entries, path);
             this.settle(made);
-            this.creating = null;
+            if (asks) this.creating = null;
             const entry = made.entries.find((one) => one.name === name);
-            if (!folder && entry && this.may.read && same(path, this.path)) this.leave(() => this.show(entry));
+            if (!folder && !made.late && entry && this.may.read && same(path, this.path)) this.leave(() => this.show(entry, { from }));
         },
 
         /* The file ----------------------------------------------------------------------------------------------------- */
@@ -453,12 +555,13 @@ const files = () => {
             return `${this.where(dir)}${name}`;
         },
 
-        async show(entry, { push = true, dir = [...this.path], from = {} } = {}) {
+        /** What is said of it where nothing was pressed, as with the browser's own Forward, is said as of one that has closed. */
+        async show(entry, { push = true, dir = [...this.path], from = { says: (why = '', unsaved = false) => why !== '' && this.closed(refused(wordsOf(why, unsaved))) } } = {}) {
             this.here = quiet();
             let file = { ...entry, dir };
             if (entry.kind === 'text') {
                 const read = await this.ask('right', `Opening ${entry.name}`, () => this.$wire.read(this.full(entry.name, dir)), { from });
-                if (read.late) return;
+                if (read.late || read.unanswered) return;
                 if (read.gone) {
                     this.closed(refused(read.trouble));
                     await this.again();
@@ -466,10 +569,11 @@ const files = () => {
                     return;
                 }
                 if (read.trouble) {
-                    if (from.under) from.under(read.trouble);
-                    else this.here = refused(read.trouble);
+                    from.says(read.trouble);
                     return;
                 }
+                // Its reader went back to the open one meanwhile, and typed in it: that stays.
+                if (this.dirty()) return;
                 file = { ...file, ...(read.kind ? { kind: read.kind } : { text: read.text, comes: read.comes, mark: read.mark }) };
             }
             this.put(file);
@@ -482,7 +586,7 @@ const files = () => {
             this.open = { name: file.name, kind: file.kind, size: file.size, into: file.into, dir: file.dir ?? this.path };
             if (file.text !== undefined) Object.assign(this.open, taken(file.text), { comes: file.comes, mark: file.mark ?? '' });
             Object.assign(this, { draft: this.open.text ?? '', savedAt: '', mended: '', renaming: false, renameFault: '', asking: null, here: quiet(), news: null, went: 0 });
-            Object.assign(quietly, { last: this.draft, waits: null, up: false });
+            Object.assign(quietly, { last: this.draft, waits: null, up: false, tries: { texts: [], says: null } });
             this.$refs.editor.style.removeProperty('--lv-room');
             this.faulty = this.hasMistake();
             this.$nextTick(() => {
@@ -525,24 +629,32 @@ const files = () => {
         /**
          * Saves it, and says whether it is. Where somebody else has saved it since the page had it, it is saved with what they
          * changed in it as well, and that is said then. It isn't saved yet where both changed the same line, or it was deleted:
-         * that is said first, or it would be gone unseen, and Save once more does it.
+         * that is said first, or it would be gone unseen, and Save once more does it. Where no answer comes, it may be saved all
+         * the same, so it is looked at soon after.
          */
         async save() {
             if (!this.savable() || !this.may.update || this.right.busy) return false;
             if (this.news?.asSaved === 'not yet' && performance.now() - quietly.found < TWICE) return false;
+            const from = this.pressed();
             const file = this.open;
             let found = null;
             for (;;) {
                 const text = found ? merge(file.text, this.draft, taken(found.text).text).text : this.draft;
                 const { mark } = found ?? file;
                 const { end } = found ? taken(found.text) : file;
-                const saved = await this.ask('right', `Saving ${file.name}`, () => this.$wire.save(this.full(file.name, file.dir), text.replaceAll('\n', end), this.shared() ? mark : ''));
+                quietly.tries.texts.push(text);
+                quietly.tries.says = from?.says;
+                const saved = await this.ask('right', `Saving ${file.name}`, () => this.$wire.save(this.full(file.name, file.dir), text.replaceAll('\n', end), this.shared() ? mark : ''), { from });
                 if (this.open !== file) return false;
                 const news = saved.text !== undefined || saved.gone || saved.named;
-                if (saved.trouble || news) {
+                if (saved.trouble || saved.unanswered || news) {
                     // What was found before is said without having been saved.
                     if (found) this.bring(found);
                     found = null;
+                }
+                if (saved.unanswered) {
+                    setTimeout(() => this.glance(true), SOON);
+                    return false;
                 }
                 if (saved.trouble) {
                     this.here = refused(saved.trouble);
@@ -550,8 +662,12 @@ const files = () => {
                     return false;
                 }
                 if (!news) {
-                    this.kept(file, text, saved, found);
+                    this.kept(file, text, { ...saved, at: `at ${saved.at}` }, found);
                     return true;
+                }
+                if (this.isOurs(saved)) {
+                    Object.assign(file, { text: taken(saved.text).text, mark: saved.mark });
+                    continue;
                 }
                 if (saved.gone || (saved.text !== undefined && merge(file.text, this.draft, taken(saved.text).text).both.length)) {
                     this.bring(saved, 'not yet');
@@ -563,14 +679,23 @@ const files = () => {
             }
         },
 
+        /** Whether what is on the server by now is just what was saved here, though no answer to that came. */
+        isOurs({ text, named, gone }) {
+            return text !== undefined && !named && !gone && quietly.tries.texts.includes(taken(text).text);
+        },
+
         /** It is saved, with what somebody else had saved in it, if anything was found as it was (found). */
         kept(file, text, saved, found) {
             const { news } = this;
+            quietly.tries.says?.('');
+            quietly.tries = { texts: [], says: null };
             if (found) this.bring(found, 'both');
             else if (news) this.steady(() => (this.news = null));
             Object.assign(file, { text, mark: saved.mark });
+            // Nothing is left to ask about.
+            if (this.asking === 'leave' && !this.dirty()) this.stay();
             this.faulty = this.hasMistake();
-            this.savedAt = `Saved at ${saved.at}`;
+            this.savedAt = `Saved ${saved.at}`;
             this.here = quiet();
             this.rowSays(file, saved);
             this.settle(saved);
@@ -601,7 +726,7 @@ const files = () => {
         /** Looks at the open file as the server has it: now and then while the page is in sight, and at once as it is again, or as something has gone up to its folder (at once). */
         async glance(atOnce = false) {
             const { open } = this;
-            if (quietly.off.signal.aborted || !this.shared() || document.hidden || this.right.busy) return;
+            if (quietly.off.signal.aborted || quietly.lost.size || !this.shared() || document.hidden || this.right.busy) return;
             if (!atOnce && (Date.now() - quietly.glancing < LONG || Date.now() - quietly.here > AWAY)) return;
             const glance = ++quietly.glances;
             const { mark } = open;
@@ -619,6 +744,10 @@ const files = () => {
             quietly.up = false;
             if (told.text === undefined && !told.gone && !told.named) {
                 if (told.mark) open.mark = told.mark;
+                return;
+            }
+            if (this.isOurs(told)) {
+                this.kept(open, taken(told.text).text, told);
                 return;
             }
             quietly.waits = up && told.text !== undefined ? { ...told, by: '', you: false, how: 'upload' } : told;
@@ -824,13 +953,13 @@ const files = () => {
 
         /** What a row says it takes: a folder's is known where it takes much of a storage that is full, or almost is. */
         sizeOf(entry) {
-            if (this.opening === entry.name) return 'Opening';
+            if (this.isOpening(entry.name)) return 'Opening';
             return entry.size || (this.sizes[`${[...this.path, entry.name].join('/')}/`] ?? '');
         },
 
         /** The server was started or stopped, so what was said of its next start is past. */
         powered() {
-            if (this.mended !== 'The server is starting.') this.mended = '';
+            this.mended = quietly.starts ? 'The server is starting.' : '';
             this.roomy = '';
         },
 
@@ -902,10 +1031,13 @@ const files = () => {
             text.scrollTop = this.above();
         },
 
-        /** The server's own Start, for a phone, where an open file has the place of its head. */
-        start() {
-            window.Livewire.dispatch('livery-start');
-            this.mended = 'The server is starting.';
+        /** The server's own Start, for a phone, where an open file has the place of its head, so what comes of it is said here. */
+        async start() {
+            const [head] = window.Livewire.getByName('livery-server-head');
+            quietly.starts = true;
+            const told = await this.ask('right', 'Starting the server', () => head.start().then(() => ({ trouble: head.fault })), { from: this.pressed() });
+            quietly.starts = false;
+            if (!told.unanswered) this.here = told.trouble ? refused(told.trouble) : quiet();
         },
 
         /** Goes somewhere the open file would be lost, asking first if it has changes. */
@@ -927,7 +1059,9 @@ const files = () => {
         },
 
         async saveAndGo() {
-            if (await this.save()) this.go();
+            const then = quietly.pending;
+            // Typed in meanwhile, it is asked of again.
+            if ((await this.save()) && !this.dirty()) then?.();
             // What was found is said over the text, in the question's place.
             else if (this.news?.asSaved === 'not yet') this.stay();
         },
@@ -962,14 +1096,19 @@ const files = () => {
         /**
          * One step back, by the arrow: the step in that was opened here last is the browser's last entry too, so it is the
          * same step as the phone's own Back, and that one never leads to it again. A file or a folder the page was opened on
-         * has none.
+         * has none. Neither has one that the address has left already, for a step that wasn't answered.
          */
         back() {
-            quietly.press = this.pressed();
+            const from = this.pressed();
+            const { path, file } = this.address();
+            const here = same(path, this.path) && !!file === !!this.open;
+            if (!here && this.left.busy) return;
             this.leave(() => {
-                if (history.state?.liveryFiles) history.back();
-                else if (this.open) this.close();
-                else this.goTo(this.path.slice(0, -1), { changed: this.changed.slice(0, -1), instead: true, from: quietly.press });
+                if (here && history.state?.liveryFiles) {
+                    quietly.press = from;
+                    history.back();
+                } else if (this.open) this.close();
+                else this.goTo(this.path.slice(0, -1), { changed: this.changed.slice(0, -1), instead: true, from });
             });
         },
 
@@ -989,14 +1128,21 @@ const files = () => {
             const dir = file ? file.dir : this.path.slice(0, -1);
             const from = file ? file.name : this.path.at(-1);
             const to = this.renamed.trim().replace(/\/$/, '');
-            const told = await this.ask('right', `Renaming ${from}`, () => this.$wire.rename(this.where(dir), from, to, !file));
+            const isDone = (names) => names.includes(to) && (to === from || !names.includes(from));
+            const told = await this.change('right', `Renaming ${from}`, () => this.$wire.rename(this.where(dir), from, to, !file), dir, isDone, { from: this.pressed() });
+            if (told.unanswered) return;
+            if (!this.isAt(file, [...dir, from])) {
+                this.take(told.entries, dir);
+                this.settle(told);
+                return;
+            }
             if (!told.entries) {
                 this.renameFault = told.fault ?? told.trouble;
                 return;
             }
             this.renaming = false;
             if (file) {
-                Object.assign(file, { name: to, comes: told.comes });
+                Object.assign(file, { name: to, comes: told.comes ?? file.comes });
                 this.faulty = this.hasMistake();
                 // Another ending may make it something else to open: an archive, or not one.
                 const entry = told.entries.find((one) => one.name === to);
@@ -1014,7 +1160,14 @@ const files = () => {
             const file = this.open;
             const dir = file ? file.dir : this.path.slice(0, -1);
             const name = file ? file.name : this.path.at(-1);
-            const told = await this.ask('right', `Deleting ${name}`, () => this.$wire.remove(this.where(dir), name));
+            const told = await this.change('right', `Deleting ${name}`, () => this.$wire.remove(this.where(dir), name), dir, (names) => !names.includes(name), { from: this.pressed() });
+            // The question stays, to be answered again.
+            if (told.unanswered) return;
+            if (!this.isAt(file, [...dir, name])) {
+                this.take(told.entries, dir);
+                this.settle(told);
+                return;
+            }
             this.asking = null;
             if (!told.entries) {
                 this.here = refused(told.trouble);
@@ -1033,10 +1186,16 @@ const files = () => {
             this.remember(false, true);
         },
 
+        /** Whether the reader is still at what something was done to, the open file or the folder. Gone on to something else, they stay there. */
+        isAt(file, path) {
+            return this.open === file && (!!file || same(path, this.path));
+        },
+
         async download() {
             if (!this.open) {
                 const where = this.where();
-                const packed = await this.ask('right', `Packing ${this.title()} into a .zip file`, () => this.$wire.pack(this.where(this.path.slice(0, -1)), this.path.at(-1)), { long: true });
+                const packed = await this.ask('right', `Packing ${this.title()} into a .zip file`, () => this.$wire.pack(this.where(this.path.slice(0, -1)), this.path.at(-1)), { long: true, from: this.pressed() });
+                if (packed.unanswered) return;
                 this.here = packed.url ? done(`Downloading ${where} as a .zip file.`) : refused(packed.trouble);
                 if (packed.url) fetchDown(packed.url);
                 return;
@@ -1056,7 +1215,9 @@ const files = () => {
 
         async unzip() {
             const { name, dir, into } = this.open;
-            const told = await this.ask('right', `Unzipping ${name}`, () => this.$wire.unzip(this.where(dir), name), { long: true });
+            // Where no answer comes, its folder in the list doesn't say that all of it is there.
+            const told = await this.change('right', `Unzipping ${name}`, () => this.$wire.unzip(this.where(dir), name), dir, () => false, { long: true, from: this.pressed() });
+            if (told.unanswered) return;
             if (!told.said) {
                 this.here = refused(told.trouble);
                 return;
@@ -1147,11 +1308,10 @@ const files = () => {
             else if (url !== location.pathname) history.pushState({ liveryFiles: true }, '', url);
         },
 
-        /** Shows what the address leads to now, after Back or Forward. */
-        arrive() {
+        /** Shows what the address leads to now, after Back or Forward, or the press that led there (from). */
+        arrive(from = quietly.press) {
             const { path, file } = this.address();
-            const from = quietly.press ?? {};
-            quietly.press = null;
+            quietly.press = undefined;
             if (this.open && file === this.open.name && same(path, this.open.dir)) return same(path, this.path) || this.goTo(path, { push: false, from });
             // Asked first, the address is the open file's again until it is answered.
             if (this.dirty()) {
@@ -1160,7 +1320,7 @@ const files = () => {
                 return this.leave(() => {
                     this.draft = this.open.text;
                     history.replaceState(history.state, '', there);
-                    this.arrive();
+                    this.arrive(from);
                 });
             }
             this.leave(async () => {
@@ -1205,7 +1365,8 @@ const files = () => {
         async sends(files, directories = []) {
             const { server, uploadLimit: limit } = this.about;
             if (!uploads().fits(server, files, { limit, free: this.storage.free })) await this.$wire.changed().then((said) => this.settle(said), () => {});
-            await uploads().send(server, files, directories, { limit, free: this.storage.free });
+            const { free, whole } = this.storage;
+            await uploads().send(server, files, directories, { limit, free, whole });
         },
 
         /** Those that didn't arrive, once more. Its press goes with it, so the focus is on what stops them. */
