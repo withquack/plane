@@ -59,7 +59,7 @@ export const cover = (on) => {
 
 const opened = (_el, { expression }, { evaluateLater, effect, cleanup }) => {
     const read = evaluateLater(expression);
-    const wide = matchMedia('(width >= 66rem)');
+    const wide = matchMedia('(min-width: 66rem)');
     const here = location.pathname;
     let now = { depth: 0, back: () => {} };
     let depth = 0;

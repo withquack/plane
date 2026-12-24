@@ -4,7 +4,9 @@
 // change on it, and nothing looks wrong: it is only slow, and the more so the more is on the page. Livery's own, and those of
 // every other plugin of the panel it is run in. What a change costs in a browser is measured by tarmac's
 // tests/rig/restyled.cjs. And their scripts to what kept.js says: Safari before 16.4, as on an iPad with iPadOS 15, runs
-// nothing of one with a pattern that looks back. Needs nothing of the panel. From .local/panel, after ./local.sh:
+// nothing of one with a pattern that looks back. Nor does it know a width asked for as a range, so to a script that asks so
+// every window is a narrow one; in a stylesheet Vite writes it the older way. Needs nothing of the panel. From .local/panel,
+// after ./local.sh:
 //   ../php/php.exe ../../tests/has.php
 
 /** Some text in its parts, at each of some signs that stands in no brackets. */
@@ -85,19 +87,26 @@ foreach ($files as $file) {
     }
 }
 
-/** Whether a pattern in a script looks back, (?<=) or (?<!). Its comments may. */
-$back = fn (string $script) => (bool) preg_match('~\(\?<[=!]~', preg_replace(['~/\*.*?\*/~s', '~(?<=\s)//.*~'], '', $script));
+/** A script without its comments. */
+$bare = fn (string $script) => preg_replace(['~/\*.*?\*/~s', '~(?<=\s)//.*~'], '', $script);
+/** Whether a pattern in a script looks back, (?<=) or (?<!). */
+$back = fn (string $script) => (bool) preg_match('~\(\?<[=!]~', $bare($script));
+/** Whether a script asks for a width as a range, matchMedia('(width >= 66rem)'), and not as (min-width: 66rem). */
+$ranged = fn (string $script) => (bool) preg_match('~matchMedia\(\s*([\'"`])(?:(?!\1).)*[<>]~s', $bare($script));
 $results['a pattern that looks back is found, and a group with a name, or a comment, is none'] = $back('a.match(/(?<!b)c/)') && $back('new RegExp("(?<=\\d) ")') && !$back("/* (?<=) */ a.match(/(?<name>b)/); // (?<!b)\n");
+$results['a width asked for as a range is found, and one asked for the older way, or a comparison, is none'] = $ranged("matchMedia('(width >= 66rem)')") && $ranged('window.matchMedia("(42rem <= width)")') && !$ranged("matchMedia('(min-width: 66rem)').matches && a > b // matchMedia('(width < 42rem)')\n");
 $scripts = [];
 foreach (array_unique(array_map(realpath(...), [...glob(__DIR__ . '/../plugins/*/resources/js/*.js'), ...glob('plugins/*/resources/js/*.js')])) as $file) {
     $scripts[basename(dirname($file, 3)) . '/' . basename($file)] = file_get_contents($file);
 }
-$bad = array_keys(array_filter($scripts, $back));
-$results['none of ' . count($scripts) . ' scripts has one'] = match (true) {
-    !isset($scripts['livery/console.js']) => 'none was read',
-    $bad !== [] => 'these have: ' . implode(', ', $bad),
-    default => true,
-};
+foreach (['has a pattern that looks back' => $back, 'asks for a width as a range' => $ranged] as $what => $has) {
+    $bad = array_keys(array_filter($scripts, $has));
+    $results['none of ' . count($scripts) . " scripts $what"] = match (true) {
+        !isset($scripts['livery/console.js']) => 'none was read',
+        $bad !== [] => 'these do: ' . implode(', ', $bad),
+        default => true,
+    };
+}
 
 foreach ($results as $name => $ok) {
     echo $ok === true ? 'ok    ' : 'FAIL  ', preg_replace('~\s+~', ' ', $name), $ok === true ? '' : ": $ok", "\n";

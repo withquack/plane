@@ -18,7 +18,7 @@ const refused = (text) => ({ text, wrong: true });
 const two = (number) => String(number).padStart(2, '0');
 
 /** Whether what is chosen stands beside the list, so one may be chosen from the start: under 1056px it takes its place. */
-const beside = () => matchMedia('(width >= 66rem)').matches;
+const beside = () => matchMedia('(min-width: 66rem)').matches;
 
 /** What a step's time is, as Schedules::timed. */
 const timed = (every) => (every === 'hours' ? 'past' : every === 'minutes' || every === 'custom' ? 'after' : 'clock');

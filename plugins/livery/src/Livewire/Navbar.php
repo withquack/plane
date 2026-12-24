@@ -48,8 +48,8 @@ class Navbar extends Component implements HasActions, HasSchemas
     /** A server's screens, by the last part of their address, in the order of the strip. */
     private const SCREENS = ['console', 'files', 'plugins', 'mods', 'worlds', 'backups', 'schedules', 'players', 'staff', 'settings'];
 
-    /** A screen reached from another, which the strip marks as current while it is open, and the menu's button names. */
-    private const UNDER = ['modpack' => ['plugins', 'mods'], 'migrate' => ['worlds']];
+    /** A screen reached from another: what the menu's button calls it, and the ones the strip marks while it is open. */
+    private const UNDER = ['modpack' => ['Modpack', ['plugins', 'mods']], 'migrate' => ['Migrate', ['worlds']], 'place' => ['One place', ['backups']]];
 
     /** Pelican's pages that are part of another screen here, and the ones QuackPlane leaves out. */
     private const LEFT_OUT = ['startup', 'ports', 'databases', 'activities', 'webhooks', 'mounts'];
@@ -82,7 +82,7 @@ class Navbar extends Component implements HasActions, HasSchemas
         return view('livery::navbar', [
             'server' => Filament::getTenant(),
             'screens' => $this->screens(),
-            'name' => isset(self::UNDER[$this->here]) ? ucfirst($this->here) : ($this->screens()->firstWhere('current', true)['label'] ?? ''),
+            'name' => self::UNDER[$this->here][0] ?? $this->screens()->firstWhere('current', true)['label'] ?? '',
         ]);
     }
 
@@ -117,7 +117,7 @@ class Navbar extends Component implements HasActions, HasSchemas
             ])->values();
         }
 
-        $current = self::UNDER[$this->here] ?? [$this->here];
+        $current = self::UNDER[$this->here][1] ?? [$this->here];
         $server = Filament::getTenant();
         $standing = Standing::of($server) !== null;
         $waits = $server instanceof Server ? Notes::of($server) : [];

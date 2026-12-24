@@ -155,6 +155,10 @@ class ServerHead extends Component
     #[Locked]
     public ?bool $held = null;
 
+    /** When it was last drawn, so the screen is told what was done to the server since. */
+    #[Locked]
+    public int $looked = 0;
+
     /** From when the console saw that, until its log was told what was done to the server meanwhile. */
     #[Locked]
     public ?int $heldFrom = null;
@@ -524,17 +528,25 @@ class ServerHead extends Component
     }
 
     /**
-     * On the console, what is at the foot of the log and the menu change too as something takes the server or lets go of it, as
-     * most of its screens are closed meanwhile; Settings and the others that stay open tell the menu themselves. What was done
-     * to it then stands in the log: the head says so only until the server has started.
+     * As something takes the server or lets go of it, a screen that stays open meanwhile is told, and also where all of that
+     * was between two looks: one that was down before goes neither up nor down as another of its people has it restored. On the
+     * console, what is at the foot of the log and the menu change too, as most of its screens are closed then; Settings and the
+     * others that stay open tell the menu themselves. What was done to it then stands in the log: the head says so only until
+     * the server has started.
      */
-    private function holds(): void
+    private function holds(bool $up): void
     {
         [$was, $this->held] = [$this->held, $this->server->isInConflictState()];
+        [$looked, $this->looked] = [$this->looked, time()];
+        $other = $was !== null && $was !== $this->held;
         if (!$this->onConsole) {
+            if (($other || ($was === false && Power::did($this->server, $looked) !== null)) && self::keeps($this->server, $this->screen())) {
+                $this->dispatch('livery-settled', running: $up);
+            }
+
             return;
         }
-        if ($was !== null && $was !== $this->held) {
+        if ($other) {
             $this->dispatch('console-status');
             $this->dispatch('refresh-topbar');
             $this->noted = null;
@@ -653,7 +665,7 @@ class ServerHead extends Component
         $this->away = $away;
         $this->settling = $busy;
         $this->fell = $this->fell && !$busy;
-        $this->holds();
+        $this->holds($up);
         $this->notes();
         $free = !$this->held && $status !== ContainerStatus::Missing && time() >= $this->deaf;
         // A machine that doesn't answer for a moment hasn't said that the stop is over.

@@ -32,6 +32,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 use QuackHost\Livery\Livewire\ServerHead;
+use QuackHost\Livery\Power;
 
 config(['cache.default' => 'array', 'app.debug' => false, 'session.driver' => 'array']);
 Illuminate\Support\Facades\Cache::setDefaultDriver('array');
@@ -112,12 +113,21 @@ $console = new class() extends ServerHead
         $this->onConsole = true;
     }
 };
-$head = function (User $user, Server $server, bool $onConsole = false) use ($fresh, $console) {
+/** And on Settings, which stays open while the server is restored. */
+$settings = new class() extends ServerHead
+{
+    public function mount(): void
+    {
+        parent::mount();
+        $this->route = 'filament.server.pages.settings';
+    }
+};
+$head = function (User $user, Server $server, bool $onConsole = false, bool $onSettings = false) use ($fresh, $console, $settings) {
     $fresh($user);
     Filament::setCurrentPanel(Filament::getPanel('server'));
     Filament::setTenant($server->fresh(), isQuiet: true);
 
-    return Livewire::test($onConsole ? $console::class : ServerHead::class, ['server' => $server->fresh()]);
+    return Livewire::test($onConsole ? $console::class : ($onSettings ? $settings::class : ServerHead::class), ['server' => $server->fresh()]);
 };
 $told = fn ($head, string $event) => collect($head->effects['dispatches'] ?? [])->where('name', $event)->map(fn (array $one) => $one['params']['running'] ?? null)->values()->all();
 $polls = fn ($head) => preg_match('#wire:poll\.(\S+)="(\w+)"#', $head->html(), $match) ? "$match[2] $match[1]" : '';
@@ -223,6 +233,30 @@ try {
     $results['while one stops it is asked for every two seconds'] = $told($later($page, $island), 'livery-settled') === [] && $polls($page) === 'look 2s' ?: $polls($page);
     $wings['states'][$island->uuid] = 'offline';
     $results['and how that ended is said once'] = $told($page->call('look'), 'livery-settled') === [false] && $told($page->call('look'), 'livery-settled') === [false] && $told($later($page, $island), 'livery-settled') === [] ?: json_encode($told($page, 'livery-settled'));
+
+    $page = $later($head($owner, $island, onSettings: true), $island);
+    $island->update(['status' => ServerState::RestoringBackup]);
+    $results['one that is down and is restored by somebody else goes neither up nor down for it, and the screen hears of it'] = $told($later($page, $island), 'livery-settled') === [false] && $polls($page) === 'look 5s' ?: json_encode($told($page, 'livery-settled')) . $polls($page);
+    $results['once, however long that takes'] = $told($page->call('look'), 'livery-settled') === [] ?: json_encode($told($page, 'livery-settled'));
+    $island->update(['status' => null]);
+    $results['and again once it is over'] = $told($page->call('look'), 'livery-settled') === [false] && $polls($page) === 'glance 15s' ?: json_encode($told($page, 'livery-settled')) . $polls($page);
+    $done = null;
+    Power::doneFrom(function (Server $server) use (&$done, $island) {
+        return $server->is($island) ? $done : null;
+    });
+    $page = $later($head($owner, $island, onSettings: true), $island);
+    $done = [now(), 'Restored at 01:34'];
+    $results['also where all of it was between two looks'] = $told($later($page, $island), 'livery-settled') === [false] ?: json_encode($told($page, 'livery-settled'));
+    // It is told by the second.
+    sleep(1);
+    $later($page, $island);
+    sleep(1);
+    $results['and not of what was done before that'] = $told($later($page, $island), 'livery-settled') === [] && $told($later($head($owner, $island, onSettings: true), $island), 'livery-settled') === [] ?: json_encode($told($page, 'livery-settled'));
+    $done = null;
+    $page = $later($head($owner, $island), $island);
+    $island->update(['status' => ServerState::RestoringBackup]);
+    $results['a screen that closes for it isn\'t told, and leads to the console'] = $told($later($page, $island), 'livery-settled') === [] && str_contains((string) ($page->effects['redirect'] ?? ''), "$at/console") ?: json_encode($page->effects['redirect'] ?? null);
+    $island->update(['status' => null]);
 
     /* Its machine out of reach ---------------------------------------------------------------------------------------------- */
 

@@ -41,7 +41,7 @@ import { under } from './unanswered.js';
 import { uploads, wayOf } from './uploads.js';
 
 /** Below this an open file takes the folder's place. */
-const wide = matchMedia('(width >= 66rem)');
+const wide = matchMedia('(min-width: 66rem)');
 /** Rows drawn at first, as ServerFiles::ROWS. */
 const ROWS = 500;
 /** How long after a server crashed the panel has read why, in milliseconds. */
