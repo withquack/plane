@@ -29,11 +29,12 @@ final class Fix
      * @param string[] $on the screens that say it themselves, by their routes: "mods"
      * @param ?array{path: string, line: ?int, why: string} $at the file it is in, for Files: where that is, on which line, if that is known, and what is wrong there, as a clause after "Line 3"
      * @param bool $short whether the press alone says enough on a phone, as the log has just said why
-     * @param ?string $reads the version of what it runs that reads its world, for Settings, where it is changed to that
+     * @param ?string $reads what reads its world, for Settings, where it is changed to that: "Paper 1.21.4"
      * @param string $who for the screens that say it themselves, where the reader may not: who can, and how
      * @param string[] $todo the screens the menu says there is something to do beside, by their routes, as long as this stands
      * @param bool $logged whether the cause is for the log: of one that didn't go down of it, it is said beside the press
      * @param ?string $backup the backup that puts it right, by its uuid, for Backups, where it is restored
+     * @param string $row what the row of the world it is of says, on Worlds, in a few words: "A data pack of it doesn't work"
      */
     public function __construct(
         public readonly string $of,
@@ -52,6 +53,7 @@ final class Fix
         public readonly array $todo = [],
         public readonly bool $logged = true,
         public readonly ?string $backup = null,
+        public readonly string $row = '',
     ) {}
 
     /** @param bool $first whether it is asked before those there are: no start works until what it knows of is put right, whatever else there is */

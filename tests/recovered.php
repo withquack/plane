@@ -18,6 +18,7 @@ use App\Models\Allocation;
 use App\Models\Egg;
 use App\Models\Node;
 use App\Models\Server;
+use App\Models\Subuser;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Filament\Support\Facades\FilamentView;
@@ -199,6 +200,13 @@ try {
     $results['its other screens say it too, and lead to why'] = str_contains($page->head, "$up, after a crash See why") && str_contains((string) $page->link, "/server/$server->uuid_short/console") && !$page->foot->there ?: $page->head;
     $recaller->had = new Recovery($at, cause: $cause, on: ['files']);
     $results['but for one that says it itself'] = $open($owner, $server, 'files')->link === null && str_contains($open($owner, $server, 'files')->head, "$up, after a crash") && $open($owner, $server, 'settings')->link !== null;
+
+    $helper = $keep(User::factory()->create(['username' => "helper$suffix", 'email' => "helper-$suffix@example.com", 'timezone' => 'Europe/Oslo', 'language' => 'en']));
+    $may = $keep(Subuser::query()->create(['user_id' => $helper->id, 'server_id' => $server->id, 'permissions' => ['websocket.connect', 'file.sftp']]));
+    $recaller->had = new Recovery($at, cause: $cause, on: ['settings']);
+    $links = [$open($owner, $server, 'settings')->link, $open($helper, $server, 'settings')->link];
+    $may->update(['permissions' => ['websocket.connect', 'file.sftp', 'startup.read']]);
+    $results['Settings says it over the software, so whoever isn\'t shown that is led on from there too'] = [$links[0], str_contains((string) $links[1], "/server/$server->uuid_short/console"), $open($helper, $server, 'settings')->link] === [null, true, null] ?: json_encode($links);
 
     $recaller->had = new Recovery($at);
     $page = $open($owner, $server);

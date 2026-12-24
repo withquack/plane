@@ -27,6 +27,7 @@ use QuackHost\Livery\Login;
 use QuackHost\Livery\Newer;
 use QuackHost\Livery\NewServer;
 use QuackHost\Livery\Pages\ServerFiles;
+use QuackHost\Livery\Pages\ServerSettings;
 use QuackHost\Livery\People;
 use QuackHost\Livery\Players;
 use QuackHost\Livery\Power;
@@ -290,7 +291,7 @@ class ServerHead extends Component
         }
         $fix = Fix::of($this->server);
 
-        return $fix === null || in_array($this->screen(), $fix->on, true) ? [] : $fix->lead;
+        return $fix === null || $this->tells($fix->on) ? [] : $fix->lead;
     }
 
     /** Whether this screen leads to the console for why the server had crashed, before it was started again. */
@@ -298,7 +299,20 @@ class ServerHead extends Component
     {
         $had = $this->onConsole ? null : Recovery::of($this->server, $status);
 
-        return $had?->cause !== null && !in_array($this->screen(), $had->on, true);
+        return $had?->cause !== null && !$this->tells($had->on);
+    }
+
+    /**
+     * Whether this screen is one of these, which say it themselves: Settings does over Software, which not all of the staff are
+     * shown.
+     *
+     * @param string[] $screens
+     */
+    private function tells(array $screens): bool
+    {
+        $screen = $this->screen();
+
+        return in_array($screen, $screens, true) && ($screen !== 'settings' || ServerSettings::showsSoftware($this->server));
     }
 
     /** Which screen this is, by its route: "files", "mods". */

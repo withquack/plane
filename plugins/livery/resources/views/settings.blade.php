@@ -39,11 +39,11 @@
                 </section>
             @endif
 
-            @if ($part && ($may(May::StartupRead) || $may(May::SettingsReinstall)))
+            @if ($part && ServerSettings::showsSoftware($server))
                 @livewire($part, ['server' => $server], key('software'))
             @endif
             {{-- And, where that leaves some of what its egg lets its owner set, those, under it. --}}
-            @if ($part ? $under && $hasFields : ($may(May::StartupRead) || $may(May::SettingsReinstall)))
+            @if ($part ? $under && $hasFields : ServerSettings::showsSoftware($server))
                 <section class="lv-panel" id="{{ $its }}" aria-labelledby="{{ $its }}-title">
                     <div class="lv-panel-head">
                         <h2 id="{{ $its }}-title">{{ $part ? 'Game settings' : 'Software' }}</h2>

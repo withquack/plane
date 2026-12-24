@@ -143,6 +143,12 @@ class ServerSettings extends Settings
         ])->contains(fn (SubuserPermission $permission) => user()?->can($permission, $server));
     }
 
+    /** Whether the reader is shown Software there, which is where Settings says what is wrong with it (Fix, Recovery). */
+    public static function showsSoftware(Server $server): bool
+    {
+        return collect([SubuserPermission::StartupRead, SubuserPermission::SettingsReinstall])->contains(fn (SubuserPermission $permission) => user()?->can($permission, $server));
+    }
+
     /** Whether it is open though the server is held: by its set-up, or a backup being restored, and by nothing else. */
     private static function staysFor(Server $server): bool
     {

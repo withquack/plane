@@ -394,12 +394,15 @@ class ServerFiles extends ListFiles
         cache()->forget("servers.$server->uuid.resources");
         // What the change put right may be known by now, and the head still has it.
         $stands = Fix::stands($server);
-        if ($stands || Fix::of($server) !== null) {
-            $here = $stands && $this->amiss() !== null;
-            if ($here) {
-                Fix::look($server, again: true);
-            }
-            $this->dispatch($stands && !$here ? 'livery-changed' : 'livery-mends');
+        $here = $stands && $this->amiss() !== null;
+        if ($here) {
+            Fix::look($server, again: true);
+        }
+        if ($here || (!$stands && Fix::of($server) !== null)) {
+            $this->dispatch('livery-mends');
+        } elseif ($stands || $server->retrieveStatus()->isStartable()) {
+            // Or it put something there.
+            $this->dispatch('livery-changed');
         }
 
         return ['disk' => $this->inUse(), 'storage' => $this->storage(), 'amiss' => $this->amiss()];

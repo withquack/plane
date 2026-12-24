@@ -291,6 +291,7 @@ try {
     $told = $page->page->effects['returns'][0];
     $results['deleted enough, it can start'] = [$told['amiss'], $told['storage']] === [null, ['room' => '', 'said' => '31.4 of 36 GiB', 'free' => 36 * GIB - (int) (31.4 * GIB), 'whole' => 36 * GIB, 'down' => true, 'starts' => true]] ?: json_encode($told);
     $results['and its last stop was for a storage that was full'] = $since() === 'Stopped at 04:29, as its storage was full' ?: $since();
+    $results['the head looks again after a change on Files of one that is down, as that may be in the way of its next start'] = ($said = array_column($page->page->effects['dispatches'] ?? [], 'name')) === ['livery-changed'] ?: json_encode($said);
     $stopped = null;
 
     $uses($server, 34 * GIB);
