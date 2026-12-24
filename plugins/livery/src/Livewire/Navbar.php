@@ -21,10 +21,7 @@ use Illuminate\Support\Collection;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Component;
-use QuackHost\Livery\Fix;
-use QuackHost\Livery\Login;
-use QuackHost\Livery\Newer;
-use QuackHost\Livery\NewServer;
+use QuackHost\Livery\Notes;
 use QuackHost\Livery\Pages\ServerSettings;
 use QuackHost\Livery\Standing;
 
@@ -72,8 +69,9 @@ class Navbar extends Component implements HasActions, HasSchemas
     }
 
     /**
-     * A server renamed on Settings dispatches the first, as a saved account does, so the new name shows here at once; and
-     * what puts right what was in the way of a start the other, as the menu says so until then.
+     * A server renamed on Settings dispatches the first, as a saved account does, so the new name shows here at once, and as
+     * the head does once what is said beside a screen is something else (Notes); and what puts right what was in the way of a
+     * start the other, as the menu says so until then.
      */
     #[On('refresh-topbar')]
     #[On('livery-mends')]
@@ -122,7 +120,7 @@ class Navbar extends Component implements HasActions, HasSchemas
         $current = self::UNDER[$this->here] ?? [$this->here];
         $server = Filament::getTenant();
         $standing = Standing::of($server) !== null;
-        $waits = $server instanceof Server ? self::waits($server) : [];
+        $waits = $server instanceof Server ? Notes::of($server) : [];
 
         // Pelican takes these two away from a server it holds, for whatever reason: a page in their place may stay open.
         if ($server instanceof Server && $server->isInConflictState()) {
@@ -147,29 +145,6 @@ class Navbar extends Component implements HasActions, HasSchemas
             ->sortBy(fn (array $item) => ($at = array_search($item['screen'], self::SCREENS, true)) === false ? count(self::SCREENS) : $at)
             ->map(fn (array $item) => ['label' => $item['label'], 'url' => $item['url'], 'note' => $item['note'], 'current' => in_array($item['screen'], $current, true)])
             ->values();
-    }
-
-    /**
-     * What a server's next start waits for, beside the screen where that is given or put right: a login on Console, the
-     * software of a new one on Settings, and what else there is to do on a server that is down (Fix). And on Console, where no
-     * login is waited for, a newer version of its game than it has (Newer), unless it is to stay on the one it runs.
-     *
-     * @return array<string, string> by the last part of the screen's address
-     */
-    private static function waits(Server $server): array
-    {
-        $login = Login::of($server)?->to;
-        $newer = $login === null ? Newer::of($server) : null;
-
-        return array_filter(['console' => match (true) {
-            $login !== null => "Needs a $login login",
-            $newer !== null && !$newer->stays => "$newer->out is out",
-            default => null,
-        }]) + match (true) {
-            NewServer::stopped($server) => ['settings' => 'Setup stopped'],
-            !$server->isInConflictState() && $server->retrieveStatus()->isStartable() => array_fill_keys(Fix::of($server)?->todo ?? [], 'Something to do'),
-            default => [],
-        };
     }
 
     /** "files" of /server/fa18324b/files/edit/server.properties; nothing of an address that is no server's. */

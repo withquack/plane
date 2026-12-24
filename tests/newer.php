@@ -39,6 +39,7 @@ use QuackHost\Livery\Fix;
 use QuackHost\Livery\Fixer;
 use QuackHost\Livery\Keeper;
 use QuackHost\Livery\Livewire\Behind;
+use QuackHost\Livery\Livewire\Navbar;
 use QuackHost\Livery\Livewire\ServerHead;
 use QuackHost\Livery\Newer;
 use QuackHost\Livery\Pages\ServerSettings;
@@ -95,6 +96,14 @@ $keeper = new class() implements Keeper
     public array $comes = ['said' => [], 'refusal' => null, 'then' => null];
 
     public ?Newer $after = null;
+
+    /** Whether it is just finding out which version the server has. */
+    public bool $finds = false;
+
+    public function looks(Server $server): bool
+    {
+        return $this->finds;
+    }
 
     public function of(Server $server, ?User $user, ContainerStatus $status, bool $someone): ?Newer
     {
@@ -286,7 +295,7 @@ try {
 
     (fn () => self::$by = null)->bindTo(null, Newer::class)();
     $page = $open($owner, $server);
-    $results['livery alone knows no game\'s versions, and says nothing of one'] = !Newer::known() && Newer::of($server) === null && $page->querySelector('.lv-log') !== null && $page->querySelector('[wire\:name="livery-behind"]') === null && $listed($open($owner), $server) !== null;
+    $results['livery alone knows no game\'s versions, and says nothing of one'] = !Newer::known() && Newer::of($server) === null && !Newer::looks($server) && $page->querySelector('.lv-log') !== null && $page->querySelector('[wire\:name="livery-behind"]') === null && $listed($open($owner), $server) !== null;
     Newer::from($keeper);
     Fix::from($fixer, first: true);
     Players::from(function () use (&$playing) {
@@ -330,6 +339,22 @@ try {
     $away = $says($foot($owner, $server));
     $wings['away'] = false;
     $results['nor does one that is held by something, or whose machine doesn\'t answer'] = [$held, $away] === ['', ''] ?: json_encode([$held, $away]);
+    $again = '[wire\:poll\.3s="weigh"]';
+    [$keeper->owners, $keeper->finds] = [null, true];
+    $page = $foot($owner, $server);
+    $waits = $has($page, $again) && $says($page) === '';
+    [$keeper->owners, $keeper->finds] = [$newer(), false];
+    $page->call('weigh');
+    $results['while it is just being found out which one a server has, that is asked again a moment later, until it is known'] = $waits && !$has($page, $again) && str_starts_with($says($page), "$out is out.") ?: $page->html();
+    $keeper->finds = true;
+    $wings['states'][$server->uuid] = 'starting';
+    $down = $has($foot($owner, $server), $again);
+    $wings['states'][$server->uuid] = 'running';
+    $server->update(['status' => ServerState::Installing]);
+    $held = $has($foot($owner, $server), $again);
+    $server->update(['status' => null]);
+    $keeper->finds = false;
+    $results['but not of one that isn\'t up, or that something holds'] = [$down, $held] === [false, false] ?: json_encode([$down, $held]);
 
     /* Who is on, as an update sends them off ------------------------------------------------------------------------------- */
 
@@ -422,6 +447,34 @@ try {
     $results['the list of servers says whom it keeps out'] = str_contains($text($listed($open($owner), $server)), "Minecraft 26.70 can't join yet") ?: $text($listed($open($owner), $server));
     $keeper->owners = $newer(sure: false);
     $results['or that it is out, while nobody knows'] = str_ends_with($text($listed($open($owner), $server)), 'Minecraft 26.70 is out') ?: $text($listed($open($owner), $server));
+    // The strip as this request has it, and what the head told its page: that alone, for what is said of another part.
+    $strip = fn (Testable $menu) => $menu->viewData('screens')->mapWithKeys(fn (array $screen) => [$screen['label'] => $screen['note']])->filter()->all();
+    $tells = fn (Testable $page) => collect($page->effects['dispatches'] ?? [])->map(fn (array $one) => $one['name'] . (isset($one['component']) ? ' to ' . class_basename($one['component']) : ''))->all();
+    $page = $head($owner, $server);
+    $menu = Livewire::test(Navbar::class);
+    $was = [$strip($menu), $tells($page->call('look'))];
+    $keeper->owners = null;
+    $gone = [$tells($page->call('look')), $strip($menu->dispatch('refresh-topbar')), $tells($page->call('look'))];
+    $results['gone while a screen is open, as a restart there has put it on, the head has the menu drawn anew, once'] = [$was, $gone] === [[['Console' => 'Minecraft 26.70 is out'], []], [['refresh-topbar to Navbar'], [], []]] ?: json_encode([$was, $gone]);
+    $keeper->owners = $newer();
+    $results['and as it comes back, where that start didn\'t'] = [$tells($page->call('glance')), $strip($menu->dispatch('refresh-topbar'))] === [['refresh-topbar to Navbar'], ['Console' => 'Minecraft 26.70 is out']] ?: json_encode([$tells($page), $strip($menu)]);
+    $keeper->owners = null;
+    $by = [$tells($page->dispatch('livery-mends')), $tells($page->call('look'))];
+    $keeper->owners = $newer();
+    $by = [...$by, $tells($page->dispatch('refresh-topbar')), $tells($page->call('look'))];
+    $results['not where the menu hears of it by itself'] = $by === [[], [], [], []] ?: json_encode($by);
+    $keeper->owners = null;
+    $page->call('look');
+    // Down, which its screen is told twice, as whether it crashed is known a moment later.
+    $wings['states'][$server->uuid] = 'offline';
+    $page->call('look')->call('look');
+    $fixer->has = new Fix('one', null, 'Something is in the way.', todo: ['files']);
+    $came = [$tells($page->call('look')), $strip($menu->dispatch('refresh-topbar'))];
+    $wings['states'][$server->uuid] = 'starting';
+    $went = [$tells($page->call('look')), $strip($menu->dispatch('refresh-topbar'))];
+    $results['nor is it left saying that there is something to do, once the server starts all the same'] = [$came, $went] === [[['refresh-topbar to Navbar'], ['Files' => 'Something to do']], [['refresh-topbar to Navbar'], []]] ?: json_encode([$came, $went]);
+    $fixer->has = null;
+    $wings['states'][$server->uuid] = 'running';
     $keeper->owners = $newer(stays: true, act: null, stay: null);
     $keeper->others = $newer(stays: true, act: null, stay: null);
     $page = $open($owner, $server, 'files');
@@ -442,6 +495,8 @@ try {
     // On the clock itself, as the head has it.
     Carbon::setTestNow();
     $ended = fn (int $at, string $what) => [$at = Carbon::createFromTimestamp($at), "$what " . Power::when($at, 'at ')];
+    // One that is out isn't said in the menu meanwhile, which is told so once.
+    $keeper->owners = $newer();
     $page = $head($owner, $server, onConsole: true);
     $done = $ended(time() - 300, 'Restored to Nightly backup');
     $results['what was done to it before isn\'t said again'] = [$told($page), $told($page->call('look'))] === [[], []] ?: json_encode($told($page));
@@ -460,6 +515,11 @@ try {
     $late = $told($page->call('look'));
     $done = $ended(time(), 'Restored to Nightly backup');
     $results['and a moment later, where that isn\'t known at once'] = [$late, $told($page->call('look'))] === [['console-status', 'refresh-topbar'], ['livery-says Restored to Nightly backup (over)']] ?: json_encode([$late, $told($page)]);
+    $server->update(['status' => ServerState::Installing]);
+    $page->call('look');
+    $server->update(['status' => null]);
+    $done = [...$ended(time(), 'Updating to Minecraft 26.70'), 'Starting the server again, which puts Minecraft 26.70 on'];
+    $results['or in words of its own, where a log has more to say of it than the head'] = $told($page->call('look')) === ['console-status', 'refresh-topbar', 'livery-says Starting the server again, which puts Minecraft 26.70 on (over)'] ?: json_encode($told($page));
     $page = $head($owner, $server);
     $server->update(['status' => ServerState::Installing]);
     $page->call('glance');

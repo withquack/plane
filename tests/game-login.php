@@ -540,6 +540,14 @@ try {
     $wings['since'][$old->uuid] = now()->subMinute();
     $works($late);
     $results['and so is another start since'] = $sent() === [] && $queued() === [];
+    $over = function (?Carbon $kept, bool $down = false) use (&$wings, $old) {
+        [$wings['kept'][$old->uuid], $wings['down']] = [$kept, $down];
+        $over = Login::over($old->fresh());
+        $wings['down'] = false;
+
+        return $over;
+    };
+    $results['one it keeps is over once its days are, which its file\'s date tells, as long as its machine does'] = [$over(now()->subDays(29)), $over(now()->subDays(31)), $over(null), $over(now(), down: true)] === [false, true, true, null] ?: json_encode([$over(now()->subDays(29)), $over(now()->subDays(31)), $over(null), $over(now(), down: true)]);
 
     /* Every other game ---------------------------------------------------------------------------------------------------------- */
 
@@ -551,7 +559,7 @@ try {
     $press($owner, $pond);
     $boots($pond, [...$begins(), ...$asks('EViLcODE')]);
     $page = $open($owner, $pond);
-    $results['nor has its start, whatever its log says, and nothing reads that'] = $page->asks === '' && $queued() === [] && $wings['read'] === 0 && !str_contains($page->all, 'EViLcODE');
+    $results['nor has its start, whatever its log says, and nothing reads that'] = $page->asks === '' && $queued() === [] && $wings['read'] === 0 && !str_contains($page->all, 'EViLcODE') && Login::over($pond->fresh()) === false;
     config(['queue.default' => 'sync']);
     $boots($other, [...$begins(), ...$asks('WdLsPnGG')]);
     $results['where no queue can wait, a start isn\'t looked for all at once'] = $queued() === [];

@@ -3,6 +3,9 @@
      From 1056px the buttons stand beside the words, and on anything narrower under them; the quiet one's words start, or end,
      where the line's own do (screens.css, .lv-log-foot). --}}
 <div role="status">
+    @if ($looks)
+        <span wire:key="behind-looks" wire:poll.3s="weigh" hidden></span>
+    @endif
     @if ($newer)
         @if ($asks)
             <span wire:key="behind-count" wire:init="count" hidden></span>

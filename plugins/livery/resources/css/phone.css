@@ -97,6 +97,11 @@
         letter-spacing: 0.16px;
     }
 
+    /* What a button does, in whose place its answer comes: as tall as a line of that, so nothing under it moves then. */
+    .lv-act > .lv-swap {
+        min-height: 1.5rem;
+    }
+
     /* A fact's name is quieter than the fact, on one line with it. */
     .lv-pairs dt {
         font-size: 0.875rem;

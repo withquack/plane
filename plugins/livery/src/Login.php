@@ -185,6 +185,14 @@ final class Login
         Activity::event(self::FORGOTTEN)->subject($server)->property('to', $game['name'])->log();
     }
 
+    /** Whether the login the server keeps has run out by now, so that its next start asks for one. Null where its machine doesn't say. */
+    public static function over(Server $server): ?bool
+    {
+        $game = self::game($server);
+
+        return $game === null ? false : self::noneSince($server, now()->subDays($game['login']['days'])->timestamp);
+    }
+
     /** Whether the server kept no login since then, by its file for it, which nothing here reads. Null where its machine doesn't say. */
     public static function noneSince(Server $server, int $then): ?bool
     {

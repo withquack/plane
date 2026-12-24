@@ -23,7 +23,8 @@ use QuackHost\Livery\Players;
  * owner comes to start it, which this does too, so the head's Start gives it the orange (ServerHead). Where something else is
  * in the way of a start, what puts that right has it (Mending); and where that is this very press, nothing is said here.
  *
- * When a press has become something else since it was drawn, as others see this screen too, it is drawn anew instead.
+ * When a press has become something else since it was drawn, as others see this screen too, it is drawn anew instead. And
+ * where a start puts a game's newest version on, whether it has is asked again until that is known.
  */
 class Behind extends Component
 {
@@ -65,7 +66,7 @@ class Behind extends Component
         $this->state = $state ?? $this->server->retrieveStatus()->value;
     }
 
-    /** What is in the way of its start was found, or put right. */
+    /** What is in the way of its start was found, or put right, or which version that start put on. */
     #[On('livery-mends')]
     public function weigh(): void {}
 
@@ -130,6 +131,7 @@ class Behind extends Component
 
         return view('livery::behind', [
             'newer' => $newer,
+            'looks' => $status === ContainerStatus::Running && Newer::looks($this->server),
             'asks' => $newer?->act !== null && $status === ContainerStatus::Running,
             'busy' => $status->isStartingOrStopping(),
             'main' => $down ? !Fix::stands($this->server) && !Login::refused($this->server) : (bool) $newer?->waits,

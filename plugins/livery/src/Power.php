@@ -28,7 +28,7 @@ final class Power
     /** @var ?Closure(Server): ?array{0: DateTimeInterface, 1: string} */
     private static ?Closure $stops = null;
 
-    /** @var array<int, Closure(Server): ?array{0: ?DateTimeInterface, 1: string}> */
+    /** @var array<int, Closure(Server): ?array{0: ?DateTimeInterface, 1: string, 2?: ?string}> */
     private static array $does = [];
 
     /**
@@ -57,16 +57,17 @@ final class Power
     /**
      * What a plugin does to a server that holds it meanwhile, as changing its software or restoring a backup does, in the
      * words of its head's line: while it goes on, what that is, without a moment ("Changing Java 21 to Java 25, from
-     * 01:28"), and then what it came to, with when ("Changed to Java 25 at 01:28"), until its power is next pressed.
+     * 01:28"), and then what it came to, with when ("Changed to Java 25 at 01:28"), until its power is next pressed. The line
+     * its log gets then is a third, where that is more than the same.
      *
-     * @param Closure(Server): ?array{0: ?DateTimeInterface, 1: string} $tell
+     * @param Closure(Server): ?array{0: ?DateTimeInterface, 1: string, 2?: ?string} $tell
      */
     public static function doneFrom(Closure $tell): void
     {
         self::$does[] = $tell;
     }
 
-    /** @return ?array{0: ?DateTimeInterface, 1: string} what is being done to it now, or else the last that was */
+    /** @return ?array{0: ?DateTimeInterface, 1: string, 2?: ?string} what is being done to it now, or else the last that was */
     private static function done(Server $server): ?array
     {
         $all = collect([SetUpAgain::told(...), ...self::$does])->map(fn (Closure $tell) => $tell($server))->filter();
@@ -77,9 +78,9 @@ final class Power
     /** The last that was done to it, where that ended since then, as a line of its log says it, each of which has its time: "Updated to Minecraft 26.70". */
     public static function did(Server $server, int $since): ?string
     {
-        [$at, $did] = self::done($server) ?? [null, null];
+        [$at, $did, $log] = (self::done($server) ?? [null, null]) + [2 => null];
 
-        return $at === null || $at->getTimestamp() < $since ? null : Str::chopEnd($did, ' ' . self::when($at, 'at '));
+        return $at === null || $at->getTimestamp() < $since ? null : $log ?? Str::chopEnd($did, ' ' . self::when($at, 'at '));
     }
 
     /** When a server that is down crashed; nothing for one that was stopped, or that is anything but down. */

@@ -17,6 +17,9 @@ interface Keeper
      */
     public function of(Server $server, ?User $user, ContainerStatus $status, bool $someone): ?Newer;
 
+    /** Whether it is just being found out which version a server has, as one whose start puts the newest on may have another: then what is said is asked again a moment later. */
+    public function looks(Server $server): bool;
+
     /**
      * Does what one of its presses says: "update", which leaves the server running, or "stay", which has it stay on the
      * version it runs.

@@ -63,6 +63,12 @@ final class Newer
         return $status === ContainerStatus::Missing ? null : self::$by->of($server, user(), $status, $someone);
     }
 
+    /** Whether that is just being found out, so that it is to be asked again a moment later. */
+    public static function looks(Server $server): bool
+    {
+        return self::$by !== null && !$server->isInConflictState() && self::$by->looks($server);
+    }
+
     /** @return array{said: string[], refusal: ?string, then: ?string} as Keeper::do() says */
     public static function do(Server $server, string $what): array
     {

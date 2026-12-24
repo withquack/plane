@@ -27,6 +27,7 @@ use QuackHost\Livery\Game;
 use QuackHost\Livery\Login;
 use QuackHost\Livery\Newer;
 use QuackHost\Livery\NewServer;
+use QuackHost\Livery\Notes;
 use QuackHost\Livery\Pages\ServerFiles;
 use QuackHost\Livery\Pages\ServerSettings;
 use QuackHost\Livery\People;
@@ -178,6 +179,10 @@ class ServerHead extends Component
     #[Locked]
     public ?bool $away = null;
 
+    /** What the menu says beside its screens (Notes), as a mark of it when last drawn, or null where the menu is being drawn anew as well. */
+    #[Locked]
+    public ?string $noted = null;
+
     public function mount(): void
     {
         $this->onConsole = request()->routeIs('filament.server.pages.console');
@@ -241,6 +246,7 @@ class ServerHead extends Component
     public function renamed(): void
     {
         $this->server->refresh();
+        $this->noted = null;
     }
 
     /** Asked again while something goes on, or as the console's connection is refused: the state as Wings has it now. */
@@ -272,7 +278,10 @@ class ServerHead extends Component
 
     /** What is in the way of a start was found, or put right, so another button may be the one to press. */
     #[On('livery-mends')]
-    public function weigh(): void {}
+    public function weigh(): void
+    {
+        $this->noted = null;
+    }
 
     /** A file was changed (Files), which its start may depend on, or make room for. */
     #[On('livery-changed')]
@@ -528,6 +537,7 @@ class ServerHead extends Component
         if ($was !== null && $was !== $this->held) {
             $this->dispatch('console-status');
             $this->dispatch('refresh-topbar');
+            $this->noted = null;
         }
         if ($this->held) {
             $this->heldFrom ??= time();
@@ -535,6 +545,15 @@ class ServerHead extends Component
             // Known a moment after it was let go of, where this is drawn in between.
             $this->heldFrom = null;
             $this->dispatch('livery-says', words: $did, over: true);
+        }
+    }
+
+    /** The menu asks for nothing by itself, so it is drawn anew once what it says beside a screen has come, or is over. */
+    private function notes(): void
+    {
+        [$noted, $this->noted] = [$this->noted, hash('xxh32', serialize(Notes::of($this->server)))];
+        if ($noted !== null && $noted !== $this->noted) {
+            $this->dispatch('refresh-topbar')->to(Navbar::class);
         }
     }
 
@@ -635,6 +654,7 @@ class ServerHead extends Component
         $this->settling = $busy;
         $this->fell = $this->fell && !$busy;
         $this->holds();
+        $this->notes();
         $free = !$this->held && $status !== ContainerStatus::Missing && time() >= $this->deaf;
         // A machine that doesn't answer for a moment hasn't said that the stop is over.
         if ($this->forcing && $status !== ContainerStatus::Stopping && !($away && !$this->held)) {
