@@ -8,6 +8,10 @@
      again and comes in its own place, by window.Livery.again(): loaded anew, it would end what its tab sends
      (resources/js/sends.js).
 
+     What is kept from page to page (@persist), as Pelican's upload manager is, is no part of the copy and is left alone: it
+     is from the list of servers, say, or from another server, and Filament refuses a request that has parts of two of those,
+     with all that is asked in it.
+
      A tab that was open as QuackPlane was updated has the scripts of before, and a page's newer ones would run beside
      them. The next page its reader goes to is loaded anew, or, while the tab sends something, the first after that.
      Kept across page changes (data-navigate-once). --}}
@@ -18,7 +22,7 @@
         const fetched = new Map();
         let restored = false;
 
-        const refresh = () => window.Livewire?.all().forEach((component) => component.$wire?.$refresh());
+        const refresh = () => window.Livewire?.all().filter(({ el }) => !el.closest('[x-persist]')).forEach(({ $wire }) => $wire?.$refresh());
 
         document.addEventListener('mouseenter', (event) => {
             const link = event.target instanceof Element ? event.target.closest('a[href]') : null;

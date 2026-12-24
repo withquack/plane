@@ -44,6 +44,10 @@ const still = () => window.Alpine?.store('liveryStill') ?? store;
 /** Whether the page has a place to say it in: one of the admin side's has none, and is left alone. */
 const isSaid = () => !!document.querySelector('.lv-still, .lv-console');
 
+/** Whether a part is this page's. What is kept from page to page is another's, and can't be asked together with these (fresh.blade.php). */
+const isOwn = ({ el }) => !el.closest('[x-persist]');
+const all = () => window.Livewire.all().filter(isOwn);
+
 /* ---- What is asked for -------------------------------------------------------------------------------------------- */
 
 /** Since when something is asked for without any answer, or 0. */
@@ -106,7 +110,7 @@ const waits = () => {
 };
 
 /** There is an answer. Every other part of a page that stood still is from before it. */
-const hears = (parts = still().why ? window.Livewire.all() : [...missed]) => {
+const hears = (parts = still().why ? all() : [...missed]) => {
     asked = 0;
     clearTimeout(says);
     clearTimeout(again);
@@ -118,7 +122,7 @@ const hears = (parts = still().why ? window.Livewire.all() : [...missed]) => {
 /** Something wasn't answered, or by another that stands in for QuackPlane: the first time, that is looked into at once. */
 const misses = (parts) => {
     if (!isSaid()) return;
-    parts.forEach((part) => missed.add(part));
+    parts.filter(isOwn).forEach((part) => missed.add(part));
     const first = !asked && !still().why;
     waits();
     if (first) look();
@@ -178,7 +182,7 @@ const looks = async () => {
         return false;
     }
     const gives = setTimeout(() => mine.abort(), EVERY);
-    const drawn = await Promise.race([renew(why ? window.Livewire.all() : [...missed]), stopped]);
+    const drawn = await Promise.race([renew(why ? all() : [...missed]), stopped]);
     clearTimeout(gives);
     if (!drawn && why && !mine.signal.aborted && (await isOutdated())) window.location.reload();
     return drawn;
