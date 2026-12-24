@@ -1168,7 +1168,9 @@ const makeOffer = (root, send, lines) => {
     strip.querySelector('[data-off]').addEventListener('click', ({ currentTarget }) => send('whitelist off', currentTarget, answer));
     strip.querySelector('[data-no]').addEventListener('click', answer.went);
     return (line) => {
-        const name = plain(line).match(/(?:^|\s)(?<!\bIP )(?:\S*GameProfile@\w+\[id=[^,]*,name=)?(\.?\w{1,32})(?:,.*\])?(?: \([^)]*\))? lost connection: you are not white-?listed/i)?.[1] ?? '';
+        // "IP hidden", as a server that keeps addresses to itself has it, is nobody's name.
+        const [, hidden, named = ''] = plain(line).match(/(?:^|\s)(IP )?(?:\S*GameProfile@\w+\[id=[^,]*,name=)?(\.?\w{1,32})(?:,.*\])?(?: \([^)]*\))? lost connection: you are not white-?listed/i) ?? [];
+        const name = hidden ? '' : named;
         const gamertag = name ? name.match(/^\.(.+)/)?.[1].replaceAll('_', ' ') : lines().map((one) => plain(one).match(GEYSER)?.[1]).findLast(Boolean);
         const who = gamertag ?? name;
         letsIn = gamertag ? `fwhitelist add "${gamertag}"` : `whitelist add ${name}`;

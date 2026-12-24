@@ -3,7 +3,8 @@
 // attribute. In Chrome one that ends in *, or in :first-child alone, has the whole page's styles worked out again at each
 // change on it, and nothing looks wrong: it is only slow, and the more so the more is on the page. Livery's own, and those of
 // every other plugin of the panel it is run in. What a change costs in a browser is measured by tarmac's
-// tests/rig/restyled.cjs. Needs nothing of the panel. From .local/panel, after ./local.sh:
+// tests/rig/restyled.cjs. And their scripts to what kept.js says: Safari before 16.4, as on an iPad with iPadOS 15, runs
+// nothing of one with a pattern that looks back. Needs nothing of the panel. From .local/panel, after ./local.sh:
 //   ../php/php.exe ../../tests/has.php
 
 /** Some text in its parts, at each of some signs that stands in no brackets. */
@@ -83,6 +84,20 @@ foreach ($files as $file) {
         };
     }
 }
+
+/** Whether a pattern in a script looks back, (?<=) or (?<!). Its comments may. */
+$back = fn (string $script) => (bool) preg_match('~\(\?<[=!]~', preg_replace(['~/\*.*?\*/~s', '~(?<=\s)//.*~'], '', $script));
+$results['a pattern that looks back is found, and a group with a name, or a comment, is none'] = $back('a.match(/(?<!b)c/)') && $back('new RegExp("(?<=\\d) ")') && !$back("/* (?<=) */ a.match(/(?<name>b)/); // (?<!b)\n");
+$scripts = [];
+foreach (array_unique(array_map(realpath(...), [...glob(__DIR__ . '/../plugins/*/resources/js/*.js'), ...glob('plugins/*/resources/js/*.js')])) as $file) {
+    $scripts[basename(dirname($file, 3)) . '/' . basename($file)] = file_get_contents($file);
+}
+$bad = array_keys(array_filter($scripts, $back));
+$results['none of ' . count($scripts) . ' scripts has one'] = match (true) {
+    !isset($scripts['livery/console.js']) => 'none was read',
+    $bad !== [] => 'these have: ' . implode(', ', $bad),
+    default => true,
+};
 
 foreach ($results as $name => $ok) {
     echo $ok === true ? 'ok    ' : 'FAIL  ', preg_replace('~\s+~', ' ', $name), $ok === true ? '' : ": $ok", "\n";
