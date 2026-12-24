@@ -5,12 +5,15 @@
 @php($console = \Filament\Support\generate_href_html(\App\Filament\Server\Pages\Console::getUrl(panel: 'server', tenant: $server)))
 <header class="lv-head" data-past="{{ json_encode($past) }}">
     <div class="lv-head-main">
-        {{-- The name's room and an everyday state's, unseen: whether the buttons have room beside them is theirs to say, and never
-             the state's there is, which has the gap to go into. --}}
-        <span class="lv-head-wide" aria-hidden="true">{{ $server->name }}</span>
+        {{-- The name's room and an everyday state's, unseen, and that of what its bill has beside it: whether the buttons have room
+             beside them is theirs to say, and never the state's there is, which has the gap to go into. --}}
+        <span @class(['lv-head-wide', 'lv-head-wider' => $tags]) aria-hidden="true">{{ $server->name }}</span>
         <div class="lv-head-name">
             <h1>{{ $server->name }}</h1>
             <span class="lv-tag lv-tag-{{ $color }}" role="status">{{ $word }}</span>
+            @foreach ($tags as [$beside, $its])
+                <span class="lv-tag lv-tag-{{ $its }}">{{ $beside }}</span>
+            @endforeach
         </div>
         {{-- What it is, and how it is: beside each other where the window has room for both, else under one another, whichever state
              it is in. --}}
@@ -18,7 +21,12 @@
             <p class="lv-head-what">
                 {{-- On a phone the state goes first here, under a name of any length, in the room of the widest everyday one, so the
                      address stays where it is as it changes. --}}
-                <span class="lv-head-state"><span class="lv-tag lv-tag-{{ $color }}" role="status">{{ $word }}</span></span>
+                <span class="lv-head-state">
+                    <span class="lv-tag lv-tag-{{ $color }}" role="status">{{ $word }}</span>
+                    @foreach ($tags as [$beside, $its])
+                        <span class="lv-tag lv-tag-{{ $its }}">{{ $beside }}</span>
+                    @endforeach
+                </span>
                 <span class="lv-head-game">{{ $game }}</span>
                 @if ($address)
                     <span class="lv-head-address">
@@ -54,6 +62,10 @@
                 @if (! $onConsole || $standing !== '')
                     <span class="lv-still lv-how-thing" role="status" wire:key="still" wire:ignore x-data x-text="$store.liveryStill?.says()"></span>
                 @endif
+                {{-- That what its owner paid for it to be back is on its way. --}}
+                @if ($also)
+                    <span class="lv-how-thing" wire:key="also">{{ $also }}</span>
+                @endif
                 {{-- What keeps it down. What this screen says over its list, or at a form's foot, is said here where that came by itself:
                      a press shows it there, and until then it takes no room (resources/js/comes.js). --}}
                 @foreach ($late['first'] ?? [] as $kind => $says)
@@ -67,6 +79,14 @@
                 @endif
                 @if ($accepts && ! $onConsole)
                     <span class="lv-how-thing" wire:key="accepts">Starting it accepts the <a href="{{ \QuackHost\Livery\Eula::URL }}" class="lv-link">Minecraft EULA</a></span>
+                @endif
+                {{-- What ends it. --}}
+                @if ($owes)
+                    @if ($owes[1])
+                        <a {{ \Filament\Support\generate_href_html($owes[1]) }} class="lv-link lv-how-thing" wire:key="owes">{{ $owes[0] }}</a>
+                    @else
+                        <span class="lv-how-thing" wire:key="owes">{{ $owes[0] }}</span>
+                    @endif
                 @endif
                 {{-- What this tab sends, on every screen but the one it is sent from, as the tab is to stay open for it: how far it is, and
                      once it is there, or some of it isn't, that, until that screen is opened (resources/js/sends.js). A name in it is what
@@ -115,10 +135,13 @@
         </div>
     @endif
 
-    {{-- An ended server's one way back, while its files are kept: where it is paid for again. Not in orange, as nothing here
-         asks it of its owner: taking the world home is as good. --}}
-    @if ($back)
-        <a href="{{ $back }}" class="lv-btn lv-btn-second lv-head-back">Bring it back</a>
+    {{-- The one thing that brings back a server that is suspended, in orange, or that has ended, while its files are kept: that
+         isn't, as nothing here asks it of its owner: taking the world home is as good. --}}
+    @if ($act)
+        <a href="{{ $act[1] }}" class="lv-btn {{ $act[2] ? 'lv-btn-main' : 'lv-btn-second' }} lv-btn-leads lv-head-back">
+            {{ $act[0] }}
+            {{ \QuackHost\Livery\Icon::of('arrow') }}
+        </a>
     @endif
 
     @if ($forcing || $went !== '')

@@ -441,6 +441,9 @@
 
 /* At least as wide as "Restoring", so the name alone decides whether there is room for its state beside it, or it goes under it. */
 .lv-server-state {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.75rem;
     min-width: 4.75rem;
 }
 
@@ -776,6 +779,9 @@
 /* Under a phone's name, in the room of the widest everyday state. */
 .lv-head-state {
     display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.75rem;
     min-width: 4.75rem;
     margin-inline-end: -0.5rem;
 }
@@ -1043,6 +1049,11 @@
         visibility: hidden;
     }
 
+    /* With what its bill sets for it beside its state: a day, or that it is unpaid. */
+    .lv-head-wider {
+        padding-inline-end: 14rem;
+    }
+
     .lv-head-name {
         height: 2.5rem;
         margin-inline-end: -1.5rem;
@@ -1158,6 +1169,11 @@
 .lv-tag-red {
     background: #a2191f;
     color: #ffd7d9;
+}
+
+.lv-tag-yellow {
+    background: #684e00;
+    color: #fddc69;
 }
 
 /* ---- Buttons ---------------------------------------------------------------------------------------------------

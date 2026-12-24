@@ -42,6 +42,9 @@
                         @if ($row['word'])
                             <span class="lv-tag lv-tag-{{ $row['color'] }}">{{ $row['word'] }}</span>
                         @endif
+                        @foreach ($row['tags'] as [$beside, $its])
+                            <span class="lv-tag lv-tag-{{ $its }}">{{ $beside }}</span>
+                        @endforeach
                         <span class="lv-all-under lv-helper"><span>{{ $row['owner'] }}'s</span><span class="lv-mono">{{ $row['address'] }}</span></span>
                     </span>
                     <span>{{ $row['owner'] }}</span>

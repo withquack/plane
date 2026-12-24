@@ -33,9 +33,9 @@
     A machine sends the log of a server that runs, and of no other, so the last log of one that is down is drawn into the
     page. Where nothing comes from it any more, as the reader has no connection, that stands first at the log's foot, with since
     when, what it means for the server, which is nothing, and that the log goes on by itself.
-    A suspended server's keeps no connection open at all, so QuackPlane's lines on why it is suspended come after it.
-    One that has ended says so there, and where commands went it says where to download
-    what is left, and until when; nothing runs on it, so it has no figures (Standing).
+    A suspended server's keeps no connection open at all, so QuackPlane's lines on its suspension come after it, and never why,
+    as its staff read it too. Where commands went its owner reads what comes of it. One that has ended says so there, and where
+    to download what is left, and until when; nothing runs on it, so it has no figures (Standing).
 --}}
 @php
     use App\Enums\ContainerStatus;
@@ -45,6 +45,7 @@
     use App\Filament\Server\Resources\Backups\Pages\ListBackups;
     use App\Filament\Server\Resources\Files\Pages\ListFiles;
     use Livewire\Livewire;
+    use QuackHost\Livery\Bill;
     use QuackHost\Livery\Eula;
     use QuackHost\Livery\Fix;
     use QuackHost\Livery\Login;
@@ -123,6 +124,7 @@
 
     $why = match (true) {
         $ended => 'The server has ended.',
+        $server->isSuspended() && $standing => 'The server is suspended' . ($maySend ? ', so it takes no commands.' : '.') . ($standing->told ? ' ' . People::name($server->user) . ' has been told why.' : ''),
         ! $maySend => People::name($server->user) . " hasn't let you send commands to {$server->name}.",
         $login !== null => 'Commands go in once the server has started.',
         NewServer::comes($server) => 'The server is being set up. Commands go in once it has started.',
@@ -247,10 +249,10 @@
                         <button type="button" id="send-command-button" class="lv-btn lv-btn-quiet">Send</button>
                     </span>
                 @endif
-                @if ($left)
+                @if ($standing?->foot)
+                    <p>{{ $standing->foot }}</p>
+                @elseif ($left)
                     <p>Download your {!! collect($left)->map(fn (string $url, string $what) => '<a href="' . e($url) . '" class="lv-link">' . $what . '</a>')->join(', ', ' or ') !!} before {{ $standing->until }}.</p>
-                @elseif ($standing?->pay)
-                    <p>Pay the invoice in the <a href="{{ $standing->pay }}" class="lv-link">Client Portal</a>, and the server is back as it was.</p>
                 @elseif ($stuck || $asks)
                     <div class="lv-mending" data-of="{{ $stuck['of'] ?? '' }}" data-cause="{{ $stuck['says'] ?? '' }}">
                         @if ($refused)
@@ -387,6 +389,7 @@
                 started: @js(! $standing && ($now['uptime'] ?? 0) > 0 ? (int) now()->subMillis((int) $now['uptime'])->valueOf() : null),
                 last: @js($last ?: null),
                 standing: @js($standing ? ['log' => Standing::lastLog($server), 'says' => $standing->log] : null),
+                back: @js($standing ? [] : Bill::of($server, user())->log),
                 began: @js(! $standing && NewServer::untouched($server) ? NewServer::began($server) : null),
             });
         </script>

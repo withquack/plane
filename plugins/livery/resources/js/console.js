@@ -1711,6 +1711,8 @@ window.LiveryConsole = ($wire, about) => {
     }
 
     about.last?.forEach(came);
+    // That it is back from a suspension, or from its last day, stands before what it does since.
+    about.back.forEach((words) => log.own(words, false, true));
 
     // Why the server is down is on the part at the log's foot, once that is known: said once for each time it went down,
     // under the log, so not before that is there, nor before it is said that it did. Of the first of two crashes it isn't

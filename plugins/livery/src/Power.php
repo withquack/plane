@@ -106,7 +106,7 @@ final class Power
         return match ($server->status) {
             ServerState::Installing => ['Setting up', 'blue'],
             ServerState::RestoringBackup => ['Restoring', 'blue'],
-            ServerState::Suspended => Standing::of($server)?->ended ? ['Ended', 'gray'] : ['Suspended', 'red'],
+            ServerState::Suspended => ($standing = Standing::of($server))?->tag ?? ($standing?->ended ? ['Ended', 'gray'] : ['Suspended', 'red']),
             ServerState::InstallFailed, ServerState::ReinstallFailed => ['Setup stopped', 'red'],
             default => match ($status ??= $server->retrieveStatus()) {
                 ContainerStatus::Running => ['Running', 'green'],
@@ -166,10 +166,14 @@ final class Power
         }
 
         if (!$status->isStartable()) {
-            // Its machine may start it by itself, after it went down by itself: then whoever last pressed something did before that.
-            $again = $did === null ? Recovery::told($server, $status) : null;
+            // Its machine may start it by itself, after it went down by itself: then whoever last pressed something did before that,
+            // and whatever last held it may have too.
+            $again = Recovery::told($server, $status);
+            if ($did !== null && !($at !== null && $again?->sure && $again->at->greaterThan($at))) {
+                return $did;
+            }
 
-            return $did ?? match (true) {
+            return match (true) {
                 $again === null => self::pressed($last),
                 $again->sure => 'Crashed ' . self::when($again->at, 'at ') . ', starting again',
                 default => null,

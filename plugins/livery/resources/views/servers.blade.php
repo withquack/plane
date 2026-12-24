@@ -14,6 +14,17 @@
     @if ($rows->isEmpty())
         @include('livery::no-servers')
     @else
+        {{-- What there is to do about a server's bill, and that QuackHost closes. --}}
+        @if ($bill)
+            <section class="lv-notice lv-notice-{{ $bill['tone'] }}" role="{{ $bill['tone'] === 'error' ? 'alert' : 'status' }}" wire:key="bill">
+                <h2>{{ $bill['title'] }}</h2>
+                <p>{{ $bill['text'] }}</p>
+                <a href="{{ $bill['href'] }}" class="lv-button">{{ $bill['act'] }}</a>
+            </section>
+        @endif
+        @if ($closing)
+            @include('livery::closing', $closing)
+        @endif
         <ul class="lv-servers" wire:poll.visible.15s>
             @foreach ($rows as $row)
                 <li wire:key="server-{{ $row['id'] }}">
@@ -22,11 +33,21 @@
                         <span class="lv-server-name">
                             <span class="lv-server-title">
                                 <span>{{ $row['name'] }}</span>
-                                <span class="lv-server-state"><span class="lv-tag lv-tag-{{ $row['color'] }}">{{ $row['word'] }}</span></span>
+                                <span class="lv-server-state">
+                                    <span class="lv-tag lv-tag-{{ $row['color'] }}">{{ $row['word'] }}</span>
+                                    @foreach ($row['tags'] as [$beside, $its])
+                                        <span class="lv-tag lv-tag-{{ $its }}">{{ $beside }}</span>
+                                    @endforeach
+                                </span>
                             </span>
                             {{-- On a phone its state goes under the name, with its address, as in the head of its screens. --}}
                             <span class="lv-server-where">
-                                <span class="lv-head-state"><span class="lv-tag lv-tag-{{ $row['color'] }}">{{ $row['word'] }}</span></span>
+                                <span class="lv-head-state">
+                                    <span class="lv-tag lv-tag-{{ $row['color'] }}">{{ $row['word'] }}</span>
+                                    @foreach ($row['tags'] as [$beside, $its])
+                                        <span class="lv-tag lv-tag-{{ $its }}">{{ $beside }}</span>
+                                    @endforeach
+                                </span>
                                 @if ($row['address'])
                                     <span class="lv-secondary"><span class="lv-mono">{{ $row['address'] }}</span>@if ($row['port']), port {{ $row['port'] }}@endif</span>
                                 @endif
@@ -36,6 +57,9 @@
                             </span>
                             {{-- Since when, and what is to be known or done, the most pressing of it first. One that is back from its last day has less to say, in the same room (x-room). --}}
                             <span class="lv-server-hows" x-room wire:ignore.self><span @class(['lv-server-how', 'lv-server-how-all' => $row['standing']])>
+                                @if ($row['also'])
+                                    <span>{{ $row['also'] }}</span>
+                                @endif
                                 @if ($row['since'])
                                     <span class="lv-server-since">{{ $row['since'] }}</span>
                                 @endif
@@ -88,6 +112,10 @@
                 </li>
             @endforeach
         </ul>
-        <p class="lv-servers-foot">Servers are ordered in the <a class="lv-link" href="{{ \QuackHost\Livery\Portal::url() }}">Client Portal</a>.</p>
+        @if (! $closing)
+            <p class="lv-servers-foot">Servers are ordered in the <a class="lv-link" href="{{ \QuackHost\Livery\Portal::url() }}">Client Portal</a>.</p>
+        @elseif ($closing['own'])
+            <p class="lv-servers-foot">What is left to pay, and how to end a server sooner, is in the <a class="lv-link" href="{{ \QuackHost\Livery\Portal::url() }}">Client Portal</a>.</p>
+        @endif
     @endif
 </x-filament-panels::page>

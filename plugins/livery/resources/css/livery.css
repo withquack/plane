@@ -808,7 +808,8 @@ html {
     }
 }
 
-/* The drawing's Notice, with its rail in the state's color: what has just been done, over the page it led to. */
+/* The drawing's Notice, with its rail in the state's color: what has just been done, over the page it led to, or what is to be
+   done, with the one button that leads to it. */
 .lv-notice {
     max-width: 34rem;
     margin-bottom: 1rem;
@@ -828,13 +829,58 @@ html {
         color: #c6c6c6;
         text-wrap: pretty;
     }
+
+    & > ul {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem 1.5rem;
+        margin-top: 1rem;
+
+        & > li {
+            min-width: 0;
+            overflow-wrap: anywhere;
+        }
+
+        /* 24px to press, and 44px under a finger, over its lines. */
+        & > li > .lv-link {
+            display: inline-flex;
+            margin-block: -0.125rem;
+            padding-block: 0.125rem;
+
+            @media (pointer: coarse) {
+                margin-block: -0.625rem;
+                padding-block: 0.625rem;
+            }
+        }
+    }
+
+    & > .lv-button {
+        width: 100%;
+        margin-top: 1.5rem;
+    }
+}
+
+.lv-notice-error {
+    box-shadow: inset 3px 0 0 #fa4d56;
+}
+
+.lv-notice-warning {
+    box-shadow: inset 3px 0 0 #f1c21b;
+}
+
+.lv-notice-rest {
+    box-shadow: inset 3px 0 0 #525252;
 }
 
 @media (min-width: 42rem) {
-    .lv-notice > p {
+    .lv-notice > :is(p, ul) {
         font-size: 0.875rem;
         line-height: 1.25rem;
         letter-spacing: 0.16px;
+    }
+
+    .lv-notice > .lv-button {
+        width: 16rem;
     }
 }
 

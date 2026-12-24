@@ -8,6 +8,7 @@ use App\Enums\SubuserPermission;
 use App\Facades\Activity;
 use App\Filament\Server\Pages\Console;
 use App\Filament\Server\Pages\Settings;
+use App\Filament\Server\Resources\Backups\Pages\ListBackups;
 use App\Filament\Server\Resources\Files\Pages\ListFiles;
 use App\Models\Server;
 use App\Repositories\Daemon\DaemonServerRepository;
@@ -20,6 +21,7 @@ use Illuminate\Support\Str;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Component;
+use QuackHost\Livery\Bill;
 use QuackHost\Livery\Eula;
 use QuackHost\Livery\Fix;
 use QuackHost\Livery\FollowRestart;
@@ -82,9 +84,12 @@ use QuackHost\Livery\Whose;
  * stays open while a server is set up or restored, and a plugin whose own screen stays open in some of that says so ($open). One
  * whose software couldn't be put on leads there, to whoever may set it up again, and a new one's console does it at once.
  *
- * A suspended server's line says why it is, if the reader is told, and its buttons are out of use. One that has ended has
- * no address and nothing to start: its owner has the one way back in their place (Standing). It looks now and then
- * whether that is still so, as an invoice is paid in another window, and the page is loaded anew once it isn't.
+ * What its bill sets for it is said there too, on every screen, to its owner: by when an unpaid renewal is to be paid, or how
+ * to keep a server that ends on a day that is set, which stands beside its state (Bill). A suspended server's line says why it
+ * is, if the reader is told, and its owner has the one thing that brings it back in place of the buttons, in orange, or none
+ * once that is done; its staff have the buttons, out of use. One that has ended has no address and nothing to start: its owner
+ * has the one way back in their place (Standing). It looks now and then whether that is still so, as an invoice is paid in
+ * another window, and the page is loaded anew once it isn't.
  */
 class ServerHead extends Component
 {
@@ -293,6 +298,22 @@ class ServerHead extends Component
     {
         cache()->forget("servers.{$this->server->uuid}.resources");
         Fix::look($this->server, again: true);
+    }
+
+    /**
+     * What there is to do about its bill: what its owner can, and as QuackHost closes, where whoever has its backups takes one
+     * along, which Backups says itself.
+     *
+     * @return ?array{0: string, 1: ?string} words, and where they lead
+     */
+    private function owes(Bill $bill): ?array
+    {
+        if ($bill->does !== null || !$bill->last?->closing() || $this->screen() === 'backups') {
+            return $bill->does;
+        }
+        $backups = Standing::way(ListBackups::class);
+
+        return $backups === null ? ['It ends as QuackHost closes', null] : ['QuackHost closes: download a backup', $backups];
     }
 
     /**
@@ -637,6 +658,7 @@ class ServerHead extends Component
 
         $standing = Standing::of($this->server);
         $ended = (bool) $standing?->ended;
+        $bill = Bill::of($this->server, user());
         $busy = $this->expects !== null || $status->isStartingOrStopping();
         // The screen under it may have what the start was tried for, or what it ended on.
         if ($this->settling && !$busy) {
@@ -696,6 +718,9 @@ class ServerHead extends Component
             'room' => $counts && !$this->counted && Players::counts($this->server),
             'word' => $word,
             'color' => $color,
+            'tags' => $bill->tags,
+            'also' => $standing?->also[0] ?? null,
+            'owes' => $this->owes($bill),
             // While it is down, since when, and by whom, is more to know than what can wait.
             'down' => $status !== ContainerStatus::Running,
             // The console has what starts a server that is down too, once its game is updated.
@@ -722,16 +747,16 @@ class ServerHead extends Component
             // As its machine says it is, not as a press leads to: until it has begun, its log is that of the start before.
             'needs' => !$this->onConsole && $this->expects === null ? Login::of($this->server, $status)?->to : null,
             'owner' => $this->server->owner_id === user()?->id ? null : ($this->server->user ? People::name($this->server->user) : null),
-            'back' => $standing?->back,
+            'act' => $standing?->act,
             'look' => match (true) {
-                $standing !== null => '30s',
+                $standing !== null => $standing->soon ? '5s' : '30s',
                 $busy, $this->fell => '2s',
                 $this->awaiting, in_array($this->server->status, [ServerState::Installing, ServerState::RestoringBackup], true) => '5s',
                 default => null,
             },
             // The console hears of it from the server's machine itself, while that is there.
             'rests' => !$this->onConsole || $away,
-            'buttons' => $ended ? [] : array_filter([
+            'buttons' => $ended || $standing?->settles ? [] : array_filter([
                 'start' => $may(SubuserPermission::ControlStart) ? ['Start', $free && !$busy && $status->isStartable()] : null,
                 'restart' => $may(SubuserPermission::ControlRestart) ? ['Restart', $free && !$busy && $status === ContainerStatus::Running] : null,
                 'stop' => $may(SubuserPermission::ControlStop) ? ['Stop', $free && in_array($status, [ContainerStatus::Running, ContainerStatus::Starting], true)] : null,

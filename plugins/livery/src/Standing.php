@@ -28,7 +28,7 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
  * or moved (ServerHead): it is no page that isn't there, which is what Pelican's refusal reads as.
  *
  * Why it is suspended and that it has ended, whoever bills for it knows: a plugin tells it (Standing::from). Without
- * one, a suspended server is that and no more.
+ * one, a suspended server is that and no more. What its bill sets for one that runs is Bill's.
  */
 final class Standing
 {
@@ -44,16 +44,28 @@ final class Standing
      * @param  string  $line  under the server's name, where a running one's says since when it is up
      * @param  string[]  $log  QuackPlane's lines at the end of its last log
      * @param  string  $until  the day an ended one's files are deleted: "January 9"
-     * @param  ?string  $pay  where its owner pays for it, while it is suspended for that
-     * @param  ?string  $back  where its owner brings it back, once it has ended
+     * @param  ?string  $short  the line in the list of servers, where that says less
+     * @param  string[]  $also  one thing more beside the line, and the same in the list: that a payment is on its way
+     * @param  ?array{0: string, 1: string}  $tag  its state in another word than its own, and the color
+     * @param  ?array{0: string, 1: string, 2: bool}  $act  the one thing that brings it back, where that is done, and whether it is what there is to do now
+     * @param  bool  $settles  whether that is the reader's to do, or is done, so the buttons that start and stop it are gone
+     * @param  ?string  $foot  what its console says where commands went
+     * @param  bool  $told  its owner knows why, so its staff may ask them
+     * @param  bool  $soon  it may be back any moment
      */
     public function __construct(
         public readonly bool $ended = false,
         public readonly string $line = 'Suspended by QuackHost',
         public readonly array $log = [],
         public readonly string $until = '',
-        public readonly ?string $pay = null,
-        public readonly ?string $back = null,
+        public readonly ?string $short = null,
+        public readonly array $also = [],
+        public readonly ?array $tag = null,
+        public readonly ?array $act = null,
+        public readonly bool $settles = false,
+        public readonly ?string $foot = null,
+        public readonly bool $told = false,
+        public readonly bool $soon = false,
     ) {}
 
     /** @param Closure(Server): ?self $tell what is known of a suspended server, for whoever is logged in */
@@ -72,16 +84,12 @@ final class Standing
         return (self::$tell ? (self::$tell)($server) : null) ?? new self();
     }
 
-    /** "suspended", "ended" or '', as a page keeps it, to see when it is no longer so. */
+    /** A mark of all there is to say of it, or '', as a page keeps it, to see when that is no longer so. */
     public static function word(Server $server): string
     {
         $standing = self::of($server);
 
-        return match (true) {
-            $standing === null => '',
-            $standing->ended => 'ended',
-            default => 'suspended',
-        };
+        return $standing === null ? '' : hash('xxh32', serialize($standing));
     }
 
     /** Whether someone had it as staff, who lose it the day it ends: what is left on it is its owner's to take. */

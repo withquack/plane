@@ -29,6 +29,7 @@ use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 use QuackHost\Livery\Livewire\Recovered;
+use QuackHost\Livery\Power;
 use QuackHost\Livery\Recaller;
 use QuackHost\Livery\Recovery;
 use QuackHost\Livery\Slow;
@@ -237,10 +238,11 @@ try {
     $results['of one that can\'t keep up again only that is shown, where it had crashed of the same'] = [$keeps, $falls, $other] === [[false, true, true], [true, true, true], [true, false, true]]
         && preg_match('/\[data-slow\] ~ \.lv-recovered\[data-slow\] > \.lv-log-foot \{\s*display: none;/', (string) file_get_contents(__DIR__ . '/../plugins/livery/resources/css/screens.css')) ?: json_encode([$keeps, $falls, $other]);
 
-    $server->update(['status' => ServerState::Suspended]);
+    // Unheard, as a plugin may start one again that ran as it was suspended, and say so.
+    $server->forceFill(['status' => ServerState::Suspended])->saveQuietly();
     $page = $open($owner, $server);
     $results['nor is anything said of one that is suspended'] = $page->status === 200 && !str_contains($page->all, 'after a crash') && $page->foot->says === '' ?: $page->head;
-    $server->update(['status' => null]);
+    $server->forceFill(['status' => null])->saveQuietly();
     $list = $text((string) strstr($open($owner)->all, '<main'));
     $results['the list of servers has the same line'] = str_contains($list, "Goose Island Running Running 203.0.113.61 $up, after a crash") ?: $list;
 
@@ -253,6 +255,16 @@ try {
     $recaller->had = new Recovery($at, sure: false);
     $page = $open($owner, $server);
     $results['nor who had, while it isn\'t certain that it crashed'] = !str_contains($page->head, 'pressed Start') && !str_contains($page->head, 'rashed') && str_contains($page->head, 'Starting') ?: $page->head;
+    $recaller->had = new Recovery($at);
+    $done = $at->copy()->addMinutes(2);
+    Power::doneFrom(function (Server $of) use (&$done, $server) {
+        return $done !== null && $of->id === $server->id ? [$done, 'Restored at 01:24'] : null;
+    });
+    $held = $open($owner, $server)->head;
+    $done = $at->copy()->subMinutes(2);
+    $crashed = $open($owner, $server)->head;
+    $done = null;
+    $results['after what held it, of the two what came last'] = str_contains($held, 'Restored at 01:24') && !str_contains($held, 'Crashed') && str_contains($crashed, 'Crashed at 01:22, starting again') && !str_contains($crashed, 'Restored') ?: [$held, $crashed];
     $recaller->had = null;
     $page = $open($owner, $server);
     $results['one that somebody starts says who'] = str_contains($page->head, "gus$suffix pressed Start at 01:18") ?: $page->head;

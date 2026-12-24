@@ -7,14 +7,17 @@ use App\Enums\ServerResourceType;
 use App\Enums\ServerState;
 use App\Filament\App\Resources\Servers\Pages\ListServers;
 use App\Filament\Server\Pages\Console;
+use App\Filament\Server\Resources\Backups\Pages\ListBackups;
 use App\Models\Server;
 use App\Models\Subuser;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Collection;
 use Livewire\Attributes\Locked;
+use QuackHost\Livery\Bill;
 use QuackHost\Livery\Game;
 use QuackHost\Livery\Invite;
+use QuackHost\Livery\LastDay;
 use QuackHost\Livery\Login;
 use QuackHost\Livery\Newer;
 use QuackHost\Livery\People;
@@ -38,7 +41,8 @@ use QuackHost\Livery\Whose;
  *
  * The row opens its console. Someone whose role reaches other servers too has a switch beside the title, to a list of them
  * all (Whose). A server that has ended stays in its owner's list while its files are kept, with no address, and leaves its
- * staff's the day it ends (Standing). Over it, once, what an invite just taken up lets someone do (InvitePage).
+ * staff's the day it ends (Standing). Over it, once, what an invite just taken up lets someone do (InvitePage), and the one thing
+ * in their servers' bills that its reader has to do something about, as the Client Portal has it over its own list (Bill).
  *
  * The whole list asks for itself again every 15 seconds while it is in sight, in one request, where Pelican asks for
  * each server's card apart. LiveryProvider puts this in Pelican's page's place.
@@ -94,7 +98,36 @@ class ServerList extends ListServers
     /** @return array<string, mixed> */
     protected function getViewData(): array
     {
-        return ['rows' => $this->rows(), 'notice' => $this->notice()];
+        $servers = $this->servers();
+        $me = user();
+        $bills = $servers->mapWithKeys(fn (Server $server) => [$server->id => Bill::of($server, $me)]);
+
+        return [
+            'rows' => $this->rows($servers, $bills),
+            'notice' => $this->notice(),
+            'bill' => Bill::first($bills),
+            'closing' => $this->closing($servers, $bills),
+        ];
+    }
+
+    /**
+     * While QuackHost closes, over the list: until when the reader's servers run, and that a backup is to be downloaded, of each
+     * that runs until then. One that ends sooner, or doesn't run, says when by itself.
+     *
+     * @param  Collection<int, Server>  $servers
+     * @param  Collection<int, Bill>  $bills
+     * @return ?array{day: LastDay, own: int, runs: array{0: string, 1: string}[]} each by its name, with where its backups are
+     */
+    private function closing(Collection $servers, Collection $bills): ?array
+    {
+        $day = $bills->map(fn (Bill $bill) => $bill->last)->first(fn (?LastDay $last) => $last?->closing()) ?? Bill::closes();
+        if ($day === null) {
+            return null;
+        }
+        $own = $servers->where('owner_id', user()?->id);
+        $run = $own->filter(fn (Server $server) => !$server->isSuspended() && $bills[$server->id]->last?->closing());
+
+        return ['day' => $day, 'own' => $own->count(), 'runs' => $run->map(fn (Server $server) => [$server->name, ListBackups::getUrl(panel: 'server', tenant: $server)])->values()->all()];
     }
 
     /** What an invite has just let someone do: on whose server, in its email's words. @return array{server: string, owner: string, lets: string}|null */
@@ -105,20 +138,31 @@ class ServerList extends ListServers
         return $entry ? ['server' => $entry->server->name, 'owner' => People::name($entry->server->user), 'lets' => Invite::lets($entry->permissions ?? [])] : null;
     }
 
-    /** @return Collection<int, array<string, mixed>> */
-    private function rows(): Collection
+    /** @return Collection<int, Server> the reader's own first, by name, then those they are staff on */
+    private function servers(): Collection
     {
         $me = user()?->id;
-        $servers = user()?->directAccessibleServers()
+
+        return user()?->directAccessibleServers()
             ->with(['egg', 'node', 'allocation', 'transfer', 'user', 'subusers' => fn ($query) => $query->where('user_id', $me)])
             ->get()
             ->reject(fn (Server $server) => $server->owner_id !== $me && Standing::of($server)?->ended)
             ->sortBy([fn (Server $a, Server $b) => ($a->owner_id !== $me) <=> ($b->owner_id !== $me), fn (Server $a, Server $b) => strnatcasecmp($a->name, $b->name)])
             ->values() ?? collect();
+    }
+
+    /**
+     * @param  Collection<int, Server>  $servers
+     * @param  Collection<int, Bill>  $bills  by their server's id
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function rows(Collection $servers, Collection $bills): Collection
+    {
+        $me = user()?->id;
         Server::preloadDaemonDetails($servers);
         $names = People::names($servers->where('owner_id', '!=', $me)->pluck('user'));
 
-        return $servers->map(function (Server $server) use ($me, $names) {
+        return $servers->map(function (Server $server) use ($bills, $names) {
             $status = $server->retrieveStatus();
             $runs = $status === ContainerStatus::Running && !$server->isInConflictState();
             $players = Players::of($server);
@@ -135,7 +179,9 @@ class ServerList extends ListServers
                 'url' => Console::getUrl(panel: 'server', tenant: $server),
                 'word' => $word,
                 'color' => $color,
-                'since' => Power::since($server, $status),
+                'tags' => $bills[$server->id]->tags,
+                'since' => $standing?->short ?? Power::since($server, $status),
+                'also' => $standing?->also[1] ?? null,
                 // One that is suspended or has ended changes with a day, not by itself: all there is to say of it is said.
                 'standing' => $standing !== null,
                 'owner' => $names[$server->owner_id] ?? null,

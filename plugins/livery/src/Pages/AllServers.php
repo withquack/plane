@@ -9,6 +9,7 @@ use Filament\Pages\Page;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
 use Livewire\Attributes\Locked;
+use QuackHost\Livery\Bill;
 use QuackHost\Livery\Game;
 use QuackHost\Livery\People;
 use QuackHost\Livery\Power;
@@ -92,6 +93,8 @@ class AllServers extends Page
                 $software = Game::software($server);
                 $runs = implode(' ', array_filter([$software === $game ? null : $software, Version::kept($server)]));
                 $standing = Standing::of($server);
+                // Whoever's it is: what becomes of it, and not why. That QuackHost closes would be on every row.
+                $bill = Bill::of($server, null);
                 $port = Game::port($server);
                 $address = Game::address($server);
                 $owner = $names[$server->owner_id] ?? '';
@@ -102,11 +105,12 @@ class AllServers extends Page
                     'url' => Console::getUrl(panel: 'server', tenant: $server),
                     'word' => $word,
                     'color' => $color,
+                    'tags' => $bill->last?->closing() ? [] : $bill->tags,
                     'owner' => $owner,
                     'address' => $address === null || $standing?->ended ? '' : $address . ($port === null ? '' : ":$port"),
                     'runs' => $runs === '' ? $game : "$game, $runs",
                     // Its tag says that one has ended, and the column has room for one thing more.
-                    'since' => $standing?->ended ? "Kept until $standing->until" : ($standing?->line ?? ($status === null ? null : Power::since($server, $status))),
+                    'since' => $standing?->ended ? "Kept until $standing->until" : ($standing->short ?? $standing->line ?? ($status === null ? null : Power::since($server, $status))),
                     'find' => mb_strtolower(implode(' ', array_filter([$server->name, $owner, $server->user?->username, $server->user?->email, $address, $server->allocation?->ip_alias, $server->allocation?->address]))),
                 ];
             }),
