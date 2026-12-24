@@ -966,6 +966,7 @@ const files = () => {
         powered() {
             this.mended = quietly.starts ? 'The server is starting.' : '';
             this.roomy = '';
+            if (this.here.starts) this.here = quiet();
         },
 
         /** How that ended. One that is down again may have met the next mistake. */
@@ -1184,10 +1185,12 @@ const files = () => {
                 Object.assign(this, { path: dir, changed: this.changed.slice(0, -1) });
             }
             this.take(told.entries, dir);
+            this.mended = '';
             this.settle(told);
             // Beside the list, the title over the words has the focus by itself (focus.js).
             if (this.narrow) this.onNext(name, !file);
-            this.closed(done(`Deleted ${name}${file ? '' : '/'} at ${clock()}.`));
+            // What was wrong in it may be all that kept the server from starting.
+            this.closed({ ...done(`Deleted ${name}${file ? '' : '/'} at ${clock()}.${this.mended && ` ${this.mended}`}`), starts: !!this.mended });
             this.remember(false, true);
         },
 
