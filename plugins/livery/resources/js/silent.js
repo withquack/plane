@@ -33,3 +33,24 @@ export const sayIn = (line, status, unsaved = false) => {
     press.addEventListener('click', () => window.location.reload());
     line.append(' ', press, '.');
 };
+
+/** The same as a page's own script keeps it, for a line with x-says. */
+export const noAnswer = (status = 0, unsaved = false) => ({ text: saysOf(status, unsaved), wrong: true, status, unsaved });
+
+/**
+ * What a page's own script has to say in a line, { text }, or as noAnswer() has it, with the words that load the page again a
+ * press: x-says="note('join')".
+ */
+const says = (el, { expression }, { evaluateLater, effect }) => {
+    const told = evaluateLater(expression);
+    const write = ({ text = '', status = 0, unsaved = false }) => {
+        if (!TURNED_AWAY[status]) el.textContent = text;
+        // Said already, its press may have the focus.
+        else if (el.textContent !== text) sayIn(el, status, unsaved);
+    };
+    effect(() => told((what) => window.Alpine.mutateDom(() => write(what))));
+};
+
+const register = () => window.Alpine.directive('says', says);
+if (window.Alpine) register();
+else document.addEventListener('alpine:init', register);

@@ -8,7 +8,7 @@
  * that runs it counts it.
  */
 import './opened.js';
-import { saysOf } from './silent.js';
+import { noAnswer } from './silent.js';
 
 const DAY = 24 * 60;
 
@@ -138,13 +138,13 @@ const schedules = () => {
             const slow = setTimeout(() => (this.answer = done(doing)), 1000);
             const silent = setTimeout(() => {
                 this.busy = false;
-                this.answer = refused(saysOf());
+                this.answer = noAnswer();
             }, 10000);
             try {
                 const told = await call();
                 return mine() ? told : null;
             } catch (error) {
-                if (mine()) this.answer = refused(saysOf(error?.status, this.dirty()));
+                if (mine()) this.answer = noAnswer(error?.status, this.dirty());
                 return null;
             } finally {
                 clearTimeout(slow);
@@ -155,7 +155,7 @@ const schedules = () => {
 
         /** What a question says: what it asks, or how what was pressed in it goes. */
         puts(question) {
-            return this.busy || this.answer.wrong ? this.answer.text || question : question;
+            return this.answer.text && (this.busy || this.answer.wrong) ? this.answer : { text: question };
         },
 
         /* The list, kept true ------------------------------------------------------------------------------------------ */

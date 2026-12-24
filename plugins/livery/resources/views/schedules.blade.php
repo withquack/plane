@@ -38,7 +38,7 @@
                     <button type="button" class="lv-btn lv-btn-sm lv-btn-second" x-on:click="create()">New schedule</button>
                 @endif
             </div>
-            <p class="lv-went lv-went-narrow lv-told" role="status" x-text="chosen ? '' : answer.text"></p>
+            <p class="lv-went lv-went-narrow lv-told" role="status" x-says="chosen ? {} : answer"></p>
             <div class="lv-schedules-th" x-show="list.length" @if (! $first) style="display: none" @endif>
                 <span>Name</span>
                 <span>Next</span>
@@ -76,7 +76,7 @@
 
             {{-- Asked here, as what asks it is pressed in the list or in this head. --}}
             <div class="lv-schedules-leave" role="alert" x-show="asking === 'leave'" x-cloak x-question>
-                <p x-bind:class="{ 'lv-wrong': answer.wrong }" x-text="puts(fresh ? 'The new schedule isn’t saved.' : `“${chosen?.name}” has changes that aren’t saved.`)"></p>
+                <p x-bind:class="{ 'lv-wrong': answer.wrong }" x-says="puts(fresh ? 'The new schedule isn’t saved.' : `“${chosen?.name}” has changes that aren’t saved.`)"></p>
                 <span class="lv-buttons">
                     <button type="button" class="lv-btn lv-btn-sm lv-btn-main" x-bind:aria-disabled="busy" x-on:click="saveAndGo()">Save and go on</button>
                     <button type="button" class="lv-btn lv-btn-sm lv-btn-second" x-on:click="go()" x-text="fresh ? 'Discard it' : 'Discard changes'">Discard changes</button>
@@ -86,7 +86,7 @@
 
             <div class="lv-panel-body lv-secondary" x-show="! chosen" @if ($first) style="display: none" @endif>
                 <p>A schedule is a timetable: a few steps, such as a warning and a restart, each at the time you choose.</p>
-                <p class="lv-answer lv-answer-last" role="status" x-text="chosen ? '' : answer.text"></p>
+                <p class="lv-answer lv-answer-last" role="status" x-says="chosen ? {} : answer"></p>
             </div>
 
             <form class="lv-schedules-form" novalidate x-show="chosen" @if (! $first) style="display: none" @endif x-on:submit.prevent="save()">
@@ -251,14 +251,14 @@
                         @endif
                         <button type="button" class="lv-btn lv-btn-quiet" x-show="fresh" x-cloak x-on:click="discard()">Discard</button>
                     </span>
-                    <p class="lv-answer" role="status" x-bind:class="{ 'lv-wrong': answer.wrong }" x-text="asking || (dirty() && ! answer.wrong && ! busy) ? '' : answer.text"></p>
+                    <p class="lv-answer" role="status" x-bind:class="{ 'lv-wrong': answer.wrong }" x-says="asking || (dirty() && ! answer.wrong && ! busy) ? {} : answer"></p>
                 </div>
                 <div class="lv-act" x-show="asking === 'delete'" x-cloak x-question role="alert">
                     <span class="lv-schedules-do">
                         <button type="button" class="lv-btn lv-btn-main" x-bind:aria-disabled="busy" x-on:click="remove()">Delete it</button>
                         <button type="button" class="lv-btn lv-btn-quiet" x-on:click="keep()">Keep it</button>
                     </span>
-                    <p x-bind:class="{ 'lv-wrong': answer.wrong }" x-text="puts(`Delete “${chosen?.name}”? It stops running, and its steps are gone.`)"></p>
+                    <p x-bind:class="{ 'lv-wrong': answer.wrong }" x-says="puts(`Delete “${chosen?.name}”? It stops running, and its steps are gone.`)"></p>
                 </div>
             </form>
         </section>
