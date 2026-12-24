@@ -11,10 +11,12 @@
     $answer = fn (string $part) => $said[$part] ?? ['', false];
     $fault = fn (string $field) => is_string($faults[$field] ?? '') ? ($faults[$field] ?? '') : '';
     $size = fn (int $mebibytes) => $mebibytes > 0 ? ($mebibytes % 1024 === 0 ? intdiv($mebibytes, 1024) . ' GiB' : $mebibytes . ' MiB') : 'Unlimited';
-    $software = $server->egg->name;
+    $software = Game::software($server);
     $minecraft = str_starts_with(Game::name($server), 'Minecraft: ');
     $backs = (bool) $server->backup_limit;
     $hasFields = $variables->isNotEmpty() || count($images) > 1 || count($startups) > 1;
+    // What the egg lets its owner set is all of Software, or what a plugin's part leaves of that.
+    $its = $part ? 'game' : 'software';
     $sftp = [preg_replace('#//[^@/]*@#', '//', $server->getSftpUrl()), user()->username . '.' . $server->uuid_short];
 @endphp
 <x-filament-panels::page>
@@ -39,23 +41,27 @@
 
             @if ($part && ($may(May::StartupRead) || $may(May::SettingsReinstall)))
                 @livewire($part, ['server' => $server], key('software'))
-            @elseif ($may(May::StartupRead) || $may(May::SettingsReinstall))
-                <section class="lv-panel" id="software" aria-labelledby="software-title">
+            @endif
+            {{-- And, where that leaves some of what its egg lets its owner set, those, under it. --}}
+            @if ($part ? $under && $hasFields : ($may(May::StartupRead) || $may(May::SettingsReinstall)))
+                <section class="lv-panel" id="{{ $its }}" aria-labelledby="{{ $its }}-title">
                     <div class="lv-panel-head">
-                        <h2 id="software-title">Software</h2>
+                        <h2 id="{{ $its }}-title">{{ $part ? 'Game settings' : 'Software' }}</h2>
                     </div>
                     <form class="lv-panel-body" novalidate wire:submit="saveSoftware">
                         @if ($waiting)
                             <span hidden wire:poll.5s="follow" wire:key="software-follow"></span>
                         @endif
-                        <dl class="lv-pairs">
-                            <dt>Game</dt>
-                            <dd>{{ Game::name($server) }}</dd>
-                            @if ($software !== Game::name($server))
-                                <dt>Software</dt>
-                                <dd>{{ $software }}</dd>
-                            @endif
-                        </dl>
+                        @unless ($part)
+                            <dl class="lv-pairs">
+                                <dt>Game</dt>
+                                <dd>{{ Game::name($server) }}</dd>
+                                @if ($software !== Game::name($server))
+                                    <dt>Software</dt>
+                                    <dd>{{ $software }}</dd>
+                                @endif
+                            </dl>
+                        @endunless
 
                         @if ($hasFields)
                             <div class="lv-fields">
@@ -117,7 +123,7 @@
                                     @php($saved = [$server->image, $server->startup, $variables->sortBy('variable_id')->map(fn ($one) => (string) $one->variable_value)->values()->all()])
                                     <button type="submit" class="lv-btn lv-btn-main" x-data aria-disabled="{{ $waiting || [$image, $startup, collect($values)->sortKeys()->values()->all()] === $saved ? 'true' : 'false' }}" x-bind:aria-disabled="@js($waiting) || JSON.stringify([$wire.image, $wire.startup, Object.values($wire.values)]) === JSON.stringify(@js($saved))" wire:key="save-{{ md5(json_encode([$waiting, $server->image, $server->startup, $variables->pluck('variable_value', 'variable_id')])) }}">Save</button>
                                 @endif
-                                @if ($may(May::SettingsReinstall))
+                                @if (! $part && $may(May::SettingsReinstall))
                                     <button type="button" @class(['lv-btn', $unset ? 'lv-btn-main' : 'lv-btn-second']) @if ($waiting) aria-disabled="true" @endif wire:click="askAgain" wire:loading.attr="aria-disabled" wire:target="askAgain">Set up again</button>
                                 @endif
                                 <p role="status" @class(['lv-answer', 'lv-wrong' => $setUp[1]])>{{ $setUp[0] }}</p>

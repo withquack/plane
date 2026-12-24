@@ -1448,6 +1448,8 @@ window.LiveryConsole = ($wire, about) => {
     let asking = 0;
     let asksAgain = 0;
     let known = null;
+    /** The last line that says it is starting. */
+    let starts = null;
     /** The last lines as they came, so those Wings sends again once a lost connection is back aren't drawn twice. */
     let recent = [];
     /** Those, as long as it sends them, with how many it has sent, the first of them that isn't here, and since when nothing came and whether the server was up then. */
@@ -1603,12 +1605,13 @@ window.LiveryConsole = ($wire, about) => {
             }
             // Told with every sign-in too: said when it has changed, as the server's head says how it is.
             if (known !== null && known !== state && !alone && !said.includes(state)) {
-                log.own({
+                const line = log.own({
                     starting: 'The server is starting',
                     running: 'The server is running',
                     stopping: 'The server is stopping',
                     offline: 'The server has stopped',
                 }[state] ?? `The server is ${state}`);
+                if (state === 'starting') starts = line;
             }
             if (!said.includes(state) || state === 'offline') said = [];
             known = state;
@@ -1748,8 +1751,12 @@ window.LiveryConsole = ($wire, about) => {
     // Only Pelican's own page asks for these two, and has no place to say that they weren't sent.
     $wire.on('sendServerCommand', ({ command }) => connection?.send('send command', [command]));
     const deaf = window.Livewire.on('setServerState', ({ state, uuid }) => uuid === about.uuid && connection?.send('set state', [state]));
-    // What a press in the server's head did beside what was pressed, such as accepting Minecraft's EULA.
-    const mute = window.Livewire.on('livery-says', ({ words }) => log.own(words));
+    // What a press in the server's head did beside what was pressed, such as accepting Minecraft's EULA; or, once something that
+    // held the server is over, what was done to it. That is known a moment after its start has begun, which it was done before.
+    const mute = window.Livewire.on('livery-says', ({ words, over = false }) => {
+        const above = over && ['starting', 'running'].includes(known) ? starts?.previousElementSibling : null;
+        if (!above || !log.put(words, starts.dataset.at, above)) log.own(words);
+    });
 
     // Another page is put in this one's place without unloading it, so the connection ends with the console.
     document.addEventListener('livewire:navigating', () => {

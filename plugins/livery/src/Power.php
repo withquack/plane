@@ -11,6 +11,7 @@ use Closure;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 
 /**
  * How a server is, in the words and colors design's States gives each state: green asks nothing, blue is under way,
@@ -71,6 +72,14 @@ final class Power
         $all = collect([SetUpAgain::told(...), ...self::$does])->map(fn (Closure $tell) => $tell($server))->filter();
 
         return $all->first(fn (array $one) => $one[0] === null) ?? $all->sortByDesc(fn (array $one) => $one[0]->getTimestamp())->first();
+    }
+
+    /** The last that was done to it, where that ended since then, as a line of its log says it, each of which has its time: "Updated to Minecraft 26.70". */
+    public static function did(Server $server, int $since): ?string
+    {
+        [$at, $did] = self::done($server) ?? [null, null];
+
+        return $at === null || $at->getTimestamp() < $since ? null : Str::chopEnd($did, ' ' . self::when($at, 'at '));
     }
 
     /** When a server that is down crashed; nothing for one that was stopped, or that is anything but down. */

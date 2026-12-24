@@ -48,6 +48,7 @@
     use QuackHost\Livery\Eula;
     use QuackHost\Livery\Fix;
     use QuackHost\Livery\Login;
+    use QuackHost\Livery\Newer;
     use QuackHost\Livery\NewServer;
     use QuackHost\Livery\Pages\ServerFiles;
     use QuackHost\Livery\Pages\ServerSettings;
@@ -176,6 +177,10 @@
 
                 @if (Recovery::known() && ! $standing)
                     @livewire('livery-recovered', ['server' => $server], key('recovered'))
+                @endif
+
+                @if (Newer::known() && ! $standing)
+                    @livewire('livery-behind', ['server' => $server], key('behind'))
                 @endif
 
                 @if (Login::asks($server))

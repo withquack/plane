@@ -24,6 +24,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 use QuackHost\Livery\Email;
 use QuackHost\Livery\LiveryTheme;
 use QuackHost\Livery\Network;
@@ -42,8 +43,9 @@ use Throwable;
  * and the page is there for whoever has a part. Each press is answered where it was pressed ($said), and what can't be
  * undone is asked in place. LiveryProvider puts this in Pelican's page's place.
  *
- * A plugin that knows a game's software has a part of its own in the place of Software (softwareFrom()), and one that
- * backs up databases says whether one about to be deleted can be brought back (databasesKeptBy()). The page stays open
+ * A plugin that knows a game's software has a part of its own in the place of Software (softwareFrom()), and what else its
+ * egg lets its owner set stands under that, as Game settings. One that backs up databases says whether one about to be
+ * deleted can be brought back (databasesKeptBy()). The page stays open
  * while the software is set up, or its set-up failed (SetUpAgain), and all but the software works as ever; and while a
  * backup is restored, as after a change that failed, but for the databases, which the backup may have too.
  */
@@ -96,8 +98,8 @@ class ServerSettings extends Settings
     #[Locked]
     public ?array $made = null;
 
-    /** @var ?Closure(Server): ?string */
-    private static ?Closure $software = null;
+    /** @var list<array{0: Closure(Server): ?string, 1: ?Closure(Server): string[]}> */
+    private static array $software = [];
 
     /** @var ?Closure(Database): ?string */
     private static ?Closure $kept = null;
@@ -107,10 +109,12 @@ class ServerSettings extends Settings
      * under; the rest have their egg's own settings there, each in a field.
      *
      * @param Closure(Server): ?string $tell
+     * @param ?Closure(Server): string[] $has which of the egg's variables it sets itself, each that only the installer reads
+     *     among them: the others stand under it. Without it, it has them all.
      */
-    public static function softwareFrom(Closure $tell): void
+    public static function softwareFrom(Closure $tell, ?Closure $has = null): void
     {
-        self::$software = $tell;
+        self::$software[] = [$tell, $has];
     }
 
     /**
@@ -168,6 +172,13 @@ class ServerSettings extends Settings
 
     protected function fillForm(): void {}
 
+    /** What stands in Software's place began something, or it is over: what is set under it is out of use in between. */
+    #[On('livery-look')]
+    public function looked(): void
+    {
+        $this->state = (string) $this->getRecord()->status?->value;
+    }
+
     /** Looked at every few seconds while the server is set up: its head, and the strip of its screens, change with it. */
     public function follow(): void
     {
@@ -205,22 +216,36 @@ class ServerSettings extends Settings
      * What the software is told, saved. Something only its installer reads, such as the game's version, takes effect by
      * setting it up again, so that is asked first, and done with it; the rest once the server has restarted. On a new
      * server whose software couldn't be put on, whatever is told is tried at once: nothing in it is its owner's yet.
+     *
+     * Where a plugin's part has Software's place, this is what stands under it, which nothing is ever set up for.
      */
     public function saveSoftware(bool $sure = false): void
     {
         $server = $this->getRecord();
-        $unset = NewServer::stopped($server) && $this->may(SubuserPermission::SettingsReinstall);
-        $this->allowSoftware($unset ? SubuserPermission::SettingsReinstall : SubuserPermission::StartupRead);
-        $this->said['software'] = ['', false];
+        [$part, $has] = self::part($server);
+        $its = $part === null ? 'software' : 'game';
+        if ($part !== null) {
+            $this->allow(SubuserPermission::StartupRead);
+            abort_if($has === null, 403);
+            if (SetUpAgain::under($server) || $server->status === ServerState::RestoringBackup) {
+                $this->say($its, 'The server is being ' . ($server->status === ServerState::RestoringBackup ? 'restored' : 'set up') . '. Save it once that is done.', true);
+
+                return;
+            }
+        }
+        $unset = $part === null && NewServer::stopped($server) && $this->may(SubuserPermission::SettingsReinstall);
+        if ($part === null) {
+            $this->allowSoftware($unset ? SubuserPermission::SettingsReinstall : SubuserPermission::StartupRead);
+        }
+        $this->said[$its] = ['', false];
         $this->faults = array_diff_key($this->faults, ['variables' => 1]);
         $sure = $sure && $this->asking === 'change';
 
         $changed = collect($this->may(SubuserPermission::StartupRead) ? $this->variables() : [])->filter(fn (ServerVariable $one) => $this->editable($one) && $this->typed($one) !== (string) $one->variable_value);
         $faults = [];
         foreach ($changed as $one) {
-            $check = Validator::make(['value' => $this->typed($one) === '' ? null : $this->typed($one)], ['value' => $one->variable->rules], [], ['value' => $one->variable->name]);
-            if ($check->fails()) {
-                $faults[$one->variable_id] = $this->faultOf($one);
+            if (($failed = self::failed($one, $this->typed($one))) !== []) {
+                $faults[$one->variable_id] = $this->faultOf($one, $failed);
             }
         }
         $image = $this->image !== $server->image && in_array($this->image, $server->egg->docker_images, true) && $this->may(SubuserPermission::StartupDockerImage);
@@ -232,7 +257,7 @@ class ServerSettings extends Settings
             return;
         }
 
-        $again = $unset || $changed->contains(fn (ServerVariable $one) => self::installOnly($server, $one->variable->env_variable));
+        $again = $unset || ($part === null && $changed->contains(fn (ServerVariable $one) => self::installOnly($server, $one->variable->env_variable)));
         if ($again) {
             $this->allowSoftware(SubuserPermission::SettingsReinstall);
             if (!$sure && !$unset) {
@@ -268,7 +293,7 @@ class ServerSettings extends Settings
             return;
         }
 
-        $this->say('software', 'Saved at ' . $this->now() . '. It takes effect once the server has restarted.');
+        $this->say($its, 'Saved at ' . $this->now() . '. It takes effect once the server has restarted.');
     }
 
     public function askAgain(): void
@@ -522,21 +547,23 @@ class ServerSettings extends Settings
         } elseif (($under || ($this->said['software'][0] ?? '') === '') && ($line = SetUpAgain::line($server))) {
             $said = [$line['text'], $line['refused']];
         }
+        [$part, $has] = self::part($server);
         $images = $server->egg->docker_images;
 
         return [
             'server' => $server,
             'may' => fn (SubuserPermission $permission) => $this->may($permission),
             'mine' => $server->owner_id === user()?->id || user()?->can('update', $server),
-            'part' => self::partOf($server),
-            'setUp' => $said ?? $this->said['software'] ?? ['', false],
+            'part' => $part,
+            'under' => $has !== null,
+            'setUp' => $part === null ? $said ?? $this->said['software'] ?? ['', false] : $this->said['game'] ?? ['', false],
             'variables' => $this->may(SubuserPermission::StartupRead) ? $this->variables() : collect(),
             'images' => in_array($server->image, $images, true) ? $images : [],
             // "Java", where every image is a version of it; what else an egg runs on is its image.
             'imageName' => collect(array_keys($images))->every(fn ($name) => str_starts_with((string) $name, 'Java')) ? 'Java' : 'Image',
             'startups' => in_array($server->startup, $server->egg->startup_commands, true) ? $server->egg->startup_commands : [],
             'waiting' => $under,
-            'unset' => NewServer::stopped($server),
+            'unset' => $part === null && NewServer::stopped($server),
             'runs' => $server->retrieveStatus()->isStartingOrRunning(),
             'ports' => $this->may(SubuserPermission::AllocationRead) ? $server->allocations()->orderByRaw('id = ? desc', [$server->allocation_id])->orderBy('port')->get() : collect(),
             'databases' => $this->may(SubuserPermission::DatabaseRead) ? $server->databases()->with('host')->get() : collect(),
@@ -545,9 +572,22 @@ class ServerSettings extends Settings
         ];
     }
 
+    /** @return array{0: ?string, 1: ?string[]} the plugin's part that stands in Software's place, and the egg's variables it sets, where it leaves the others */
+    private static function part(Server $server): array
+    {
+        foreach (self::$software as [$tell, $has]) {
+            $part = $tell($server);
+            if ($part !== null) {
+                return [$part, $has ? $has($server) : null];
+            }
+        }
+
+        return [null, null];
+    }
+
     private static function partOf(Server $server): ?string
     {
-        return self::$software ? (self::$software)($server) : null;
+        return self::part($server)[0];
     }
 
     /** Whether something else can be chosen for the server to run: in a plugin's part, or in what its egg lets its owner set. */
@@ -558,16 +598,17 @@ class ServerSettings extends Settings
 
     /**
      * The settings of its software its owner may see, in the egg's order: those of the egg it has now, as a server keeps
-     * the ones of each egg it had.
+     * the ones of each egg it had, and none that a plugin's part has.
      *
      * @return Collection<int, ServerVariable>
      */
     private function variables(): Collection
     {
         $server = $this->getRecord();
+        $has = self::part($server)[1] ?? [];
 
         return $server->serverVariables()->with('variable')->get()
-            ->filter(fn (ServerVariable $one) => $one->variable?->user_viewable && $one->variable->egg_id === $server->egg_id)
+            ->filter(fn (ServerVariable $one) => $one->variable?->user_viewable && $one->variable->egg_id === $server->egg_id && !in_array($one->variable->env_variable, $has, true))
             ->sortBy('variable.sort')
             ->values();
     }
@@ -584,9 +625,23 @@ class ServerSettings extends Settings
         return is_bool($value) ? ($value ? '1' : '0') : trim((string) $value);
     }
 
-    /** What is wrong with a setting, from the rules its egg gives it, in the reader's words. */
-    private function faultOf(ServerVariable $one): string
+    /** @return string[] which of the rules its egg gives a setting a value breaks, by Laravel's names for them */
+    private static function failed(ServerVariable $one, string $value): array
     {
+        $check = Validator::make(['value' => $value === '' ? null : $value], ['value' => $one->variable->rules]);
+
+        return $check->fails() ? array_keys($check->failed()['value'] ?? ['' => []]) : [];
+    }
+
+    /**
+     * What is wrong with a setting, from the rules its egg gives it, in the reader's words.
+     *
+     * @param string[] $failed the ones it broke (failed())
+     */
+    private function faultOf(ServerVariable $one, array $failed): string
+    {
+        // Of a pattern the letter that is in its way is said, where taking that out is enough.
+        $odd = $failed === ['Regex'] ? collect(mb_str_split($this->typed($one)))->unique()->first(fn (string $letter) => self::failed($one, str_replace($letter, '', $this->typed($one))) === []) : null;
         $rules = $one->variable->rules;
         $name = $one->variable->name;
         $rule = fn (string $start) => collect($rules)->map(fn ($rule) => is_string($rule) && str_starts_with($rule, "$start:") ? substr($rule, strlen($start) + 1) : null)->filter(fn ($value) => $value !== null)->first();
@@ -602,7 +657,8 @@ class ServerSettings extends Settings
         return match (true) {
             $this->typed($one) === '' => "Write the $name.",
             $number && !is_numeric($this->typed($one)) => "$name is a number" . ($size ? ", $size." : '.'),
-            $size !== null => $number ? "$name is $size." : "$name is $size characters: this one has " . mb_strlen($this->typed($one)) . '.',
+            $odd !== null => "“{$this->typed($one)}” can't be the $name: leave out the " . ($odd === ' ' ? 'space' : "“{$odd}”") . '.',
+            $size !== null && array_intersect(['Between', 'Min', 'Max'], $failed) !== [] => $number ? "$name is $size." : "$name is $size characters: this one has " . mb_strlen($this->typed($one)) . '.',
             $rule('in') !== null => "$name is one of " . str_replace(',', ', ', $rule('in')) . '.',
             default => "“{$this->typed($one)}” is not a $name the software takes.",
         };

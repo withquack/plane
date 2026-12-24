@@ -16,6 +16,7 @@ use Livewire\Attributes\Locked;
 use QuackHost\Livery\Game;
 use QuackHost\Livery\Invite;
 use QuackHost\Livery\Login;
+use QuackHost\Livery\Newer;
 use QuackHost\Livery\People;
 use QuackHost\Livery\Players;
 use QuackHost\Livery\Power;
@@ -121,6 +122,7 @@ class ServerList extends ListServers
             $limit = (int) $server->memory * 1024 * 1024;
             [$word, $color] = Power::of($server, $status);
             $ended = (bool) Standing::of($server)?->ended;
+            $newer = Standing::of($server) ? null : Newer::of($server, $status);
 
             return [
                 'id' => $server->id,
@@ -131,6 +133,7 @@ class ServerList extends ListServers
                 'since' => Power::since($server, $status),
                 'owner' => $names[$server->owner_id] ?? null,
                 'asking' => $players['asking'],
+                'newer' => $newer === null || $newer->stays ? null : $newer->short(yet: ' yet'),
                 'needs' => Login::of($server, $status)?->to,
                 'slow' => $runs && Ticks::slow($server),
                 'almost' => $status !== ContainerStatus::Missing && !$server->isInConflictState() && Storage::room($server) === 'little',
@@ -138,7 +141,7 @@ class ServerList extends ListServers
                 'port' => $ended ? null : Game::port($server),
                 'game' => Game::name($server),
                 // "Paper 1.21.1", or either alone where the other isn't known or is the game's own name.
-                'runs' => implode(' ', array_filter([$server->egg->name === Game::name($server) ? null : $server->egg->name, Version::of($server)])),
+                'runs' => implode(' ', array_filter([Game::software($server) === Game::name($server) ? null : Game::software($server), Version::of($server)])),
                 'on' => match (true) {
                     !$runs || !$players['counted'] => null,
                     $players['playing'] === null => "Can't tell who is on",

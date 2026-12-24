@@ -89,7 +89,8 @@ class AllServers extends Page
                 $known = $status !== null || $server->isInConflictState();
                 [$word, $color] = $known ? Power::of($server, $status ?? ContainerStatus::Missing) : ['', ''];
                 $game = Game::name($server);
-                $runs = implode(' ', array_filter([$server->egg->name === $game ? null : $server->egg->name, Version::kept($server)]));
+                $software = Game::software($server);
+                $runs = implode(' ', array_filter([$software === $game ? null : $software, Version::kept($server)]));
                 $standing = Standing::of($server);
                 $port = Game::port($server);
                 $address = Game::address($server);

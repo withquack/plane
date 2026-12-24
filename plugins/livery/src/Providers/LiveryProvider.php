@@ -73,6 +73,7 @@ use QuackHost\Livery\KeyAddress;
 use QuackHost\Livery\Keys;
 use QuackHost\Livery\Language;
 use QuackHost\Livery\LiveryAvatar;
+use QuackHost\Livery\Livewire\Behind;
 use QuackHost\Livery\Livewire\Corner;
 use QuackHost\Livery\Livewire\KeepsUp;
 use QuackHost\Livery\Livewire\Mending;
@@ -306,6 +307,7 @@ class LiveryProvider extends ServiceProvider
         Livewire::component('livery-mending', Mending::class);
         Livewire::component('livery-keeps-up', KeepsUp::class);
         Livewire::component('livery-recovered', Recovered::class);
+        Livewire::component('livery-behind', Behind::class);
 
         // An address from before, in a bookmark, a guide or a notice, leads to where the page has gone.
         Event::listen(RouteMatched::class, function (RouteMatched $event) {

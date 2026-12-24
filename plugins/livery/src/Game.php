@@ -18,6 +18,12 @@ final class Game
         return config("livery.games.{$server->egg->uuid}.name", $server->egg->name);
     }
 
+    /** What runs it: "Paper", "Bedrock Dedicated Server", by the name its maker gives it where that isn't its egg's. */
+    public static function software(Server $server): string
+    {
+        return config("livery.games.{$server->egg->uuid}.software", $server->egg->name);
+    }
+
     /**
      * What a stop that is forced loses, and why to wait first: by the game's own saves where they are known, and of a
      * container's files where there is no world we know of.

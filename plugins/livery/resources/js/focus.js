@@ -52,9 +52,9 @@ const give = (element) => {
     element.focus({ preventScroll: true });
 };
 
-/** What a button says and does. */
+/** What a button says and does. The log has a name, and is the same one whatever is written in it. */
 const sayOf = (element) =>
-    [element.tagName, ...[...element.attributes].filter(({ name }) => !CHANGES.includes(name)).map(({ name, value }) => `${name}=${value}`).sort(), element.textContent.trim()].join('\n');
+    [element.tagName, ...[...element.attributes].filter(({ name }) => !CHANGES.includes(name)).map(({ name, value }) => `${name}=${value}`).sort(), element.getAttribute('role') === 'log' ? '' : element.textContent.trim()].join('\n');
 
 /**
  * Where a button stands: what it stands in, from the nearest out, with what was shown in each, as what is new there later

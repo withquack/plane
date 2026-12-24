@@ -56,7 +56,7 @@ final class NewServer
     /** What it runs, or is to, as the list of servers has it, once its files say which version that is: "Fabric 1.21.1". */
     public static function runs(Server $server): string
     {
-        return (self::stopped($server) ? SetUpAgain::tried($server) : null) ?? implode(' ', array_filter([$server->egg->name, $server->installed_at ? Version::of($server) : null]));
+        return (self::stopped($server) ? SetUpAgain::tried($server) : null) ?? implode(' ', array_filter([Game::software($server), $server->installed_at ? Version::of($server) : null]));
     }
 
     /** The first line of its console: "Setting up Creative Flock at 01:28:20: Fabric for Minecraft 1.21.1, with 6 GiB of memory and 54 GiB of storage". */

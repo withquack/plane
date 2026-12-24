@@ -54,17 +54,17 @@ final class SetUpAgain
     /** Why a server's software couldn't be put on, as its log ends (NewServer::failed). */
     private const WHY = 'its installer failed twice';
 
-    /** @var ?Closure(Server, User): (string|false|null) */
-    private static ?Closure $carries = null;
+    /** @var list<Closure(Server, User): (string|false|null)> */
+    private static array $carries = [];
 
     /**
-     * A plugin with a way of its own to set up the servers of its game is asked first (Settings has its part, softwareFrom).
+     * Plugins with a way of their own to set up the servers of their game are asked first (Settings has their part, softwareFrom).
      *
      * @param Closure(Server, User): (string|false|null) $carry why it can't begin, nothing once it has, or false for a server that isn't its own
      */
     public static function carriedOutBy(Closure $carry): void
     {
-        self::$carries = $carry;
+        self::$carries[] = $carry;
     }
 
     public static function boot(): void
@@ -89,8 +89,10 @@ final class SetUpAgain
         if (self::under($server)) {
             return "{$server->name} is being set up already.";
         }
-        if (self::$carries && ($why = (self::$carries)($server, $user)) !== false) {
-            return $why;
+        foreach (self::$carries as $carry) {
+            if (($why = $carry($server, $user)) !== false) {
+                return $why;
+            }
         }
 
         cache()->forget(self::key($server, 'came'));
@@ -179,7 +181,7 @@ final class SetUpAgain
             }
             $kept = $ended['backup'] !== null && Backup::query()->where('server_id', $server->id)->where('uuid', $ended['backup'])->exists();
 
-            return ['text' => "Set up {$server->egg->name}" . ($ended['new'] ? '' : ' again') . ' ' . Power::when(Carbon::parse($ended['at']), 'at ') . '.'
+            return ['text' => 'Set up ' . Game::software($server) . ($ended['new'] ? '' : ' again') . ' ' . Power::when(Carbon::parse($ended['at']), 'at ') . '.'
                 . ($kept ? ' A backup from just before, “' . self::BACKUP . '”, is on Backups.' : ''), 'refused' => false];
         }
 
@@ -202,17 +204,17 @@ final class SetUpAgain
         }
         $at = Carbon::parse($ended['at']);
 
-        return [$at, $ended['fault'] === null ? "Set up {$server->egg->name} again " . Power::when($at, 'at ') : 'Stopped ' . Power::when($at, 'at ') . ', as setting it up again failed'];
+        return [$at, $ended['fault'] === null ? 'Set up ' . Game::software($server) . ' again ' . Power::when($at, 'at ') : 'Stopped ' . Power::when($at, 'at ') . ', as setting it up again failed'];
     }
 
     /**
-     * "Setting up Bedrock again, from 01:29".
+     * "Setting up Valheim Dedicated Server again, from 01:29".
      *
      * @param array<string, mixed> $asked
      */
     private static function doing(Server $server, array $asked): string
     {
-        return "Setting up {$server->egg->name}" . (self::isNew($asked) ? '' : ' again') . ', from ' . Power::when(Carbon::parse($asked['at']));
+        return 'Setting up ' . Game::software($server) . (self::isNew($asked) ? '' : ' again') . ', from ' . Power::when(Carbon::parse($asked['at']));
     }
 
     /** What Settings says of a new server whose software couldn't be put on. */
@@ -341,7 +343,7 @@ final class SetUpAgain
             if ($failed) {
                 $server->forceFill(['status' => $asked['state'] === null ? null : ServerState::from($asked['state'])])->save();
             }
-            self::end($server, $asked, self::isNew($asked) ? self::stopped($server) : "{$server->egg->name} wasn't set up again: its installer failed twice." . match (true) {
+            self::end($server, $asked, self::isNew($asked) ? self::stopped($server) : Game::software($server) . " wasn't set up again: its installer failed twice." . match (true) {
                 $asked['state'] !== null => '',
                 $asked['backup'] === null => " {$server->name} is stopped.",
                 default => " {$server->name} is stopped: restore “" . self::BACKUP . '” on Backups to have it as it was.',
