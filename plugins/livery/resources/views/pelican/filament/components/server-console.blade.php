@@ -109,8 +109,9 @@
     // Where Backups stays open meanwhile, it says how far a restore has got.
     $backups = $server->status === ServerState::RestoringBackup ? Standing::way(ListBackups::class) : null;
 
-    // Settings says how far one that is set up again has got.
+    // Settings says how far one that is set up again has got, or the screen that asked for what it is held for.
     $settings = in_array($server->status, SetUpAgain::STATES, true) && ! NewServer::comes($server) && ServerSettings::canAccess() ? Settings::getUrl() . '#software' : null;
+    $followed = $server->status === ServerState::Installing ? SetUpAgain::followed($server) ?? ($settings ? ['Settings', $settings] : null) : null;
 
     // What is left of an ended one, for its owner to download: each screen that has something of it.
     $worlds = $ended ? collect(filament()->getCurrentPanel()->getPages())->first(fn (string $page) => $page::getSlug() === 'worlds' && $page::canAccess()) : null;
@@ -125,7 +126,7 @@
         ! $maySend => People::name($server->user) . " hasn't let you send commands to {$server->name}.",
         $login !== null => 'Commands go in once the server has started.',
         NewServer::comes($server) => 'The server is being set up. Commands go in once it has started.',
-        $server->status === ServerState::Installing => 'The server is being set up.' . ($settings ? '' : ' Commands go in once it has started.'),
+        $server->status === ServerState::Installing => 'The server is being set up.' . ($followed ? '' : ' Commands go in once it has started.'),
         in_array($server->status, SetUpAgain::STATES, true) => "The server's software couldn't be put on." . ($again ? '' : ' ' . People::name($server->user) . ' can set it up again.'),
         $server->status === ServerState::RestoringBackup => 'The server is being restored.',
         $server->isSuspended() => 'The server is suspended, so it takes no commands.',
@@ -284,7 +285,7 @@
                 @elseif ($accepts)
                     <p>{{ $unaccepted ? 'The server stopped, as nobody has accepted the' : ($new ? 'It has never run.' : $why) . ' Starting it the first time accepts the' }} <a href="{{ Eula::URL }}" class="lv-link">Minecraft EULA</a>{{ $unaccepted ? ' yet. Start accepts it.' : '.' }}</p>
                 @elseif (! $running)
-                    <p>{{ $why }}@if ($maySend && $backups) <a href="{{ $backups }}" class="lv-link">Backups</a> says how far it has got.@endif @if ($maySend && $settings && $server->status === ServerState::Installing)<a href="{{ $settings }}" class="lv-link">Settings</a> says how far it has got.@endif</p>
+                    <p>{{ $why }}@if ($maySend && $backups) <a href="{{ $backups }}" class="lv-link">Backups</a> says how far it has got.@endif @if ($maySend && $followed)<a href="{{ $followed[1] }}" class="lv-link">{{ $followed[0] }}</a> says how far it has got.@endif</p>
                 @endif
                 <span class="lv-prompt-log" wire:ignore>
                     <button type="button" id="console-copy" class="lv-btn lv-btn-quiet"><span aria-live="polite">Copy log</span></button>

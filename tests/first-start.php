@@ -381,6 +381,21 @@ try {
     $page = $open($owner, $nest, 'console');
     $results['which the head says, and since when'] = str_contains($page->head, 'Setting up Paper, from 05:30') ?: $page->head;
     $results['and the foot, with where it is followed'] = $page->foot === 'The server is being set up. Settings says how far it has got.' && str_contains($page->all, 'at 05:20:00: Paper for Minecraft 26.3') && $page->picture === 'setup' ?: $page->foot;
+    // Another plugin may hold a server as if it were set up, for something its own screen asks for.
+    $its = true;
+    SetUpAgain::followedFrom(function (Server $server) use (&$its) {
+        return $its ? ['Ponds', 'https://pond.test/ponds'] : null;
+    });
+    ServerHead::$open['ponds'] = function (Server $server) use (&$its) {
+        return $its;
+    };
+    $page = $open($owner, $nest, 'console');
+    $kept = [ServerHead::keeps($nest->fresh(), 'ponds')];
+    $its = false;
+    $kept[] = ServerHead::keeps($nest->fresh(), 'ponds');
+    $results['a plugin that holds one as if it were set up says which screen follows it, and that is open for as long'] = [$page->foot, str_contains($page->all, '<a href="https://pond.test/ponds" class="lv-link">Ponds</a>'), $kept, $open($owner, $nest, 'console')->foot]
+        === ['The server is being set up. Ponds says how far it has got.', true, [true, false], 'The server is being set up. Settings says how far it has got.'] ?: json_encode([$page->foot, $kept]);
+    unset(ServerHead::$open['ponds']);
     $results['a second press does nothing more'] = $press($owner, $nest, 'again')->fault === '' && $sent() === [];
     $told = $installer($nest, false, true);
     $results['this one is run twice as well'] = $told === 0 && $tried() === 2 && SetUpAgain::line($nest->fresh())['text'] === 'Setting up Paper, from 05:30: its installer failed, so it is run once more.' ?: SetUpAgain::line($nest->fresh())['text'];

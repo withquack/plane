@@ -57,6 +57,9 @@ final class SetUpAgain
     /** @var list<Closure(Server, User): (string|false|null)> */
     private static array $carries = [];
 
+    /** @var list<Closure(Server): (array{0: string, 1: string}|null)> */
+    private static array $follows = [];
+
     /**
      * Plugins with a way of their own to set up the servers of their game are asked first (Settings has their part, softwareFrom).
      *
@@ -65,6 +68,28 @@ final class SetUpAgain
     public static function carriedOutBy(Closure $carry): void
     {
         self::$carries[] = $carry;
+    }
+
+    /**
+     * And those that hold a server as if it were set up, for something another screen than Settings asks for, say which that is.
+     *
+     * @param Closure(Server): (array{0: string, 1: string}|null) $screen its name and its address, or null for all else
+     */
+    public static function followedFrom(Closure $screen): void
+    {
+        self::$follows[] = $screen;
+    }
+
+    /** @return array{0: string, 1: string}|null the screen that says how far what the server is held for has got, by its name and its address, where that isn't Settings */
+    public static function followed(Server $server): ?array
+    {
+        foreach (self::$follows as $screen) {
+            if (($where = $screen($server)) !== null) {
+                return $where;
+            }
+        }
+
+        return null;
     }
 
     public static function boot(): void

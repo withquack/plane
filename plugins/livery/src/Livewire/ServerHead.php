@@ -11,6 +11,7 @@ use App\Filament\Server\Pages\Settings;
 use App\Filament\Server\Resources\Files\Pages\ListFiles;
 use App\Models\Server;
 use App\Repositories\Daemon\DaemonServerRepository;
+use Closure;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
@@ -70,7 +71,7 @@ use QuackHost\Livery\Whose;
  *
  * It also sees a server taken up by something longer: set up again (SetUpAgain) or restored. Pelican then refuses every
  * screen but the console, so whoever is on another is brought there, and so is the address of one (Standing). Settings
- * stays open while a server is set up or restored, and a plugin whose own screen stays open meanwhile says so ($open). One
+ * stays open while a server is set up or restored, and a plugin whose own screen stays open in some of that says so ($open). One
  * whose software couldn't be put on leads there, to whoever may set it up again, and a new one's console does it at once.
  *
  * A suspended server's line says why it is, if the reader is told, and its buttons are out of use. One that has ended has
@@ -82,7 +83,7 @@ class ServerHead extends Component
     /** How long a press is waited for before its state is believed again, in seconds: Wings acts on it a moment later. */
     private const WAIT = 6;
 
-    /** @var array<string, ServerState|ServerState[]> the screens that stay open in a state that closes the rest, by the word in their address */
+    /** @var array<string, ServerState|ServerState[]|Closure(Server): bool> the screens that stay open in a state that closes the rest, or while they say so themselves, by the word in their address */
     public static array $open = ['settings' => [...SetUpAgain::STATES, ServerState::RestoringBackup]];
 
     #[Locked]
@@ -302,8 +303,10 @@ class ServerHead extends Component
     /** Whether a screen stays open as the server is now, by the word in its address: its console always does. */
     public static function keeps(Server $server, string $screen): bool
     {
+        $open = self::$open[$screen] ?? [];
+
         return $screen === 'console' || !$server->isInConflictState()
-            || in_array($server->status, Arr::wrap(self::$open[$screen] ?? []), true)
+            || ($open instanceof Closure ? $open($server) : in_array($server->status, Arr::wrap($open), true))
             || (Standing::of($server) && in_array($screen, Standing::SCREENS, true));
     }
 
