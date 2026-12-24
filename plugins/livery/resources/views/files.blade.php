@@ -111,11 +111,17 @@
                     <div class="lv-files-drop" x-bind:class="{ 'lv-files-lit': dragging && may.create, 'lv-files-asks': ups.stands === 'asks' }">
                         <p class="lv-files-said">
                             <span x-bind:class="{ 'lv-files-unsaid': ups.stands || told() }"><span class="lv-files-mouse">Drop files here, up</span><span class="lv-files-finger">Files up</span> to {{ $upload }} each: bigger ones over {{ $leads($sftp, 'SFTP') }}{{ $worlds ? ', and worlds on Worlds' : '' }}.</span>
-                            {{-- The room of all it can say of them (uploads.js, room). --}}
-                            @foreach (range(0, 3) as $n)
-                                <span class="lv-files-unsaid" x-text="ups.room?.[{{ $n }}]"></span>
-                            @endforeach
-                            <span x-bind:class="{ 'lv-files-unsaid': told() && ups.stands !== 'asks' }"><span role="status"><span x-text="ups.says"></span><span class="lv-wrong" x-text="ups.lacks && ` ${ups.lacks}`"></span><span class="lv-wrong" x-show="ups.turns" x-cloak> <span x-text="ups.turned"></span>: @if ($worlds)<span x-show="ups.turns === 'world'">a world comes in on {{ $leads($worlds, 'Worlds') }}, at any size, and anything else</span><span x-show="ups.turns !== 'world'" x-text="`send ${ups.turns}`"></span>@else<span x-text="`send ${ups.turns === 'them' ? 'them' : 'it'}`"></span>@endif over SFTP, from {{ $leads($sftp, 'Settings') }}.</span></span><span x-text="ups.far"></span><span x-show="ups.again" x-cloak> <button type="button" class="lv-link" x-text="ups.again" x-on:click="sendAgain()"></button>.</span></span>
+                            <span x-bind:class="{ 'lv-files-unsaid': told() && ups.stands !== 'asks' }">
+                                {{-- How far they are and what came of them, in the room of all that can be said of that (uploads.js, room). --}}
+                                <span class="lv-files-came">
+                                    @foreach (range(0, 3) as $n)
+                                        <span class="lv-files-unsaid" x-text="ups.room?.[{{ $n }}]"></span>
+                                    @endforeach
+                                    <span><span role="status"><span x-text="ups.says"></span><span class="lv-wrong" x-text="ups.lacks && ` ${ups.lacks}`"></span></span><span x-text="ups.far"></span><span x-show="ups.again" x-cloak> <button type="button" class="lv-link" x-text="ups.again" x-on:click="sendAgain()"></button>.</span></span>
+                                </span>
+                                {{-- And what was known at the press, which stays as they come. --}}
+                                <span role="status" class="lv-wrong"><span x-text="ups.known"></span><span x-show="ups.turns" x-cloak> <span x-text="ups.turned"></span>: @if ($worlds)<span x-show="ups.turns === 'world'">a world comes in on {{ $leads($worlds, 'Worlds') }}, at any size, and anything else</span><span x-show="ups.turns !== 'world'" x-text="`send ${ups.turns}`"></span>@else<span x-text="`send ${ups.turns === 'them' ? 'them' : 'it'}`"></span>@endif over SFTP, from {{ $leads($sftp, 'Settings') }}.</span></span>
+                            </span>
                             <span role="status" x-bind:class="{ 'lv-wrong': told()?.wrong }" x-text="told()?.text ?? ''"></span>
                         </p>
                         {{-- By a class, as with x-show they would go a frame later than Stop uploading comes, and the list would jump for it. --}}

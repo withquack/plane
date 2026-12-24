@@ -90,7 +90,7 @@ const lost = ({ rest, stopped }) => rest.length > 0 && !stopped;
 /** Pelican's reason where a machine has no room for a file. */
 const FULL = /not enough disk space/i;
 
-const NOTHING = { stands: '', says: '', far: '', room: [], lacks: '', again: '', turned: '', turns: '', head: '' };
+const NOTHING = { stands: '', says: '', far: '', room: [], lacks: '', again: '', known: '', turned: '', turns: '', head: '' };
 
 /** The folder they all go to, or '' for more than one. */
 const oneOf = (files) => (files.length && files.every(({ basePath }) => basePath === files[0].basePath) ? into(files[0].basePath) : '');
@@ -115,9 +115,8 @@ const roomOf = (files, to, at) => {
     return [`Uploading ${some(files)}: 100%`, files.length > 1 ? `${come} ${gone}` : come, gone, left(files)];
 };
 
-/** What there was no room for: in how much, or, where its machine turned it away, just that. For more than all of its storage, nothing that is deleted makes room. */
+/** What there was no room for from the start, and in how much. For more than all of its storage, nothing that is deleted makes room. */
 const without = ({ files, free, whole }) => {
-    if (free === null) return `There was no room for ${some(files)}. Delete what the server can do without first.`;
     const are = `${some(files)} ${files.length === 1 ? 'is' : 'are'} ${bytes(total(files))}`;
     if (total(files) > whole) return `${are}, more than the server's whole storage of ${bytes(whole)}. A bigger size has more.`;
     if (free <= 0) return `There is no room for ${some(files)}: the server's storage is full.`;
@@ -163,8 +162,9 @@ const store = {
     /**
      * What is said of a server's: in the strip, how far they are apart from what they are, as a screen reader says that once
      * and not every step; all that can be said of them, whose room there is from the start and for as long as any of it is said,
-     * so nothing under it moves as they come (room); what is wrong (lacks), and what puts it right (again); those turned away for
-     * their size (turned), and how they do come: a world on Worlds, or it, or them, over SFTP (turns). And all of it in a few
+     * so nothing under it moves as they come (room); what is wrong (lacks), and what puts it right (again). Under it, what is known
+     * at the press is said at the press, and stays as the others come: what there is no room for (known), and those turned away
+     * for their size (turned), with how they do come: a world on Worlds, or it, or them, over SFTP (turns). And all of it in a few
      * words, for its head, those that may be cut short there between what stands before them and after (sends.js).
      */
     said(server) {
@@ -174,23 +174,32 @@ const store = {
         const going = this.going(server);
         if (going.length) {
             const far = `: ${Math.floor(going.reduce((sum, { size, progress }) => sum + size * progress, 0) / (total(going) || 1))}%`;
-            return { ...NOTHING, stands: 'going', says: `Uploading ${some(going)}`, far, room: roomOf(going, oneOf(going), clock()), head: ['Uploading ', some(going), far] };
+            return { ...NOTHING, ...this.pressed(server, this.kept[server]), stands: 'going', says: `Uploading ${some(going)}`, far, room: roomOf(going, oneOf(going), clock()), head: ['Uploading ', some(going), far] };
         }
 
         const past = this.past[server];
         if (!past) return NOTHING;
-        const { to, at, came, rest, big, none, stopped, seen } = past;
+        const { to, at, came, rest, full, stopped, seen } = past;
         const gone = lost(past);
         return {
+            ...this.pressed(server, past),
             stands: gone ? 'lost' : 'said',
             says: [came.length && here(came, to, at), rest.length && stopped && left(rest)].filter(Boolean).join(' '),
             far: '',
-            room: roomOf([...came, ...rest], to, at),
-            lacks: [gone && away(rest)[0], none && without(none)].filter(Boolean).join(' '),
+            room: roomOf([...came, ...rest, ...full], to, at),
+            // What its machine had no room for by the time it came, nobody knew before.
+            lacks: [gone && away(rest)[0], full.length && `There was no room for ${some(full)}. Delete what the server can do without first.`].filter(Boolean).join(' '),
             again: gone ? away(rest)[1] : '',
+            head: seen ? '' : gone ? ['', some(rest), " didn't arrive"] : came.length && !stopped ? ['', `Uploaded ${some(came)}`, ''] : '',
+        };
+    },
+
+    /** What of those that were sent is known at the press: what there is no room for, and those that are too big for the browser. */
+    pressed(server, { big = [], none = null } = {}) {
+        return {
+            known: none ? without(none) : '',
             turned: big.length ? `${big.length === 1 ? `${whole(big[0].name)} is ${bytes(big[0].size)},` : `${counted(big.length, 'file')} are`} more than the ${bytes(this.limits[server])} the browser takes here` : '',
             turns: big.length > 1 ? 'them' : !big.length ? '' : /\.(zip|mcworld)$/i.test(big[0].name) ? 'world' : 'it',
-            head: seen ? '' : gone ? ['', some(rest), " didn't arrive"] : came.length && !stopped ? ['', `Uploaded ${some(came)}`, ''] : '',
         };
     },
 
@@ -414,14 +423,15 @@ const store = {
             came: those((one) => !failed(one)),
             rest: those((one) => failed(one) && !one.tooLarge && !FULL.test(one.error)),
             big: [...big, ...those((one) => failed(one) && one.tooLarge)],
-            none: full.length ? { files: full, free: null } : none,
+            none,
+            full,
             stopped,
             seen: false,
             // Those whose rows are still what the list says of an upload: landed since their folder was read, and not here.
             landed: those((one) => !failed(one) && !one.read),
             away: stopped ? [] : those(failed),
         };
-        if (past.came.length || past.rest.length || past.big.length || past.none) this.past[server] = past;
+        if (past.came.length || past.rest.length || past.big.length || past.none || full.length) this.past[server] = past;
         this.look();
         window.dispatchEvent(new CustomEvent('livery-uploaded', { detail: { server, came: past.came, rest: past.rest } }));
     },
@@ -471,8 +481,8 @@ const store = {
 
     /** Something else is said in its place, unless some of it is still to be put right. */
     giveWay(server) {
-        const { stands, lacks, turns } = this.said(server);
-        if (stands === 'said' && !lacks && !turns) this.forget(server);
+        const { stands, lacks, known, turns } = this.said(server);
+        if (stands === 'said' && !lacks && !known && !turns) this.forget(server);
     },
 };
 
