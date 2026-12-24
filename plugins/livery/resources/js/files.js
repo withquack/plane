@@ -179,7 +179,7 @@ const files = () => {
             this.trouble = about.first.trouble ?? '';
             if (about.first.missing) this.closed(refused(about.first.missing));
             if (about.first.open) this.put(about.first.open);
-            this.$root.querySelector('[data-first-draw]')?.remove();
+            this.$root.querySelectorAll('[data-first-draw]').forEach((one) => one.remove());
             // Kept, as $refs is looked for from what was pressed, which may be a row that is gone by then.
             quietly.list = this.$refs.list;
 
@@ -383,6 +383,11 @@ const files = () => {
 
         title() {
             return this.open ? this.open.name : this.path.length ? `${this.path.at(-1)}/` : 'Server files';
+        },
+
+        /** What is being done, without the name of what that is done to where it stands beside these words already. */
+        doing() {
+            return this.right.says.replace(` ${this.title()}`, '');
         },
 
         /** Asks for a folder a moment after its row is pointed at, so it is often there when pressed. */

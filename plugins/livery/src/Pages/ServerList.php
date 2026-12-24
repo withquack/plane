@@ -183,7 +183,7 @@ class ServerList extends ListServers
             $step = $bytes >= 1024 ** 3 ? 3 : 2;
             $value = round($bytes / 1024 ** $step, $step === 3 ? 1 : 0);
 
-            return [rtrim(rtrim(number_format($value, 1, '.', ''), '0'), '.'), $step === 3 ? 'GiB' : 'MiB'];
+            return [rtrim(rtrim(number_format($value, 1), '0'), '.'), $step === 3 ? 'GiB' : 'MiB'];
         };
         [$usedIs, $usedUnit] = $size($used);
         [$limitIs, $limitUnit] = $size($limit);

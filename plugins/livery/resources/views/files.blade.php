@@ -4,7 +4,8 @@
      panel: an open file takes the folder's place, and the folder's own panel stands under the list; the arrow back, or the
      phone's own Back, leads out of the file and up from the folder, and what came of a file that has closed is said over the
      list, in sight wherever that was left. On a phone nothing is dropped, so the strip is three
-     buttons side by side, and what is done to an open file stands under it, where a thumb is.
+     buttons side by side. What is done to an open file stands under it there, where a thumb is, and wherever else its panel
+     is too narrow for the buttons beside its name.
 
      The strip says how far what was dropped on it is, with a way to stop where Upload was, and what came of it after
      (resources/js/uploads.js).
@@ -59,7 +60,7 @@
         <section @class(['lv-panel', 'lv-files-folder', 'lv-files-away' => $open]) x-bind:class="{ 'lv-files-away': open }" aria-labelledby="folder-name">
             <div class="lv-panel-head" x-bind:class="{ 'lv-files-told': headed() }">
                 <span class="lv-files-back" x-show="path.length" @if (! $path) x-cloak @endif>@include('livery::back', ['to' => 'the folder it is in', 'press' => 'back()'])</span>
-                <h2 id="folder-name" class="lv-mono" x-text="where()">/{{ implode('', array_map(fn (string $step) => "$step/", $path)) }}</h2>
+                <h2 id="folder-name" class="lv-mono">/<template x-for="(step, depth) in path" :key="depth"><span class="lv-files-step" x-text="`${step}/`"></span></template>@foreach ($path as $step)<span class="lv-files-step" data-first-draw>{{ $step }}/</span>@endforeach</h2>
                 <span class="lv-helper lv-files-count" role="status" x-bind:class="{ 'lv-wrong': headed() && here.wrong }" x-text="count()">{{ isset($first['trouble']) ? '' : $count }}</span>
                 @if ($has['create'])
                     <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet lv-files-wide" @disabled(! $may['create']) x-on:click="create('folder')">New folder</button>
@@ -187,18 +188,20 @@
             <div class="lv-panel-head">
                 <span class="lv-files-back" x-show="open" @if (! $open) x-cloak @endif>@include('livery::back', ['to' => 'the folder', 'press' => 'back()'])</span>
                 <h2 id="side-name" @class(['lv-mono' => $open || $path]) x-bind:class="{ 'lv-mono': open || path.length }" x-text="title()">{{ $open['name'] ?? ($path ? end($path) . '/' : 'Server files') }}</h2>
-                <span class="lv-helper" x-show="dirty() && ! right.says" x-cloak>Edited</span>
-                {{-- The answer to Save: there, empty, from the first frame, so nothing moves when it speaks. --}}
-                <span role="status" class="lv-helper lv-files-says" x-text="right.says || (dirty() ? '' : savedAt)"></span>
+                <span @class(['lv-files-state', 'lv-files-keeps' => isset($open['text'])]) x-bind:class="{ 'lv-files-keeps': isText() }">
+                    <span class="lv-files-room" aria-hidden="true">Saved at<br class="lv-files-narrow" /> 00:00</span>
+                    <span class="lv-helper" x-show="dirty() && ! right.says" x-cloak>Edited</span>
+                    <span role="status" class="lv-helper lv-files-says" x-bind:class="{ 'lv-files-does': right.says }" x-text="doing() || (dirty() ? '' : savedAt)"></span>
+                </span>
                 <span class="lv-buttons" x-show="(open || path.length) && ! renaming && ! asking" @if (! $open && ! $path) x-cloak @endif>
                     @if ($has['update'])
-                        <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet lv-files-wide" x-show="! news?.gone" @disabled(! $may['update']) x-bind:aria-disabled="right.busy" x-on:click="startRename()">Rename</button>
+                        <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet lv-files-beside" x-show="! news?.gone" @disabled(! $may['update']) x-bind:aria-disabled="right.busy" x-on:click="startRename()">Rename</button>
                     @endif
                     @if ($may['read'])
-                        <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet lv-files-wide" x-show="open || may.pack" @if (! $open && ! $may['pack']) x-cloak @endif x-bind:aria-disabled="right.busy" x-on:click="download()">Download</button>
+                        <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet lv-files-beside" x-show="open || may.pack" @if (! $open && ! $may['pack']) x-cloak @endif x-bind:aria-disabled="right.busy" x-on:click="download()">Download</button>
                     @endif
                     @if ($has['remove'])
-                        <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet lv-files-wide" x-show="! news?.gone" @disabled(! $may['remove']) x-bind:aria-disabled="right.busy" x-on:click="asking = 'delete'">Delete</button>
+                        <button type="button" class="lv-btn lv-btn-sm lv-btn-quiet lv-files-beside" x-show="! news?.gone" @disabled(! $may['remove']) x-bind:aria-disabled="right.busy" x-on:click="asking = 'delete'">Delete</button>
                     @endif
                     @if ($has['update'])
                         <button type="button" class="lv-btn lv-btn-sm lv-btn-main" x-ref="save" x-show="isText()" @if (! $open || $other) x-cloak @endif aria-disabled="true" x-bind:aria-disabled="! savable() || right.busy" x-on:click="save()">Save</button>
@@ -322,7 +325,7 @@
                 <div class="lv-editor-gutter" aria-hidden="true"><pre x-ref="gutter"></pre></div>
             </div>
 
-            {{-- On a phone, what is done to the open file or folder: under it, so its name has the head to itself. --}}
+            {{-- What is done to the open file or folder, where its panel is narrow: under it, so its name has the head to itself. --}}
             @if ($has['update'] || $may['read'] || $has['remove'])
                 <div class="lv-files-foot" x-show="(open || path.length) && ! renaming && ! asking" @if (! $open && ! $path) x-cloak @endif>
                     @if ($has['update'])

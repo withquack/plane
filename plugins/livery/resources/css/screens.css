@@ -1130,6 +1130,19 @@
         text-overflow: ellipsis;
         white-space: nowrap;
     }
+
+    /* A file's name and a folder's way take as many lines as they need, and their head grows with them. */
+    &:has(> h2.lv-mono) {
+        height: auto;
+        min-height: 3rem;
+        padding-block: 0.25rem calc(0.25rem - 1px);
+    }
+
+    & > h2.lv-mono {
+        overflow: visible;
+        overflow-wrap: anywhere;
+        white-space: normal;
+    }
 }
 
 /*
@@ -1244,7 +1257,11 @@ html:has(.lv-told-foot) {
     text-wrap: pretty;
 }
 
-/* A row of two lines, 56px with its hairline, which belongs to the row below and takes its pixel from that row's padding. */
+/*
+ * A row of two lines, 56px with its hairline, which belongs to the row below and takes its pixel from that row's padding.
+ * Nothing in it is cut short, nor in any other list's rows: what is longer than its column goes on under itself, inside a
+ * name that has no spaces too, and the row grows by its lines.
+ */
 .lv-row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -1252,12 +1269,10 @@ html:has(.lv-told-foot) {
     column-gap: 0.75rem;
     padding: 0.4375rem 1rem 0.5rem;
     border-top: 1px solid #393939;
+    overflow-wrap: anywhere;
 
     & > span:not(.lv-buttons, .lv-initial) > span {
         display: block;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
     }
 
     /* A quiet button shows no fill until pointed at, so its label is what stands 16px from the edge. */
@@ -2018,6 +2033,21 @@ select.lv-field {
     }
 }
 
+/* Under 375px a moment's time and the name have a line together in 12px alone, and at 320px nearer the edges too. */
+@container (max-width: 8.19rem) {
+    .lv-figure-name {
+        column-gap: 0.25rem;
+        font-size: 0.75rem;
+        letter-spacing: 0;
+    }
+}
+
+@media (max-width: 21.99rem) {
+    .lv-figures > figure {
+        padding-inline: 0.75rem;
+    }
+}
+
 /* A stretch's times, where they fit beside the name: while it is dragged over, and beside Zoom out, which takes more. */
 .lv-figure-during {
     display: none;
@@ -2440,9 +2470,7 @@ select.lv-field {
 
         & > span {
             display: block;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
+            overflow-wrap: anywhere;
         }
     }
 }
@@ -2493,10 +2521,6 @@ select.lv-field {
 
 .lv-staff-mays {
     text-wrap: pretty;
-}
-
-.lv-person > span > span.lv-staff-mays {
-    white-space: normal;
 }
 
 .lv-staff-more {
@@ -2611,13 +2635,12 @@ select.lv-field {
     }
 }
 
-/* An invite: whom it was sent to, and under that, over as many lines as it takes, what it lets them do. */
+/* An invite: whom it was sent to, and under that what it lets them do. */
 .lv-row.lv-invite-row {
     padding-block: 0.6875rem 0.75rem;
 
     & > span > .lv-helper {
         text-wrap: pretty;
-        white-space: normal;
     }
 }
 
@@ -2644,10 +2667,6 @@ select.lv-field {
 /* On a phone its time is under what was done, as the two share no line there without both breaking. */
 .lv-act-row {
     grid-template-columns: 2rem minmax(0, 1fr);
-
-    & > span:nth-child(2) {
-        overflow-wrap: anywhere;
-    }
 
     & > .lv-helper {
         grid-column-start: 2;

@@ -8,7 +8,7 @@ export const bytes = (size) => {
         size /= 1024;
         step += 1;
     }
-    return `${step && size < 100 && size.toFixed(1) !== `${Math.round(size)}.0` ? size.toFixed(1) : Math.round(size)} ${units[step]}`;
+    return `${step && size < 100 && size.toFixed(1) !== `${Math.round(size)}.0` ? size.toFixed(1) : Math.round(size).toLocaleString('en-US')} ${units[step]}`;
 };
 
 export const counted = (count, one, many = `${one}s`) => `${count.toLocaleString('en-US')} ${count === 1 ? one : many}`;

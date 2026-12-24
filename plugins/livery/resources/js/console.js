@@ -522,7 +522,7 @@ const inUnits = (value, size, units, most) => {
         step++;
     }
     const digits = step === 0 || amount >= most || Number.isInteger(Math.round(amount * 10) / 10) ? 0 : 1;
-    return `${amount.toFixed(digits)}\u00a0${units[step]}`;
+    return `${digits ? amount.toFixed(digits) : Math.round(amount).toLocaleString('en-US')}\u00a0${units[step]}`;
 };
 const bytes = (value) => inUnits(value, 1024, ['B', 'KiB', 'MiB', 'GiB', 'TiB'], 100);
 const speed = (value) => inUnits(value, 1000, ['bps', 'kbps', 'Mbps', 'Gbps'], 10);
@@ -530,8 +530,9 @@ const ofLimit = (value, limit) => `${value ? bytes(value) : '0'}${limit ? ` of $
 /** "33.1 of 36 GiB", as the panel has it (Storage::said): never all of it while some is left, nor more than there is. */
 const inUse = (used, limit) => {
     const [size, unit] = bytes(limit).split('\u00a0');
+    const all = Number(size.replace(',', ''));
     const amount = used / 1024 ** ['B', 'KiB', 'MiB', 'GiB', 'TiB'].indexOf(unit);
-    return `${Math.round(10 * Math.min(amount, used > limit ? size : size - 0.1)) / 10} of ${size}\u00a0${unit}`;
+    return `${Math.round(10 * Math.min(amount, used > limit ? all : all - 0.1)) / 10} of ${size}\u00a0${unit}`;
 };
 
 /**

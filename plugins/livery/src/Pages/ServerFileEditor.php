@@ -23,7 +23,13 @@ class ServerFileEditor extends ServerFiles
         $entry = collect($this->first['entries'] ?? [])->first(fn (array $entry) => $entry['name'] === $name);
 
         if ($entry && $entry['kind'] !== 'folder') {
-            $this->first['open'] = $entry + ['dir' => $steps] + ($entry['kind'] === 'text' ? $this->read($this->path . "/$name") : []);
+            // As it is read it may turn out to be something else than text, or not to be there any more.
+            $read = $entry['kind'] === 'text' ? $this->read(self::clean("$this->path/$name")) : [];
+            if (isset($read['trouble'])) {
+                $this->first['missing'] = $read['trouble'];
+            } else {
+                $this->first['open'] = $read + $entry + ['dir' => $steps];
+            }
         } elseif (isset($this->first['entries']) && $name !== '') {
             $this->first['missing'] = "$name is not there any more.";
         }

@@ -498,7 +498,7 @@ class ServerFiles extends ListFiles
         return [];
     }
 
-    /** "158 B", "1.2 KiB", "214 MiB", "20 GiB": binary units, three figures at most. */
+    /** "158 B", "1.2 KiB", "214 MiB", "20 GiB": binary units, three figures at most, or four, "1,023 KiB", just under the next. */
     public static function bytes(int $bytes): string
     {
         $units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
@@ -510,7 +510,7 @@ class ServerFiles extends ListFiles
             $step++;
         }
 
-        return ($step === 0 ? (string) $bytes : number_format($value, $value < 100 && round($value, 1) !== round($value) ? 1 : 0)) . ' ' . $units[$step];
+        return number_format($value, $value < 100 && round($value, 1) !== round($value) ? 1 : 0) . ' ' . $units[$step];
     }
 
     /** As the drawing writes times: "Today, 01:19", "Yesterday, 04:00", "Saturday, 18:20", "November 12", or "November 12, 21:44" for what is told to the minute however long ago. */

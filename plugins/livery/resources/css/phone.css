@@ -117,6 +117,10 @@
             font-size: 1rem;
             line-height: 1.5rem;
         }
+
+        &:has(> h2.lv-mono) {
+            min-height: 3.5rem;
+        }
     }
 
     /* A row: its name in 16px and the line under it in 14px, 64px tall with the two. */
@@ -133,6 +137,16 @@
     .lv-panel-head + .lv-row,
     .lv-panel-head + .lv-went + .lv-row {
         padding-top: 0.625rem;
+    }
+
+    /* One with two buttons has them under its words, which would have a few letters a line beside them. */
+    .lv-row-two {
+        grid-template-columns: minmax(0, 1fr);
+        row-gap: 0.25rem;
+
+        & > .lv-buttons:last-child {
+            margin-inline: -0.75rem 0;
+        }
     }
 
     /* One that opens, in its list's place, says so: there is no pointer to light it. */

@@ -62,7 +62,7 @@ final class NewServer
     /** The first line of its console: "Setting up Creative Flock at 01:28:20: Fabric for Minecraft 1.21.1, with 6 GiB of memory and 54 GiB of storage". */
     public static function began(Server $server): string
     {
-        $size = fn (int $mebibytes) => $mebibytes % 1024 === 0 ? intdiv($mebibytes, 1024) . ' GiB' : "$mebibytes MiB";
+        $size = fn (int $mebibytes) => $mebibytes % 1024 === 0 ? intdiv($mebibytes, 1024) . ' GiB' : number_format($mebibytes) . ' MiB';
         $holds = implode(' and ', array_filter([
             $server->memory > 0 ? $size((int) $server->memory) . ' of memory' : null,
             $server->disk > 0 ? $size((int) $server->disk) . ' of storage' : null,

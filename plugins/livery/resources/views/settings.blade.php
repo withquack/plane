@@ -10,7 +10,7 @@
 
     $answer = fn (string $part) => $said[$part] ?? ['', false];
     $fault = fn (string $field) => is_string($faults[$field] ?? '') ? ($faults[$field] ?? '') : '';
-    $size = fn (int $mebibytes) => $mebibytes > 0 ? ($mebibytes % 1024 === 0 ? intdiv($mebibytes, 1024) . ' GiB' : $mebibytes . ' MiB') : 'Unlimited';
+    $size = fn (int $mebibytes) => $mebibytes > 0 ? ($mebibytes % 1024 === 0 ? intdiv($mebibytes, 1024) . ' GiB' : number_format($mebibytes) . ' MiB') : 'Unlimited';
     $software = Game::software($server);
     $minecraft = str_starts_with(Game::name($server), 'Minecraft: ');
     $backs = (bool) $server->backup_limit;
@@ -261,7 +261,7 @@
                         <span class="lv-helper">{{ $databases->count() }} of {{ max($databases->count(), (int) $server->database_limit) }}</span>
                     </div>
                     @forelse ($databases as $one)
-                        <div class="lv-row" wire:key="database-{{ $one->id }}">
+                        <div class="lv-row lv-row-two" wire:key="database-{{ $one->id }}">
                             <span>
                                 <span class="lv-mono">{{ $one->database }}</span>
                                 <span class="lv-helper">At {{ $one->address() }}, for {{ $one->username }}</span>
