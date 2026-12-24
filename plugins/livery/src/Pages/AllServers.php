@@ -3,7 +3,6 @@
 namespace QuackHost\Livery\Pages;
 
 use App\Enums\ContainerStatus;
-use App\Filament\Server\Pages\Console;
 use App\Models\Server;
 use Filament\Pages\Page;
 use Illuminate\Contracts\View\View;
@@ -102,7 +101,7 @@ class AllServers extends Page
                 return [
                     'id' => $server->id,
                     'name' => $server->name,
-                    'url' => Console::getUrl(panel: 'server', tenant: $server),
+                    'url' => Standing::home($server),
                     'word' => $word,
                     'color' => $color,
                     'tags' => $bill->last?->closing() ? [] : $bill->tags,

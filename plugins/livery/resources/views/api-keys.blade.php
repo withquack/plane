@@ -56,7 +56,7 @@
                     @endif
                 </div>
             @empty
-                <p class="lv-keys-none lv-secondary">{{ $gone ?: 'None yet. A key lets a Discord bot, a script or anything else you write do what you do here: start a server, send it a command, take a backup.' }}</p>
+                <p class="lv-keys-none lv-secondary">{{ $gone ?: ($closed ? 'None yet.' : 'None yet. A key lets a Discord bot, a script or anything else you write do what you do here: start a server, send it a command, take a backup.') }}</p>
             @endforelse
             <p class="lv-panel-line lv-panel-end">How to use one is in QuackVault: <a class="lv-link" href="https://vault.quack.host/quackplane/api/">Using the QuackPlane API</a>. Every request there is: <a class="lv-link" href="{{ ApiRequests::getUrl(panel: 'app') }}" wire:navigate.hover>What an API key can ask</a>.</p>
         </section>
@@ -73,7 +73,9 @@
                     <button type="button" class="lv-btn lv-btn-quiet" x-on:click="made = null">Done</button>
                 </p>
             </div>
-            @if (!$most || $keys->count() < $most)
+            @if ($closed)
+                <p class="lv-keys-none lv-secondary" wire:key="closed" x-show="! made">QuackHost closed on {{ $closed }}, so there is nothing left for a key to do, and none can be made.</p>
+            @elseif (!$most || $keys->count() < $most)
                 <form class="lv-panel-body" novalidate wire:submit="makeKey" wire:key="make" x-show="! made">
                     <p class="lv-secondary">A key can do all that you can, on every server {{ $everyones ? "here, everyone's" : 'in your list' }}, and so can whoever has it. Keep it out of what you share, such as code on GitHub.</p>
                     <div>

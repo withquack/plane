@@ -1,12 +1,17 @@
 {{-- While QuackHost closes, over the list of servers (Pages/ServerList), as the drawing's: until when the reader's run, and a
      backup of each to take along, with the way to them. One that ends sooner, or doesn't run, says when by itself. To someone
-     with none of their own, until when the servers here run. --}}
+     with none of their own, until when the servers here run. Once it has closed, that their backups are all that is left. --}}
 @php($names = array_column($runs, 0))
 @php($all = count($runs) === $own)
 @php($many = count($runs) > 1)
 <section class="lv-notice lv-notice-warning" role="status" wire:key="closing">
-    <h2>QuackHost closes on {{ $day->day() }}</h2>
-    @if ($own)
+    <h2>QuackHost {{ $day->over ? 'closed' : 'closes' }} on {{ $day->day() }}</h2>
+    @if ($day->over && $ended)
+        <p>
+            {{ $day->says }} {{ $ended > 1 ? 'Your servers were backed up as they ended. Open one' : 'Your server was backed up as it ended. Open it' }}
+            to download its backups, by {{ $day->kept() }}, when they are deleted, which can't be undone.
+        </p>
+    @elseif ($own)
         <p>
             {{ $day->says }}
             @if ($runs)

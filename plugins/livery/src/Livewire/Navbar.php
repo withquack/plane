@@ -36,7 +36,8 @@ use QuackHost\Livery\Standing;
  * themselves say. A page anyone may open, such as an invite's (InvitePage), has the ways out alone, and Log in where the
  * account is. What is set once, the software, the ports, the databases, shares Settings, and who did what is on
  * Staff, so Pelican's pages for those have no place of their own here (LEFT_OUT). A suspended server keeps four of them,
- * and so does one that has ended (Standing); one being set up keeps the console and Settings.
+ * and so does one that has ended (Standing), or its backups alone once QuackHost has closed; one being set up keeps the
+ * console and Settings.
  */
 class Navbar extends Component implements HasActions, HasSchemas
 {
@@ -93,6 +94,13 @@ class Navbar extends Component implements HasActions, HasSchemas
         return Filament::getCurrentPanel()?->getId() === 'server' ? min(9, $this->screens()->count()) : 0;
     }
 
+    /** The one there is, where there is no more, as that line says it: "backups". */
+    #[Unexposed]
+    public function keyed(): string
+    {
+        return $this->screens()->count() === 1 ? mb_strtolower($this->screens()->first()['label']) : 'screens';
+    }
+
     /** @return Collection<int, array{label: string, url: string, current: bool}> */
     private function screens(): Collection
     {
@@ -119,7 +127,7 @@ class Navbar extends Component implements HasActions, HasSchemas
 
         $current = self::UNDER[$this->here][1] ?? [$this->here];
         $server = Filament::getTenant();
-        $standing = Standing::of($server) !== null;
+        $standing = Standing::of($server);
         $waits = $server instanceof Server ? Notes::of($server) : [];
 
         // Pelican takes these two away from a server it holds, for whatever reason: a page in their place may stay open.
@@ -136,7 +144,7 @@ class Navbar extends Component implements HasActions, HasSchemas
 
         return $items
             ->map(fn (NavigationItem $item) => ['screen' => self::screenOf((string) $item->getUrl()), 'item' => $item])
-            ->reject(fn (array $item) => $item['screen'] === '' || in_array($item['screen'], self::LEFT_OUT, true) || ($standing && !in_array($item['screen'], Standing::SCREENS, true)))
+            ->reject(fn (array $item) => $item['screen'] === '' || in_array($item['screen'], self::LEFT_OUT, true) || ($standing && !in_array($item['screen'], $standing->screens, true)))
             ->map(fn (array $item) => ['screen' => $item['screen'], 'label' => $item['item']->getLabel(), 'url' => $item['item']->getUrl(),
                 'note' => $waits[$item['screen']] ?? (in_array($item['screen'], self::NOTED, true) ? (string) $item['item']->getBadge() : '')])
             // Filament asks Pelican's own page who may open it, which lets everyone into Settings; ours has the say.

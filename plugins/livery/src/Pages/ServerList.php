@@ -6,7 +6,6 @@ use App\Enums\ContainerStatus;
 use App\Enums\ServerResourceType;
 use App\Enums\ServerState;
 use App\Filament\App\Resources\Servers\Pages\ListServers;
-use App\Filament\Server\Pages\Console;
 use App\Filament\Server\Resources\Backups\Pages\ListBackups;
 use App\Models\Server;
 use App\Models\Subuser;
@@ -112,11 +111,12 @@ class ServerList extends ListServers
 
     /**
      * While QuackHost closes, over the list: until when the reader's servers run, and that a backup is to be downloaded, of each
-     * that runs until then. One that ends sooner, or doesn't run, says when by itself.
+     * that runs until then. One that ends sooner, or doesn't run, says when by itself. Once it has closed: how many of the
+     * reader's ended with it, whose backups are all that is left.
      *
      * @param  Collection<int, Server>  $servers
      * @param  Collection<int, Bill>  $bills
-     * @return ?array{day: LastDay, own: int, runs: array{0: string, 1: string}[]} each by its name, with where its backups are
+     * @return ?array{day: LastDay, own: int, runs: array{0: string, 1: string}[], ended: int} each by its name, with where its backups are
      */
     private function closing(Collection $servers, Collection $bills): ?array
     {
@@ -127,7 +127,8 @@ class ServerList extends ListServers
         $own = $servers->where('owner_id', user()?->id);
         $run = $own->filter(fn (Server $server) => !$server->isSuspended() && $bills[$server->id]->last?->closing());
 
-        return ['day' => $day, 'own' => $own->count(), 'runs' => $run->map(fn (Server $server) => [$server->name, ListBackups::getUrl(panel: 'server', tenant: $server)])->values()->all()];
+        return ['day' => $day, 'own' => $own->count(), 'runs' => $run->map(fn (Server $server) => [$server->name, ListBackups::getUrl(panel: 'server', tenant: $server)])->values()->all(),
+            'ended' => $own->filter(fn (Server $server) => Standing::of($server)?->closed)->count()];
     }
 
     /** What an invite has just let someone do: on whose server, in its email's words. @return array{server: string, owner: string, lets: string}|null */
@@ -176,7 +177,7 @@ class ServerList extends ListServers
             return [
                 'id' => $server->id,
                 'name' => $server->name,
-                'url' => Console::getUrl(panel: 'server', tenant: $server),
+                'url' => Standing::home($server),
                 'word' => $word,
                 'color' => $color,
                 'tags' => $bills[$server->id]->tags,
@@ -185,7 +186,7 @@ class ServerList extends ListServers
                 // One that is suspended or has ended changes with a day, not by itself: all there is to say of it is said.
                 'standing' => $standing !== null,
                 'owner' => $names[$server->owner_id] ?? null,
-                'asking' => $players['asking'],
+                'asking' => $standing ? 0 : $players['asking'],
                 'newer' => $newer === null || $newer->stays ? null : $newer->short(yet: ' yet'),
                 'needs' => Login::of($server, $status)?->to,
                 'slow' => $runs && Ticks::slow($server),

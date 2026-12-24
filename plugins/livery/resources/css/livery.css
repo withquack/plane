@@ -858,6 +858,17 @@ html {
         width: 100%;
         margin-top: 1.5rem;
     }
+
+    /* One that is answered beside it, as nothing else opens by it. */
+    & > .lv-act {
+        margin-top: 1.5rem;
+
+        @media (max-width: 41.99rem) {
+            & > .lv-btn {
+                width: 100%;
+            }
+        }
+    }
 }
 
 .lv-notice-error {

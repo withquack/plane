@@ -108,7 +108,7 @@ class ServerFiles extends ListFiles
     {
         $server = Filament::getTenant();
 
-        return Standing::of($server) ? (bool) user()?->can(SubuserPermission::FileRead, $server) : FileResource::canAccess();
+        return Standing::of($server) ? Standing::keeps($server, 'files') && user()?->can(SubuserPermission::FileRead, $server) : FileResource::canAccess();
     }
 
     #[Unexposed]

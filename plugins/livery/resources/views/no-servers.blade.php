@@ -4,7 +4,14 @@
     <div>
         <div class="lv-moment-words">
             @if ($closing)
-                <p class="lv-moment-text">No servers. QuackHost closes on {{ $closing['day']->day() }}, so none can be ordered.</p>
+                <p class="lv-moment-text">
+                    No servers.
+                    @if ($closing['day']->over)
+                        QuackHost closed on {{ $closing['day']->day() }}. What was on one, its owner can download until {{ $closing['day']->kept() }}.
+                    @else
+                        QuackHost closes on {{ $closing['day']->day() }}, so none can be ordered.
+                    @endif
+                </p>
             @else
                 <p class="lv-moment-text">No servers yet. One is set up in under two minutes after it is ordered, and stands here when it is ready.</p>
                 <a href="https://quack.host/pricing/" class="lv-button">Order a server</a>

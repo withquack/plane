@@ -12,6 +12,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Locked;
+use QuackHost\Livery\Bill;
 use QuackHost\Livery\Email;
 use QuackHost\Livery\Keys;
 use QuackHost\Livery\Power;
@@ -85,6 +86,10 @@ class ApiKeys extends Page
     public function makeKey(): void
     {
         $this->quiet();
+        // One left open since before says why as it is drawn anew.
+        if (Bill::closes()?->over) {
+            return;
+        }
         $name = trim(mb_substr(Email::name($this->name), 0, self::NAME));
         $this->nameFault = $name === '' ? 'Write what the key is for, such as Discord bot.' : '';
         ['from' => $from, 'fault' => $this->fromFault] = Keys::addresses($this->from, (string) request()->ip());
@@ -228,6 +233,8 @@ class ApiKeys extends Page
             'most' => (int) config('panel.api.key_limit'),
             'gone' => $keys->isEmpty() ? Keys::gone(user()) : '',
             'everyones' => Whose::reach()['all'],
+            // The day QuackHost closed on, once it has: there is nothing left for a key to do then.
+            'closed' => ($closes = Bill::closes())?->over ? $closes->day() : null,
         ];
     }
 

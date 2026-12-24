@@ -136,7 +136,7 @@
             </div>
         </div>
     @endif
-    <p class="lv-menu-keys">Keys: <kbd>0</kbd> your servers, @if (method_exists($this, 'keys') && $keys = $this->keys())<kbd>1</kbd> to <kbd>{{ $keys }}</kbd> this server's screens, @endif<kbd>L</kbd> this menu</p>
+    <p class="lv-menu-keys">Keys: <kbd>0</kbd> your servers, @if (method_exists($this, 'keys') && $keys = $this->keys())<kbd>1</kbd> @if ($keys > 1)to <kbd>{{ $keys }}</kbd> @endif this server's {{ $this->keyed() }}, @endif<kbd>L</kbd> this menu</p>
 
     @if (filament()->hasDarkMode() && (! filament()->isDarkModeForced()) && filament()->hasThemeSwitcher())
         <x-filament::dropdown.list>

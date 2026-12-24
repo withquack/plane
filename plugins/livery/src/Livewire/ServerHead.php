@@ -6,7 +6,6 @@ use App\Enums\ContainerStatus;
 use App\Enums\ServerState;
 use App\Enums\SubuserPermission;
 use App\Facades\Activity;
-use App\Filament\Server\Pages\Console;
 use App\Filament\Server\Pages\Settings;
 use App\Filament\Server\Resources\Backups\Pages\ListBackups;
 use App\Filament\Server\Resources\Files\Pages\ListFiles;
@@ -276,7 +275,7 @@ class ServerHead extends Component
         }
 
         if (!self::keeps($this->server, $this->screen())) {
-            $this->redirect(Console::getUrl(tenant: $this->server), navigate: true);
+            $this->redirect(Standing::home($this->server), navigate: true);
         } elseif (Standing::word($this->server) !== $this->standing) {
             // Every part of the page is another now. The browser has the address: Files writes it as folders are opened.
             $this->js('window.Livery.again()');
@@ -362,14 +361,19 @@ class ServerHead extends Component
         return explode('.', $this->route)[3] ?? '';
     }
 
-    /** Whether a screen stays open as the server is now, by the word in its address: its console always does. */
+    /** Whether a screen stays open as the server is now, by the word in its address: its console always does, while its machine is there. */
     public static function keeps(Server $server, string $screen): bool
     {
+        if (!$server->isInConflictState()) {
+            return true;
+        }
+        if (Standing::of($server) && !Standing::keeps($server, 'console')) {
+            return Standing::keeps($server, $screen);
+        }
         $open = self::$open[$screen] ?? [];
 
-        return $screen === 'console' || !$server->isInConflictState()
-            || ($open instanceof Closure ? $open($server) : in_array($server->status, Arr::wrap($open), true))
-            || (Standing::of($server) && in_array($screen, Standing::SCREENS, true));
+        return $screen === 'console' || Standing::keeps($server, $screen)
+            || ($open instanceof Closure ? $open($server) : in_array($server->status, Arr::wrap($open), true));
     }
 
     /** By its button, or by what put right what was in its way (Mending). */

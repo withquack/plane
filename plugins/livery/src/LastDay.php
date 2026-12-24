@@ -13,13 +13,15 @@ final class LastDay
 {
     /**
      * @param  ?string  $why  "canceled" by its owner, over its "price", or as QuackHost is "closed"; nothing for a reader who isn't told
-     * @param  ?string  $says  why QuackHost closes, in a sentence
+     * @param  ?string  $says  why QuackHost closes, or has, in a sentence
+     * @param  bool  $over  whether that day has come for the servers here: QuackHost has closed
      */
     public function __construct(
         public readonly Carbon $on,
         public readonly Carbon $until,
         public readonly ?string $why = null,
         public readonly ?string $says = null,
+        public readonly bool $over = false,
     ) {}
 
     /** "December 12". */

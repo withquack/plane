@@ -114,8 +114,11 @@
         </ul>
         @if (! $closing)
             <p class="lv-servers-foot">Servers are ordered in the <a class="lv-link" href="{{ \QuackHost\Livery\Portal::url() }}">Client Portal</a>.</p>
-        @elseif ($closing['own'])
+        @elseif ($closing['own'] && ! $closing['day']->over)
             <p class="lv-servers-foot">What is left to pay, and how to end a server sooner, is in the <a class="lv-link" href="{{ \QuackHost\Livery\Portal::url() }}">Client Portal</a>.</p>
         @endif
+    @endif
+    @if ($closing && $closing['day']->over)
+        <p class="lv-servers-foot">Invoices are in the <a class="lv-link" href="{{ \QuackHost\Livery\Portal::url() }}">Client Portal</a> until {{ $closing['day']->kept() }}.</p>
     @endif
 </x-filament-panels::page>

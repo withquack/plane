@@ -25,7 +25,8 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
  *
  * Pelican knows only the first, keeps the second as the same, and closes every screen of either but its console. Here
  * four stay (SCREENS), and the address of any other leads to the console, as it does while a server is set up, restored
- * or moved (ServerHead): it is no page that isn't there, which is what Pelican's refusal reads as.
+ * or moved (ServerHead): it is no page that isn't there, which is what Pelican's refusal reads as. Once QuackHost has closed,
+ * the machines are given back with every file on them, and Backups is the one screen a server has left.
  *
  * Why it is suspended and that it has ended, whoever bills for it knows: a plugin tells it (Standing::from). Without
  * one, a suspended server is that and no more. What its bill sets for one that runs is Bill's.
@@ -52,6 +53,8 @@ final class Standing
      * @param  ?string  $foot  what its console says where commands went
      * @param  bool  $told  its owner knows why, so its staff may ask them
      * @param  bool  $soon  it may be back any moment
+     * @param  string[]  $screens  those that stay, by the word in their address: any other leads to the first
+     * @param  bool  $closed  it ended as QuackHost closed, and was backed up as it did
      */
     public function __construct(
         public readonly bool $ended = false,
@@ -66,6 +69,8 @@ final class Standing
         public readonly ?string $foot = null,
         public readonly bool $told = false,
         public readonly bool $soon = false,
+        public readonly array $screens = self::SCREENS,
+        public readonly bool $closed = false,
     ) {}
 
     /** @param Closure(Server): ?self $tell what is known of a suspended server, for whoever is logged in */
@@ -82,6 +87,20 @@ final class Standing
         }
 
         return (self::$tell ? (self::$tell)($server) : null) ?? new self();
+    }
+
+    /** Whether a screen of a server that is neither running nor its owner's to start stays, by the word in its address. */
+    public static function keeps(Server $server, string $screen): bool
+    {
+        return in_array($screen, self::of($server)?->screens ?? [], true);
+    }
+
+    /** Where a server's name leads: to its console, or to its backups where that is all there is. */
+    public static function home(Server $server): string
+    {
+        $first = self::of($server)?->screens[0] === 'backups' ? ListBackups::class : Console::class;
+
+        return $first::getUrl(panel: 'server', tenant: $server);
     }
 
     /** A mark of all there is to say of it, or '', as a page keeps it, to see when that is no longer so. */
@@ -168,7 +187,7 @@ final class Standing
 
             // "server/fa18324b/files/edit/eula.txt" is Files'. One with no word for a screen leads to the console itself.
             if (!ServerHead::keeps($server, explode('/', trim($path, '/'))[2] ?? 'console')) {
-                throw new HttpResponseException(redirect(Console::getUrl(panel: 'server', tenant: $server)));
+                throw new HttpResponseException(redirect(self::home($server)));
             }
         });
     }
