@@ -967,7 +967,7 @@ const files = () => {
         settled({ running }) {
             this.storage.down = !running;
             if (this.mended) this.mended = running ? 'The server is running.' : '';
-            if (!running) setTimeout(() => this.$wire.changed().then((said) => this.settle(said), () => {}), READ);
+            if (!running) setTimeout(() => quietly.off.signal.aborted || this.$wire.changed().then((said) => this.settle(said), () => {}), READ);
         },
 
         /** The open file by its way from the top. */
