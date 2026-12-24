@@ -147,7 +147,7 @@ class ApiKeys extends Page
             return;
         }
 
-        $next = ServerStaff::after($id, $keys);
+        $next = ServerStaff::after($id, $keys->modelKeys());
         $key->delete();
         Activity::event('user:api-key.delete')->actor(user())->subject(user(), $key)->property('identifier', $key->identifier)->log();
         $this->isGone($id, 'Deleted “' . Keys::name($key) . "” at {$this->now()}", "[data-key='$next']");

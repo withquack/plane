@@ -46,6 +46,13 @@
         color: GrayText !important;
     }
 
+    /* Under what is said in its place while it is sent (components/again.blade.php). */
+    button.lv-again-under[aria-disabled]:not([aria-current]) {
+        forced-color-adjust: none;
+        color: transparent !important;
+        outline-color: CanvasText;
+    }
+
     /* What is chosen, with the quieter words in it, and the screen its reader is on. */
     [aria-current]:not([aria-current="false"]),
     [aria-selected="true"],

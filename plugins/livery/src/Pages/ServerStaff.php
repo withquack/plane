@@ -15,7 +15,6 @@ use App\Services\Subusers\SubuserUpdateService;
 use Filament\Facades\Filament;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Locked;
@@ -33,11 +32,16 @@ use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
  * window; a change holds as soon as it is made. Someone may have some of what a column covers, given before it was one,
  * or over the API: its box then says so, and pressing it gives the rest. What no column covers is left as it is.
  *
- * Someone invited is sent an email, and is on the staff once they take it up (Invite). Until then their invite waits here,
- * where it can be canceled. Under it, Activity: who did what to the server and when, newest first, here with the people it
- * is about. What QuackPlane does by itself, such as the nightly backup, is not in it. What the others do while the page is
- * open is counted in its head, with Show, and moves no row until that is pressed (components/came.blade.php). LiveryProvider
- * puts this in Pelican's Users page's place.
+ * Someone invited is sent an email, and is on the staff once they take it up (Invite). They have a row among the others from
+ * the moment it is sent, by the address it went to, with what they may do once they have joined ticked there, to change
+ * before they have. As they join the row is theirs, where it is, so whoever waits for a friend sees it happen, and nothing on
+ * the page moves for it (look). An invite that nobody took up in its days keeps its row too. Either can be sent again from
+ * there, or by the form, and what is sent twice leads to the same place. The list tells nobody who has an account here.
+ *
+ * Under it, Activity: who did what to the server and when, newest first, here with the people it is about. What QuackPlane
+ * does by itself, such as the nightly backup, is not in it. What the others do while the page is open is counted in its head,
+ * with Show, and moves no row until that is pressed (components/came.blade.php). LiveryProvider puts this in Pelican's Users
+ * page's place.
  */
 class ServerStaff extends ListSubusers
 {
@@ -62,12 +66,26 @@ class ServerStaff extends ListSubusers
     #[Locked]
     public int $news = 0;
 
+    /**
+     * The rows as they stand, each by whose it is (row), and what it was last drawn as: "on", "invited" or "ended". A row has
+     * its place for as long as the page is open, also as whoever was invited joins.
+     *
+     * @var array<string, string>
+     */
     #[Locked]
-    public ?int $removing = null;
+    public array $rows = [];
+
+    /** Whom to remove, asked in their row. */
+    #[Locked]
+    public ?string $removing = null;
 
     /** What was last done to the people, in their head until something else is pressed there. */
     #[Locked]
     public string $saved = '';
+
+    /** @var array{}|array{row: string, said: string, refused: bool} whose invite was sent again from its row, and what came of that, there as long */
+    #[Locked]
+    public array $again = [];
 
     /** What is wrong with the address, until it is written in again. */
     public string $fault = '';
@@ -76,9 +94,8 @@ class ServerStaff extends ListSubusers
     #[Locked]
     public array $answer = ['', false];
 
-    /** @var array{0: string, 1: bool} what came of Cancel invite, over those that wait: the same */
-    #[Locked]
-    public array $canceled = ['', false];
+    /** Whether the page is arranged anew, as its reader has done something here, so that whoever is new has a row too. */
+    private bool $anew = false;
 
     /**
      * What a person may be let do, each with the permissions of Pelican's it stands for, and in a word or two, for a
@@ -103,50 +120,97 @@ class ServerStaff extends ListSubusers
         ]);
     }
 
-    public function toggle(int $id, string $permission, bool $on): void
+    public function mount(): void
     {
-        $this->allow(SubuserPermission::UserUpdate);
-        $of = self::permissions()[$permission]['of'] ?? abort(422);
-        $member = $this->member($id);
+        parent::mount();
+        $this->arrange();
+    }
 
-        $kept = array_diff($member->permissions ?? [], $of);
-        app(SubuserUpdateService::class)->handle($member, $this->server(), [...$kept, ...($on ? $of : []), SubuserPermission::WebsocketConnect->value]);
+    /** One thing that someone may do, or may once they have joined. */
+    public function toggle(string $row, string $permission, bool $on): void
+    {
+        $mate = $this->mates()[$row] ?? null;
+        $this->allow($mate instanceof Invite ? SubuserPermission::UserCreate : SubuserPermission::UserUpdate);
+        $of = self::permissions()[$permission]['of'] ?? abort(422);
+        $this->hush();
+        if ($mate === null) {
+            $this->isGone($row);
+
+            return;
+        }
+
+        $may = [...array_diff($mate->permissions ?? [], $of), ...($on ? $of : [])];
+        if ($mate instanceof Invite) {
+            abort_unless($this->hasAll($of), 403);
+            $mate->let($may);
+        } else {
+            $this->notSelf($mate);
+            app(SubuserUpdateService::class)->handle($mate, $this->server(), [...$may, SubuserPermission::WebsocketConnect->value]);
+        }
         $this->arrange();
         $this->saved = 'Saved at ' . $this->now();
     }
 
-    /** Whether to remove someone, asked in their row; with nobody, it isn't asked any more, as once another's boxes are opened. */
-    public function askRemove(?int $id): void
+    /** Something else is pressed in the list: what the last press there came to is said no more, and nothing is asked. */
+    public function hush(): void
     {
-        $this->saved = '';
-        $this->removing = null;
-        if ($id !== null) {
-            $this->allow(SubuserPermission::UserDelete);
-            $this->removing = $this->member($id)->id;
+        $this->reset('removing', 'saved', 'again');
+    }
+
+    /** Whether to remove someone, asked in their row. */
+    public function askRemove(string $row): void
+    {
+        $this->allow(SubuserPermission::UserDelete);
+        $this->hush();
+        if ($member = $this->onStaff($row)) {
+            $this->notSelf($member);
+            $this->removing = $row;
         }
     }
 
     public function remove(): void
     {
         $this->allow(SubuserPermission::UserDelete);
-        if ($this->removing === null) {
-            return;
+        $row = $this->removing;
+        $this->hush();
+        if ($row !== null && $member = $this->onStaff($row)) {
+            app(SubuserDeletionService::class)->handle($member, $this->server());
+            $this->goes($row, 'Removed ' . People::name($member->user));
         }
-
-        $member = $this->member($this->removing);
-        $next = self::after($member->id, $this->members()->where('user_id', '!=', user()?->id));
-        app(SubuserDeletionService::class)->handle($member, $this->server());
-        $this->arrange();
-        $this->removing = null;
-        $this->saved = 'Removed ' . People::name($member->user) . " at {$this->now()}";
-        $this->dispatch('livery-goes-on', next: "[data-member='$next']", title: 'staff-title');
     }
 
+    /** An invite that waits is canceled, and one that ran out taken off the list. As either can be sent again, neither is asked about first. */
+    public function cancel(string $row): void
+    {
+        $this->allow(SubuserPermission::UserCreate);
+        $this->hush();
+        if ($invite = $this->invited($row)) {
+            $good = $invite->good();
+            $invite->cancel();
+            // Whose it was the head doesn't say, as an address can be long: Activity does.
+            $this->goes($row, $good ? 'Invite canceled' : 'Invite removed');
+        }
+    }
+
+    /** An invite sent again from its row, with what is ticked there. That is said where it was pressed, and has the focus that had. */
+    public function sendAgain(string $row): void
+    {
+        $this->allow(SubuserPermission::UserCreate);
+        $this->hush();
+        if ($invite = $this->invited($row)) {
+            $sent = $this->send($invite->email);
+            $refused = is_string($sent);
+            $this->again = ['row' => $row, 'said' => $refused ? $sent : "Sent at {$this->now()}", 'refused' => $refused];
+            $this->arrange();
+            $refused || $this->dispatch('livery-goes-on', next: "[data-again='$row']", title: 'staff-title');
+        }
+    }
+
+    /** From the form. One to an address that has an invite is that sent again, with what is ticked now, and nobody is sent off to cancel it first. */
     public function invite(): void
     {
         $this->allow(SubuserPermission::UserCreate);
-        $server = $this->server();
-        $this->answer = $this->canceled = ['', false];
+        $this->answer = ['', false];
         $email = Str::lower(trim($this->email));
         $this->fault = match (true) {
             $email === '' => 'Write the email address to send the invite to.',
@@ -157,81 +221,161 @@ class ServerStaff extends ListSubusers
             return;
         }
 
-        // One at a time, so an address asked for twice at once, as after no answer came, has one invite.
-        $refused = Cache::lock("livery.invite.$server->id", 30)->block(10, fn () => $this->send($email));
-        $this->answer = [$refused ?? "Invite sent to $email at {$this->now()}.", $refused !== null];
-        if ($refused === null) {
-            $this->email = '';
-            $this->arrange();
+        $this->hush();
+        $sent = $this->send($email, $this->grant);
+        if (is_string($sent)) {
+            $this->answer = [$sent, true];
+
+            return;
         }
+        $this->answer = ['Invite sent ' . ($sent->wasRecentlyCreated ? '' : 'again ') . "to $email at {$this->now()}.", false];
+        $this->email = '';
+        $this->arrange();
     }
 
-    /** The invite sent, or why it wasn't. */
-    private function send(string $email): ?string
+    /**
+     * The invite sent to an address, or sent again, or why it wasn't. One at a time, so an address asked for twice at once, as
+     * after no answer came, has one invite.
+     *
+     * @param  ?string[]  $grant  the boxes ticked for it, or none for one that is as its row has it
+     */
+    private function send(string $email, ?array $grant = null): Invite|string
+    {
+        $server = $this->server();
+
+        return Cache::lock("livery.invite.$server->id", 30)->block(10, function () use ($server, $email, $grant) {
+            if ($refused = $this->refused($email) ?? $this->tooMany()) {
+                return $refused;
+            }
+
+            // What its reader can't give isn't among the boxes, so of an invite that is there it stays as it is.
+            $invite = Invite::listed($server)->firstWhere('email', $email);
+            $may = $invite->permissions ?? [];
+            foreach ($grant === null ? [] : $this->mayGive() as $id => ['of' => $of]) {
+                $may = [...array_diff($may, $of), ...(in_array($id, $grant, true) ? $of : [])];
+            }
+            if (!$invite) {
+                return Invite::send($server, user(), $email, $may);
+            }
+            $invite->again(user(), $may);
+
+            return $invite;
+        });
+    }
+
+    /** Why nobody is sent an invite at an address, if so. */
+    private function refused(string $email): ?string
     {
         $server = $this->server();
         $there = Invite::userOf($email);
         if ($there?->id === $server->owner_id) {
-            return "$email is the owner's own address.";
+            return $there->is(user()) ? "$email is your own address." : "$email is the owner's own address.";
         }
         if ($there && Invite::isOn($server, $there->id)) {
             return People::name($there) . " is on the staff already, as $email.";
         }
-        if ($waiting = Invite::waiting($server)->firstWhere('email', $email)) {
-            return "$email has an invite already, sent " . Power::when($waiting->sent_at, 'today at ') . ', and good for ' . Invite::DAYS . ' days.';
-        }
 
+        return null;
+    }
+
+    /** Each that is sent counts, the same one again too: how long to wait, where they are many. */
+    private function tooMany(): ?string
+    {
         try {
-            ResourceLimit::SubuserCreate->hit($server);
+            ResourceLimit::SubuserCreate->hit($this->server());
         } catch (TooManyRequestsHttpException $exception) {
             $at = now(user()->timezone ?? 'UTC')->addSeconds((int) ($exception->getHeaders()['Retry-After'] ?? 60))->addMinute()->format('H:i');
 
             return "That is many invites in a short while. Try again at $at.";
         }
 
-        Invite::send($server, user(), $email, array_merge(...array_column(array_intersect_key(self::permissions(), array_flip($this->grant)), 'of')));
-
         return null;
-    }
-
-    public function cancel(int $id): void
-    {
-        $this->allow(SubuserPermission::UserCreate);
-        $this->answer = $this->canceled = ['', false];
-        $server = $this->server();
-        $waiting = Invite::waiting($server);
-        if ($invite = $waiting->find($id)) {
-            $next = self::after($id, $waiting);
-            $invite->cancel();
-            $this->arrange();
-            $this->canceled = ["Canceled the invite to $invite->email at {$this->now()}.", false];
-            $this->dispatch('livery-goes-on', next: "[data-invite='$next']", title: 'invites-title');
-        } elseif ($invite = Invite::query()->where('server_id', $server->id)->find($id)) {
-            // It was over before it could be, here or on another's screen: one who took it up has to be removed instead.
-            $on = $invite->taken_by !== null && Invite::isOn($server, $invite->taken_by);
-            $this->canceled = $on ? ["$invite->email has accepted it already, and is on the staff.", true] : ["The invite to $invite->email was over already.", false];
-        }
     }
 
     /**
      * Which of a list has the focus once one has gone from it: the next, or the last of those left.
      *
-     * @param  Collection<int, covariant Model>  $list
+     * @template TId of int|string
+     *
+     * @param  TId  $id
+     * @param  array<int, TId>  $ids
+     * @return ?TId
      */
-    public static function after(int $id, Collection $list): ?int
+    public static function after(int|string $id, array $ids): int|string|null
     {
-        $ids = $list->modelKeys();
         $at = (int) array_search($id, $ids, true);
 
         return $ids[$at + 1] ?? $ids[$at - 1] ?? null;
     }
 
-    /** How many have come to Activity since: none, where a press asked for with this has just arranged it. All else stays as it is. */
+    /** Whoever has this row, on the staff. Where nobody is any more, that is said, and the row goes. */
+    private function onStaff(string $row): ?Subuser
+    {
+        $mate = $this->mates()[$row] ?? null;
+        $mate instanceof Subuser || $this->isGone($row);
+
+        return $mate instanceof Subuser ? $mate : null;
+    }
+
+    /** The invite that has this row. Where it is over, that is said: whoever took it up has the row, and one that somebody else canceled goes from it. */
+    private function invited(string $row): ?Invite
+    {
+        $mate = $this->mates()[$row] ?? null;
+        if ($mate instanceof Subuser) {
+            // Of their row, the last button has the focus then (focus.js).
+            $this->arrange();
+            $this->saved = People::name($mate->user) . ' has joined already.';
+        } elseif ($mate === null) {
+            $this->isGone($row);
+        }
+
+        return $mate instanceof Invite ? $mate : null;
+    }
+
+    /** Off the list: its head says so, and the focus goes to the same button of whoever has the row's place now, or of the last. */
+    private function goes(string $row, string $said): void
+    {
+        $this->say("$said at {$this->now()}", $row);
+    }
+
+    /** Off it already, by somebody else or on another screen of its reader's. */
+    private function isGone(string $row): void
+    {
+        $this->say(match ($this->rows[$row] ?? '') {
+            'invited' => 'That invite was canceled already.',
+            'ended' => 'That invite was removed already.',
+            default => 'They were removed already.',
+        }, $row);
+    }
+
+    private function say(string $said, string $gone): void
+    {
+        $this->arrange();
+        $this->saved = $said;
+        $mayRemove = $this->may(SubuserPermission::UserDelete);
+        $self = self::row(user()->email);
+        $next = self::after($gone, array_keys(array_filter($this->rows, fn (string $is, string $row) => $row === $gone || $is !== 'on' || ($mayRemove && $row !== $self), ARRAY_FILTER_USE_BOTH)));
+        $this->dispatch('livery-goes-on', next: "[data-mate='$next']", title: 'staff-title');
+    }
+
+    /**
+     * Asked for every so often: how many have come to Activity since, none where a press asked for with this has just arranged
+     * it, and whether somebody who was invited has joined, whose row is theirs then. All else stays as it is.
+     */
     #[Renderless]
     public function look(): void
     {
-        $this->allow(SubuserPermission::ActivityRead);
-        $this->news = $this->upTo === null ? 0 : Acts::since($this->acts(), $this->upTo);
+        $this->news = $this->upTo === null || !$this->may(SubuserPermission::ActivityRead) ? 0 : Acts::since($this->acts(), $this->upTo);
+        $this->hasJoined() && $this->forceRender();
+    }
+
+    /** Where somebody else has gone from the list meanwhile, it waits with this for a press, as that moves the rest. */
+    private function hasJoined(): bool
+    {
+        $invited = array_filter($this->rows, fn (string $is) => $is !== 'on');
+        $mates = $invited ? $this->mates() : [];
+
+        return array_diff_key($this->rows, $mates) === [] && array_any(array_intersect_key($mates, $invited), fn (Subuser|Invite $mate) => $mate instanceof Subuser);
     }
 
     /** And those with it, from the top. */
@@ -242,10 +386,10 @@ class ServerStaff extends ListSubusers
         $this->dispatch('livery-go-to', id: 'activity-title');
     }
 
-    /** Activity as it is by now. What its reader does here is first there at once, and what the others did is with it. */
+    /** The page as it is by now. What its reader does here is first in Activity at once, and what the others did is with it, there and in the list. */
     private function arrange(): void
     {
-        [$this->upTo, $this->news] = [null, 0];
+        [$this->upTo, $this->news, $this->anew] = [null, 0, true];
     }
 
     /** Ten more of Activity. Once there are no more to ask for, the first of them has the focus the button had. */
@@ -263,30 +407,54 @@ class ServerStaff extends ListSubusers
     protected function getViewData(): array
     {
         $server = $this->server();
-        $can = fn (SubuserPermission $permission) => (bool) user()?->can($permission, $server);
 
-        $lines = $can(SubuserPermission::ActivityRead) ? Acts::lines($this->arranged(), $this->shown) : null;
+        $lines = $this->may(SubuserPermission::ActivityRead) ? Acts::lines($this->arranged(), $this->shown) : null;
         // How many files each of those shown is, by its row.
         $files = $lines === null ? null : array_column(array_slice($lines, 0, $this->shown), 'files', 'id');
         $acts = $files === null ? null : $this->acts()->whereKey(array_keys($files))->get();
 
-        $members = $this->members();
+        $mates = $this->inPlace();
+        $this->rows = array_map(fn (Subuser|Invite $mate) => match (true) {
+            $mate instanceof Subuser => 'on',
+            $mate->good() => 'invited',
+            default => 'ended',
+        }, $mates);
         // What everyone on the page is called, in one query.
-        $names = People::names([$server->user, ...$members->pluck('user'), ...($acts?->pluck('actor')->filter(fn ($actor) => $actor instanceof User) ?? [])]);
+        $names = People::names([
+            $server->user,
+            ...array_map(fn (Subuser|Invite $mate) => $mate instanceof Subuser ? $mate->user : null, array_values($mates)),
+            ...($acts?->pluck('actor')->filter(fn ($actor) => $actor instanceof User) ?? []),
+        ]);
+        [$mayChange, $mayRemove, $mayInvite] = array_map($this->may(...), [SubuserPermission::UserUpdate, SubuserPermission::UserDelete, SubuserPermission::UserCreate]);
+        ['on' => $on, 'invited' => $invited] = array_count_values($this->rows) + ['on' => 0, 'invited' => 0];
 
         return [
             'server' => $server,
             'names' => $names,
             'permissions' => self::permissions(),
-            // Nobody gives what they don't have: those a member of staff lacks are not theirs to tick.
-            'mayGive' => array_filter(self::permissions(), fn (array $one) => collect($one['of'])->every(fn (string $permission) => user()?->can($permission, $server))),
-            'members' => $members,
+            'mayGive' => $this->mayGive(),
+            'people' => ($on ? ($on + 1) . ' people' : '1 person') . ($invited ? ", $invited invited" : ''),
+            'mates' => array_map(fn (string $row, Subuser|Invite $mate) => [
+                'row' => $row,
+                'is' => $this->rows[$row],
+                'may' => $mate->permissions ?? [],
+                ...($mate instanceof Invite ? [
+                    'name' => $mate->email,
+                    'under' => $this->rows[$row] === 'invited' ? 'Invited ' . Power::day($mate->sent_at) : rtrim('Invite ended ' . (($over = $mate->ranOut()) ? Power::day($over) : '')),
+                    'self' => false,
+                    'changes' => true,
+                    'ends' => true,
+                ] : [
+                    'name' => $names[$mate->user->id],
+                    'under' => $mate->user->email,
+                    'self' => $self = $mate->user->is(user()),
+                    'changes' => $mayChange && !$self,
+                    'ends' => $mayRemove && !$self,
+                ]),
+            ], array_keys($mates), array_values($mates)),
             // Theirs to pay for, so theirs alone to hand over.
             'handOver' => $server->owner_id === user()?->id ? Portal::handOver($server) : null,
-            'mayChange' => $can(SubuserPermission::UserUpdate),
-            'mayRemove' => $can(SubuserPermission::UserDelete),
-            'mayInvite' => $can(SubuserPermission::UserCreate),
-            'invites' => $can(SubuserPermission::UserCreate) ? Invite::waiting($server) : collect(),
+            'mayInvite' => $mayInvite,
             'acts' => $acts?->map(fn (ActivityLog $act) => [
                 'id' => $act->id,
                 'by' => $act->actor instanceof User ? $names[$act->actor->id] : 'Someone deleted since',
@@ -360,24 +528,66 @@ class ServerStaff extends ListSubusers
         return $server;
     }
 
-    /** @return Collection<int, Subuser> everyone on the staff but the owner, in the order they came */
-    private function members(): Collection
+    /** Which row is whose, made of their address, as nobody is on a staff twice: whoever joins has the one their invite had. */
+    public static function row(string $email): string
     {
-        return $this->server()->subusers()->with('user')->get()->filter(fn (Subuser $one) => $one->user !== null)->values();
+        return 'm' . substr(md5(Str::lower($email)), 0, 12);
     }
 
-    private function member(int $id): Subuser
+    /**
+     * Everyone who has a row, by it: the staff but for its owner, in the order they came, and then, for whoever may invite
+     * somebody, those who are invited to it.
+     *
+     * @return array<string, Subuser|Invite>
+     */
+    private function mates(): array
     {
-        $member = $this->server()->subusers()->with('user')->findOrFail($id);
-        // Nobody changes what they may do themselves.
-        abort_if($member->user_id === user()?->id, 403);
+        $staff = $this->server()->subusers()->with('user')->get()->filter(fn (Subuser $one) => $one->user !== null);
+        /** @var Collection<int, Invite> $invites */
+        $invites = $this->may(SubuserPermission::UserCreate) ? Invite::listed($this->server()) : new Collection;
 
-        return $member;
+        return $staff->keyBy(fn (Subuser $one) => self::row($one->user->email))->all() + $invites->keyBy(fn (Invite $one) => self::row($one->email))->all();
+    }
+
+    /**
+     * The same as the page has them: each in the place they have, and whoever is new after them, once it is arranged anew.
+     *
+     * @return array<string, Subuser|Invite>
+     */
+    private function inPlace(): array
+    {
+        $mates = $this->mates();
+        $there = array_replace(array_intersect_key($this->rows, $mates), array_intersect_key($mates, $this->rows));
+
+        return $this->anew ? $there + $mates : $there;
+    }
+
+    /** What the reader may let somebody do: nobody gives what they don't have. @return array<string, array{name: string, short: string, of: string[]}> */
+    private function mayGive(): array
+    {
+        return array_filter(self::permissions(), fn (array $one) => $this->hasAll($one['of']));
+    }
+
+    /** Whether the reader has all of these permissions. @param  string[]  $of */
+    private function hasAll(array $of): bool
+    {
+        return array_all($of, fn (string $permission) => (bool) user()?->can($permission, $this->server()));
+    }
+
+    /** Nobody changes what they may do themselves. */
+    private function notSelf(Subuser $member): void
+    {
+        abort_if($member->user_id === user()?->id, 403);
+    }
+
+    private function may(SubuserPermission $permission): bool
+    {
+        return (bool) user()?->can($permission, $this->server());
     }
 
     private function allow(SubuserPermission $permission): void
     {
-        abort_unless(user()?->can($permission, $this->server()), 403);
+        abort_unless($this->may($permission), 403);
     }
 
     private function now(): string

@@ -1862,8 +1862,9 @@ select.lv-field {
     }
 }
 
+/* As tall as a line of its own words before it says any, so nothing moves as it speaks. */
 .lv-answer {
-    min-height: 1.25rem;
+    min-height: 1lh;
     color: #c6c6c6;
     text-wrap: pretty;
 }
@@ -2833,6 +2834,12 @@ select.lv-field {
     font-weight: 600;
 }
 
+/* Of whoever is only invited yet: an outline, which is a color of their own once they have joined. */
+.lv-initial-open {
+    border: 1px solid #6f6f6f;
+    color: #c6c6c6;
+}
+
 .lv-person {
     display: flex;
     align-items: center;
@@ -2882,8 +2889,9 @@ select.lv-field {
             margin-top: 0.5rem;
         }
 
-        & > .lv-staff-end:not(:empty) {
-            display: block;
+        & > .lv-staff-end:has(> *) {
+            display: flex;
+            align-items: flex-start;
             padding-inline-start: 2.75rem;
         }
 
@@ -2920,6 +2928,52 @@ select.lv-field {
     margin-inline-start: -0.75rem;
 }
 
+/* Send again, and what it came to in its place: one cell for both (components/again.blade.php). What is said there is laid over what is pressed, and takes no press from it. */
+.lv-again {
+    display: inline-grid;
+    align-items: center;
+
+    & > * {
+        grid-area: 1 / 1;
+        min-width: 0;
+    }
+
+    & > [role='status'] {
+        pointer-events: none;
+    }
+
+    & > .lv-btn + [role='status'] {
+        padding-inline-start: 0.75rem;
+    }
+}
+
+.lv-again-done {
+    visibility: hidden;
+}
+
+/* While it is sent, the place says so. What was pressed is there under that, with the focus; and in sight again where no answer came in ten seconds, as it can be pressed again then (unanswered.js). */
+.lv-again-under[aria-disabled='true'],
+.lv-again-under[aria-disabled='true']:hover {
+    background: transparent;
+    color: transparent;
+    text-decoration-color: transparent;
+}
+
+.lv-again > :not([aria-disabled='true']) + [role='status'] > span {
+    display: none !important;
+}
+
+/* Where there were too many, how long to wait stands under it, or beside the button, as that is what is pressed then. */
+.lv-again-refused {
+    display: inline-flex;
+    flex-wrap: wrap;
+}
+
+/* As a link it is beside since when, and as a button in what opens on a press. */
+.lv-person .lv-again {
+    display: none;
+}
+
 .lv-staff-ask {
     display: flex;
     flex-wrap: wrap;
@@ -2943,7 +2997,8 @@ select.lv-field {
     .lv-staff-head,
     .lv-staff-row {
         display: grid;
-        grid-template-columns: minmax(0, 1fr) repeat(var(--lv-permissions), round(down, 12%, 4px)) 4.5rem;
+        /* The first holds a name, an address and Owner beside them, or since when somebody is invited and Send again, in one line down to 1056px. */
+        grid-template-columns: minmax(0, 1fr) repeat(var(--lv-permissions), round(down, 10.5%, 4px)) 4.5rem;
         align-items: center;
         gap: 0.75rem;
     }
@@ -2966,8 +3021,9 @@ select.lv-field {
         }
 
         & > .lv-staff-end,
-        &.lv-staff-open > .lv-staff-end:not(:empty) {
-            display: block;
+        &.lv-staff-open > .lv-staff-end:has(> *) {
+            display: flex;
+            justify-content: flex-end;
             padding-inline-start: 0;
         }
     }
@@ -2975,8 +3031,23 @@ select.lv-field {
     .lv-staff-mays.lv-helper,
     .lv-person > span > span.lv-staff-mays,
     .lv-staff-more,
-    .lv-staff-press {
+    .lv-staff-press,
+    .lv-staff-narrow,
+    .lv-staff-end > .lv-again {
         display: none;
+    }
+
+    .lv-person .lv-again {
+        display: inline-grid;
+        margin-inline-start: 0.25rem;
+    }
+
+    .lv-person .lv-again-refused {
+        display: inline;
+
+        & > [role='status'] {
+            display: block;
+        }
     }
 
     .lv-staff-head {
@@ -3000,7 +3071,6 @@ select.lv-field {
 
     .lv-staff-end {
         margin-inline: 0 -0.75rem;
-        text-align: end;
     }
 
     .lv-staff-ask {
@@ -3009,36 +3079,11 @@ select.lv-field {
     }
 }
 
-/* An invite: whom it was sent to, and under that what it lets them do. */
-.lv-row.lv-invite-row {
-    padding-block: 0.6875rem 0.75rem;
-
-    & > span > .lv-helper {
-        text-wrap: pretty;
-    }
-}
-
-.lv-panel-head + .lv-went + .lv-row.lv-invite-row {
-    padding-top: 0.75rem;
-}
-
 /* What an invite sent is answered with has its room under the button on a phone, where Activity would move for it. */
 .lv-staff-two .lv-answer:empty {
     position: static;
 }
 
-/* The invites that wait and Activity one under the other, and the form beside them both. */
-@media (min-width: 66rem) {
-    .lv-staff-two {
-        grid-template-rows: auto 1fr;
-
-        & > :nth-child(2) {
-            grid-row: span 2;
-        }
-    }
-}
-
-/* On a phone its time is under what was done, as the two share no line there without both breaking. */
 /* How many have come to a list by themselves, in its panel's head, with Show (components/came.blade.php). */
 .lv-came {
     display: flex;
@@ -3089,6 +3134,7 @@ select.lv-field {
     }
 }
 
+/* On a phone its time is under what was done, as the two share no line there without both breaking. */
 .lv-act-row {
     grid-template-columns: 2rem minmax(0, 1fr);
 

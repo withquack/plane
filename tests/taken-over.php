@@ -192,7 +192,7 @@ try {
     $results['one that waited for whoever has it now leads to the server'] = $toMallory->fresh()->ended_at !== null && $toMallory->fresh()->load('server')->taken();
 
     $html = $says($page(ServerStaff::class, $mallory, $pond));
-    $results['on Staff its new owner stands first, then the rest'] = preg_match('/ 2 people .*? M Mallory ?mallory-\w+@example\.com ?Everything Owner .*? P Pip ?pip-\w+@example\.com/', $html) === 1 && !str_contains($html, 'gus-') ?: Str::limit($html, 400);
+    $results['on Staff its new owner stands first, then the rest'] = preg_match('/ 2 people, 1 invited .*? M Mallory ?mallory-\w+@example\.com ?Everything Owner .*? P Pip ?pip-\w+@example\.com/', $html) === 1 && !str_contains($html, 'gus-') ?: Str::limit($html, 400);
     $results['with the line under Activity'] = str_contains($html, 'M Mallory took over the server from Gus Today, ') ?: Str::after($html, 'Activity');
     $results['and the way to hand it over is theirs now'] = str_contains($html, $line);
     $short = $pond->uuid_short;

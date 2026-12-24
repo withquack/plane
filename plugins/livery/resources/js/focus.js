@@ -3,9 +3,9 @@
  * design.md's, under Navbar, focus and keys):
  *
  * It is never lost. What was pressed keeps it, and where that goes, with the press or later as something changes by
- * itself, it goes to what came in its place, such as Force stop in Stop's or "On the server" in Add's, or else to the
- * title over it. A screen that knows better gives it itself (goTo, giveNth), and has it go on to the next in a list where
- * one has gone from it (goesOn).
+ * itself, it goes to what came in its place, such as Force stop in Stop's or "On the server" in Add's, or else to the last
+ * button of the row it was in, where that stays (data-row), or to the title over it. A screen that knows better gives it itself
+ * (goTo, giveNth), and has it go on to the next in a list where one has gone from it (goesOn).
  *
  * A question asked in place, x-question, has it on its answer or in its field, and gives it back to the button it was
  * asked from once it is closed. Escape is its Cancel. While it is open its answer is the one next thing, so data-question
@@ -13,7 +13,7 @@
  *
  * One press is one press: neither the second click of a double-click, nor a second press by key right after the first, nor a
  * key held down presses what the first brought. What it comes to is seen: a field at fault has the focus, and an answer under
- * the window's foot is brought into sight.
+ * the window's foot is brought into sight. Where it brings something in over what was pressed, that stays where it is.
  *
  * Livewire draws a part of the page again after each press, at times with a new button where the same one was, so a
  * button is known by what it says and does, not by being the same element. `disabled` takes the focus from a button, so
@@ -81,6 +81,10 @@ const panelOf = ({ panel }) => {
     return by ? document.querySelector(`section[aria-labelledby="${CSS.escape(by)}"]`) : null;
 };
 
+/** The last button of the row it was in, where that is there still and somebody else's: whoever was invited has it once they have joined. */
+const lastInRow = ({ within }) =>
+    [...(within.find(({ group }) => group.isConnected && group.matches('[data-row]'))?.group.querySelectorAll('button') ?? [])].filter((one) => shown(one) && inUse(one)).at(-1);
+
 /**
  * Back to the button, or on to what is there instead: to its title, where it has one. A server's head has none, so there any
  * button will do, one in use before one that isn't yet, as Start is a moment after a stop.
@@ -93,7 +97,7 @@ const giveBack = (spot) => {
     const [own, ...further] = came;
     const panel = panelOf(spot);
     const beside = panel || !spot.within.length ? [] : there(spot.within[0].group);
-    const next = own ?? titleIn(panel) ?? beside.find(inUse) ?? beside[0] ?? further.find((one) => one) ?? titleIn(document.querySelector('main'));
+    const next = own ?? lastInRow(spot) ?? titleIn(panel) ?? beside.find(inUse) ?? beside[0] ?? further.find((one) => one) ?? titleIn(document.querySelector('main'));
     if (!next) return;
     const title = titleIn(next);
     // A panel that is being read has its title once it is, and then that has the focus.
@@ -150,7 +154,9 @@ document.addEventListener('pointerdown', () => nowhere() && (had = null), true);
 
 const drawing = () => {
     // Over once it has drawn, and its form is in use again: Livewire disables the whole form while it is sent.
-    window.Livewire.interceptMessage(({ onFinish, onSkipped }) => {
+    window.Livewire.interceptMessage(({ message, onSuccess, onFinish, onSkipped }) => {
+        const stays = [...message.actions].map(({ origin }) => origin?.targetEl ?? origin?.el).find((element) => element?.matches('[data-stays]'));
+        if (stays) onSuccess(({ onSync }) => onSync(() => stay(stays)));
         asked += 1;
         let over = () => {
             over = () => {};
@@ -278,6 +284,32 @@ const stopWaiting = () => {
     waits = null;
 };
 
+/** How far the page has gone so far to bring answers into sight, which what stays where it is goes along with. */
+let brought = 0;
+
+/**
+ * A press that brings something in over it, as an invite sent has its row in the list there: what was pressed, data-stays, is
+ * where it was on the screen, as far as the page scrolls, but for what its answer needs to be in sight. The reader's own next
+ * scroll or key has the page.
+ */
+const stay = (element) => {
+    const { top } = element.getBoundingClientRect();
+    const from = brought;
+    // Some of it is there in the next frame and some in the one after. This is called at the end of each, when all has its place and before that is painted, so nobody sees it moved.
+    const last = new ResizeObserver(() => shown(element) && window.scrollBy({ top: element.getBoundingClientRect().top - top + brought - from, behavior: 'instant' }));
+    let frames = 12;
+    const theirs = new AbortController();
+    for (const does of ['wheel', 'touchmove', 'pointerdown', 'keydown']) window.addEventListener(does, () => (frames = 0), { capture: true, passive: true, signal: theirs.signal });
+    const next = () => {
+        last.disconnect();
+        if (frames <= 0) return theirs.abort();
+        frames -= 1;
+        last.observe(document.body);
+        requestAnimationFrame(next);
+    };
+    requestAnimationFrame(next);
+};
+
 /** Where the page stands, and how long it is. */
 const standing = () => ({ stood: window.scrollY, long: document.documentElement.scrollHeight });
 
@@ -312,7 +344,9 @@ const seeAnswer = (last = false) => {
         const { top, bottom } = line.getBoundingClientRect();
         // What a phone's keyboard is over isn't in sight either.
         const foot = window.visualViewport.offsetTop + window.visualViewport.height;
+        const stood = window.scrollY;
         if (bottom > foot + 1) window.scrollBy({ top: Math.max(0, Math.min(bottom + CLEAR - foot, top - BAR)), behavior: 'instant' });
+        brought += window.scrollY - stood;
     }
     if (answered) stopWaiting();
     else Object.assign(waits, standing());

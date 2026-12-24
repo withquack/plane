@@ -307,6 +307,12 @@ final class Power
         };
     }
 
+    /** The day alone, in a sentence: "today", "yesterday", "on Saturday", "on November 12". */
+    public static function day(Carbon|\DateTimeInterface $time): string
+    {
+        return Str::before(self::when($time, 'today at '), ' at ');
+    }
+
     /** The same for the log, whose times have their seconds: "at 01:23:07" today. */
     public static function exactly(Carbon|DateTimeInterface $time): string
     {

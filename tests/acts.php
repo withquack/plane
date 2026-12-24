@@ -228,22 +228,22 @@ try {
 
     $did(70, $mallory, 'server:power.start');
     $page->call('look');
-    $page->call('toggle', Subuser::query()->where('server_id', $pond->id)->value('id'), 'power', true);
+    $page->call('toggle', ServerStaff::row($mallory->email), 'power', true);
     $now = $lines($page);
     $results['what they do here is first there at once, and what has come is with it'] = count($now) === 6 && str_starts_with($now[0], 'Gus ') && $now[1] === 'Mallory started the server' && $page->get('news') === 0 ?: $now;
     // A press and the page's own look may go in one request, in either order.
     foreach (['a look asked for with a press' => [0, 1], 'or a press with a look' => [1, 0]] as $what => $order) {
         $before = count($lines($page));
         $did(75, $mallory, 'server:power.restart');
-        $both = [['method' => 'toggle', 'params' => [Subuser::query()->where('server_id', $pond->id)->value('id'), 'power', $order[0] === 1]], ['method' => 'look', 'params' => [], 'metadata' => ['type' => 'poll']]];
+        $both = [['method' => 'toggle', 'params' => [ServerStaff::row($mallory->email), 'power', $order[0] === 1]], ['method' => 'look', 'params' => [], 'metadata' => ['type' => 'poll']]];
         $page->update(calls: array_map(fn (int $i) => $both[$i] + ['metadata' => [], 'path' => ''], $order));
         $has = $lines($page);
         $results["$what leaves what the press did in sight, and counts nothing"] = count($has) === $before + 2 && $page->get('news') === 0 ?: [$has, $page->get('news')];
     }
     $now = $lines($page);
-    $page->call('askRemove', Subuser::query()->where('server_id', $pond->id)->value('id'));
+    $page->call('askRemove', ServerStaff::row($mallory->email));
     $did(80, $mallory, 'server:power.kill');
-    $page->call('askRemove', null);
+    $page->call('hush');
     $results['a question asked and closed again brings nothing'] = $is($lines($page), $now);
 
     $clear();
@@ -260,7 +260,9 @@ try {
 
     $reads = Subuser::query()->where('server_id', $pond->id)->sole();
     $reads->forceFill(['permissions' => [SubuserPermission::UserRead->value]])->saveQuietly();
-    $results['who may not read it has none of it, nor how many there are'] = !str_contains($staff($mallory)->html(), 'activity-title') && (bool) $staff($mallory)->call('look')->assertForbidden() && (bool) $staff($mallory)->call('show')->assertForbidden();
+    $none = $staff($mallory);
+    $did(29, $gus, 'server:console.command', ['command' => 'say 29']);
+    $results['who may not read it has none of it, nor how many there are'] = !str_contains($none->html(), 'activity-title') && !str_contains($none->html(), 'wire:poll') && $none->call('look')->get('news') === 0 && (bool) $staff($mallory)->call('show')->assertForbidden();
 
     $results['nothing logged an error'] = $logged === [];
 } catch (Throwable $e) {

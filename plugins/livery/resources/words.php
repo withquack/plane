@@ -117,10 +117,11 @@ return [
                     'command' => 'Changed the startup command from <b>:old</b> to <b>:new</b>',
                 ],
                 // Subusers are the people a server is shared with (Users). Each is on the staff once they take up an invite,
-                // by the first three (Invite); the fourth is of one added by the API, and of those added before invites waited.
+                // by the first four (Invite); the fifth is of one added by the API, and of those added before invites waited.
                 'owner' => ['change' => 'Took over the server from <b>:from</b>'],
                 'subuser' => [
                     'invite' => 'Invited <b>:email</b>',
+                    'again' => 'Invited <b>:email</b> again',
                     'cancel' => 'Canceled the invite to <b>:email</b>',
                     'join' => 'Joined the staff',
                     'create' => 'Invited <b>:email</b>',
