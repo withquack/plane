@@ -129,8 +129,10 @@
                 <section class="lv-panel" id="activity" aria-labelledby="activity-title">
                     <div class="lv-panel-head">
                         <h2 id="activity-title">Activity</h2>
-                        <span class="lv-helper">You and your staff</span>
+                        <x-livery::came of="$wire.news" show="show" to="Activity" />
+                        <span class="lv-helper" x-bind:class="{ 'lv-came-wide': $wire.news }">You and your staff</span>
                     </div>
+                    <span hidden wire:poll.15s="look" wire:key="acts-look"></span>
                     @forelse ($acts as $act)
                         <div class="lv-row lv-act-row" id="act-{{ $act['id'] }}" wire:key="act-{{ $act['id'] }}">
                             <span class="lv-initial" style="background: {{ ServerStaff::tint($act['by']) }}" aria-hidden="true">{{ $initial($act['by']) }}</span>

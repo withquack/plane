@@ -3039,6 +3039,56 @@ select.lv-field {
 }
 
 /* On a phone its time is under what was done, as the two share no line there without both breaking. */
+/* How many have come to a list by themselves, in its panel's head, with Show (components/came.blade.php). */
+.lv-came {
+    display: flex;
+    flex: none;
+    align-items: center;
+    column-gap: 1rem;
+
+    & > .lv-link {
+        display: inline-flex;
+        margin-block: -0.125rem;
+        padding-block: 0.125rem;
+    }
+
+    & > .lv-link > span + span {
+        display: none;
+    }
+}
+
+@media (max-width: 41.99rem) {
+    .lv-came > .lv-link {
+        margin-block: -0.625rem;
+        padding-block: 0.625rem;
+    }
+
+    /* What else that head says gives its room while there are any. */
+    .lv-came-wide {
+        display: none;
+    }
+}
+
+/* No room there for both beside the title: how many is what is pressed. */
+@media (max-width: 21.99rem) {
+    .lv-came > [role='status'] {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+
+    .lv-came > .lv-link > span {
+        display: none;
+
+        & + span {
+            display: inline;
+        }
+    }
+}
+
 .lv-act-row {
     grid-template-columns: 2rem minmax(0, 1fr);
 

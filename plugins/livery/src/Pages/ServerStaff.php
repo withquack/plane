@@ -19,6 +19,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\Renderless;
+use QuackHost\Livery\Acts;
 use QuackHost\Livery\Invite;
 use QuackHost\Livery\People;
 use QuackHost\Livery\Portal;
@@ -33,8 +35,9 @@ use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
  *
  * Someone invited is sent an email, and is on the staff once they take it up (Invite). Until then their invite waits here,
  * where it can be canceled. Under it, Activity: who did what to the server and when, newest first, here with the people it
- * is about. What QuackPlane does by itself, such as the nightly backup, is not in it. LiveryProvider puts this in Pelican's
- * Users page's place.
+ * is about. What QuackPlane does by itself, such as the nightly backup, is not in it. What the others do while the page is
+ * open is counted in its head, with Show, and moves no row until that is pressed (components/came.blade.php). LiveryProvider
+ * puts this in Pelican's Users page's place.
  */
 class ServerStaff extends ListSubusers
 {
@@ -50,6 +53,14 @@ class ServerStaff extends ListSubusers
 
     #[Locked]
     public int $shown = self::ROWS;
+
+    /** The newest row there was as Activity was arranged: as the screen opened, by Show, or as its reader did something here. */
+    #[Locked]
+    public ?int $upTo = null;
+
+    /** How many lines have come by themselves since: they wait in its head, as each would move every row under it. */
+    #[Locked]
+    public int $news = 0;
 
     #[Locked]
     public ?int $removing = null;
@@ -100,6 +111,7 @@ class ServerStaff extends ListSubusers
 
         $kept = array_diff($member->permissions ?? [], $of);
         app(SubuserUpdateService::class)->handle($member, $this->server(), [...$kept, ...($on ? $of : []), SubuserPermission::WebsocketConnect->value]);
+        $this->arrange();
         $this->saved = 'Saved at ' . $this->now();
     }
 
@@ -124,6 +136,7 @@ class ServerStaff extends ListSubusers
         $member = $this->member($this->removing);
         $next = self::after($member->id, $this->members()->where('user_id', '!=', user()?->id));
         app(SubuserDeletionService::class)->handle($member, $this->server());
+        $this->arrange();
         $this->removing = null;
         $this->saved = 'Removed ' . People::name($member->user) . " at {$this->now()}";
         $this->dispatch('livery-goes-on', next: "[data-member='$next']", title: 'staff-title');
@@ -149,6 +162,7 @@ class ServerStaff extends ListSubusers
         $this->answer = [$refused ?? "Invite sent to $email at {$this->now()}.", $refused !== null];
         if ($refused === null) {
             $this->email = '';
+            $this->arrange();
         }
     }
 
@@ -189,6 +203,7 @@ class ServerStaff extends ListSubusers
         if ($invite = $waiting->find($id)) {
             $next = self::after($id, $waiting);
             $invite->cancel();
+            $this->arrange();
             $this->canceled = ["Canceled the invite to $invite->email at {$this->now()}.", false];
             $this->dispatch('livery-goes-on', next: "[data-invite='$next']", title: 'invites-title');
         } elseif ($invite = Invite::query()->where('server_id', $server->id)->find($id)) {
@@ -211,14 +226,36 @@ class ServerStaff extends ListSubusers
         return $ids[$at + 1] ?? $ids[$at - 1] ?? null;
     }
 
+    /** How many have come to Activity since: none, where a press asked for with this has just arranged it. All else stays as it is. */
+    #[Renderless]
+    public function look(): void
+    {
+        $this->allow(SubuserPermission::ActivityRead);
+        $this->news = $this->upTo === null ? 0 : Acts::since($this->acts(), $this->upTo);
+    }
+
+    /** And those with it, from the top. */
+    public function show(): void
+    {
+        $this->allow(SubuserPermission::ActivityRead);
+        $this->arrange();
+        $this->dispatch('livery-go-to', id: 'activity-title');
+    }
+
+    /** Activity as it is by now. What its reader does here is first there at once, and what the others did is with it. */
+    private function arrange(): void
+    {
+        [$this->upTo, $this->news] = [null, 0];
+    }
+
     /** Ten more of Activity. Once there are no more to ask for, the first of them has the focus the button had. */
     public function older(): void
     {
         $this->allow(SubuserPermission::ActivityRead);
-        $next = $this->acts()->skip($this->shown)->limit(self::ROWS + 1)->pluck('id');
+        $next = array_slice(Acts::lines($this->arranged(), $this->shown + self::ROWS), $this->shown);
         $this->shown += self::ROWS;
-        if ($next->isNotEmpty() && $next->count() <= self::ROWS) {
-            $this->dispatch('livery-go-to', id: "act-{$next->first()}");
+        if ($next && count($next) <= self::ROWS) {
+            $this->dispatch('livery-go-to', id: "act-{$next[0]['id']}");
         }
     }
 
@@ -228,9 +265,10 @@ class ServerStaff extends ListSubusers
         $server = $this->server();
         $can = fn (SubuserPermission $permission) => (bool) user()?->can($permission, $server);
 
-        $acts = $can(SubuserPermission::ActivityRead)
-            ? $this->acts()->limit($this->shown + 1)->get()
-            : null;
+        $lines = $can(SubuserPermission::ActivityRead) ? Acts::lines($this->arranged(), $this->shown) : null;
+        // How many files each of those shown is, by its row.
+        $files = $lines === null ? null : array_column(array_slice($lines, 0, $this->shown), 'files', 'id');
+        $acts = $files === null ? null : $this->acts()->whereKey(array_keys($files))->get();
 
         $members = $this->members();
         // What everyone on the page is called, in one query.
@@ -249,21 +287,29 @@ class ServerStaff extends ListSubusers
             'mayRemove' => $can(SubuserPermission::UserDelete),
             'mayInvite' => $can(SubuserPermission::UserCreate),
             'invites' => $can(SubuserPermission::UserCreate) ? Invite::waiting($server) : collect(),
-            'acts' => $acts?->take($this->shown)->map(fn (ActivityLog $act) => [
+            'acts' => $acts?->map(fn (ActivityLog $act) => [
                 'id' => $act->id,
                 'by' => $act->actor instanceof User ? $names[$act->actor->id] : 'Someone deleted since',
                 // By a program with a key of theirs, it is their doing all the same.
-                'did' => lcfirst(strip_tags($act->getLabel())) . ($act->api_key_id ? ', with an API key' : ''),
+                'did' => ($files[$act->id] > 1 ? "uploaded {$files[$act->id]} files" : lcfirst(strip_tags($act->getLabel()))) . ($act->api_key_id ? ', with an API key' : ''),
                 'when' => ServerFiles::when($act->timestamp, minute: true),
             ]),
-            'more' => ($acts?->count() ?? 0) > $this->shown,
+            'more' => count($lines ?? []) > $this->shown,
         ];
     }
 
     /** @return Builder<ActivityLog> what someone did to the server, newest first */
     private function acts(): Builder
     {
-        return ActivityResource::getEloquentQuery()->whereNotNull('actor_id')->latest('timestamp');
+        return ActivityResource::getEloquentQuery()->whereNotNull('actor_id')->latest('timestamp')->latest('id');
+    }
+
+    /** @return Builder<ActivityLog> what of that was there as Activity was arranged */
+    private function arranged(): Builder
+    {
+        $this->upTo ??= (int) $this->acts()->max('activity_logs.id');
+
+        return $this->acts()->where('activity_logs.id', '<=', $this->upTo);
     }
 
     /**
