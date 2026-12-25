@@ -132,7 +132,7 @@ final class Storage
         $named = [];
         foreach ($sizes as $way => $size) {
             // What QuackPlane keeps there for a while goes by itself, and isn't in the list.
-            if ($size < $least || str_contains(rtrim($way, '/'), '/') || str_starts_with($way, ServerFiles::OWN)) {
+            if ($size < $least || str_contains(rtrim($way, '/'), '/') || ServerFiles::isOurs($way)) {
                 continue;
             }
             $one = in_array($way, self::MANY, true) ? array_filter($sizes, fn (int $part, string $of) => $part >= $size * self::NEARLY && dirname($of) . '/' === $way, ARRAY_FILTER_USE_BOTH) : [];

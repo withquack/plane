@@ -19,10 +19,12 @@ use Filament\Support\Components\Attributes\Unexposed;
 use Filament\Tables\Table;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Contracts\Filesystem\FileNotFoundException;
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\HtmlString;
 use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Async;
@@ -30,6 +32,7 @@ use Livewire\Attributes\Renderless;
 use QuackHost\Livery\FileNews;
 use QuackHost\Livery\Fix;
 use QuackHost\Livery\Game;
+use QuackHost\Livery\Held;
 use QuackHost\Livery\Mistake;
 use QuackHost\Livery\People;
 use QuackHost\Livery\Power;
@@ -73,11 +76,14 @@ class ServerFiles extends ListFiles
     /** How long a press waits for Wings to pack or unpack, in seconds: less than the minute Fly keeps a request open. */
     private const WAIT = 45;
 
-    /** What nobody may do to the files of a suspended server or an ended one, whatever they may otherwise. */
+    /** What nobody may do to the files of a suspended server, an ended one, or one that something longer holds (Held), whatever they may otherwise. */
     private const CHANGES = [SubuserPermission::FileCreate, SubuserPermission::FileUpdate, SubuserPermission::FileDelete];
 
     /** What QuackPlane keeps in a server's folder for a while, which the list leaves out: what a download is packed in, or a world on its way in. */
     public const OWN = '.quackplane-';
+
+    /** @var string[] what plugins have there for a while under another name, whole */
+    public static array $kept = [];
 
     /** The folders a download is packed in on the server, which SweepDownload deletes. */
     public const PACKED = self::OWN . 'download-';
@@ -88,10 +94,20 @@ class ServerFiles extends ListFiles
     /** Endings of one file packed by itself, as Minecraft's old logs are: it unpacks to its name without them. */
     private const PACKED_ALONE = '/\.(gz|bz2|xz|zst|br|lz4|lz|sz)$/i';
 
+    /** @var list<Closure(Server): string|Htmlable|null> what plugins say of moving a server in from another host, over its files, to whoever is logged in */
+    private static array $moves = [];
+
     protected string $view = 'livery::files';
 
     /** @var array<string, mixed> what the page opens on, read once, as it is first drawn */
     protected array $first = [];
+
+    /** @param Closure(Server): (string|Htmlable|null) $moves nothing where it has nothing to say of it */
+    #[Unexposed]
+    public static function movesFrom(Closure $moves): void
+    {
+        self::$moves[] = $moves;
+    }
 
     public function mount(): void
     {
@@ -102,13 +118,15 @@ class ServerFiles extends ListFiles
             + ($this->server()->node->isUnreachable() ? $this->silent() : $this->listing($this->path));
     }
 
-    /** Whoever may read the server's files, also while it is suspended, where Pelican closes its page. */
+    /** Whoever may read the server's files, also while it is suspended, or held (Held), where Pelican closes its page. */
     #[Unexposed]
     public static function canAccess(array $parameters = []): bool
     {
         $server = Filament::getTenant();
 
-        return Standing::of($server) ? Standing::keeps($server, 'files') && user()?->can(SubuserPermission::FileRead, $server) : FileResource::canAccess();
+        return Standing::of($server) || Held::of($server)
+            ? (Standing::keeps($server, 'files') || Held::keeps($server, 'files')) && user()?->can(SubuserPermission::FileRead, $server)
+            : FileResource::canAccess();
     }
 
     #[Unexposed]
@@ -451,6 +469,7 @@ class ServerFiles extends ListFiles
             'pack' => $this->may(SubuserPermission::FileReadContent) && $this->may(SubuserPermission::FileArchive),
         ];
         $mine = $server->owner_id === user()?->id;
+        $held = Held::of($server) !== null;
         $storage = $this->storage();
         $amiss = $this->amiss();
 
@@ -460,11 +479,10 @@ class ServerFiles extends ListFiles
             // The day the files of one that has ended are deleted, and where one file with all of them is, if a backup was taken.
             'ends' => $standing?->ended ? $standing->until : null,
             'backups' => $standing?->ended ? Standing::backups($server) : null,
-            // Its owner's to do, and worlds and plugins are Minecraft's.
-            'moving' => !$standing && $mine && str_starts_with(Game::name($server), 'Minecraft'),
+            'moving' => $standing || $held ? null : $this->moving($mine),
             'upload' => self::bytes($server->node->upload_size * 1024 * 1024),
             // How what is bigger comes in, for whoever has a login for it, though a suspended server lets nobody in; and a world.
-            'sftp' => !$standing && $this->may(SubuserPermission::FileSftp) ? Settings::getUrl() . '#sftp' : null,
+            'sftp' => !$standing && !$held && $this->may(SubuserPermission::FileSftp) ? Settings::getUrl() . '#sftp' : null,
             'worlds' => self::worlds($server),
             'edit' => self::bytes($this->editLimit()),
             'disk' => $this->inUse(),
@@ -486,13 +504,35 @@ class ServerFiles extends ListFiles
                 'again' => Whose::changes(user(), $server) ? 'Set up again, in Settings, brings it back.' : People::name($server->user) . ' can bring it back, in Settings.',
             ],
             'may' => $may,
-            // What is drawn: a suspended server's buttons for changes stay where they were, out of use until it is back.
-            'has' => $standing && !$standing->ended ? [
+            // What is drawn: a suspended server's buttons for changes stay where they were, out of use until it is back, and so
+            // do those of one that is held.
+            'has' => $held || ($standing && !$standing->ended) ? [
                 'create' => $this->given(SubuserPermission::FileCreate),
                 'update' => $this->given(SubuserPermission::FileUpdate),
                 'remove' => $this->given(SubuserPermission::FileDelete),
             ] + $may : $may,
         ];
+    }
+
+    /** Whether something at the top of a server's files is QuackPlane's for a while, and none of its people's. */
+    #[Unexposed]
+    public static function isOurs(string $name): bool
+    {
+        return str_starts_with($name, self::OWN) || in_array(rtrim($name, '/'), self::$kept, true);
+    }
+
+    /** How whoever comes from another host brings what they have, for a game that has worlds and plugins to bring; else that is its owner's to do. */
+    private function moving(bool $mine): string|Htmlable|null
+    {
+        foreach (self::$moves as $moves) {
+            if (($says = $moves($this->server())) !== null) {
+                return $says;
+            }
+        }
+
+        return $mine && str_starts_with(Game::name($this->server()), 'Minecraft')
+            ? new HtmlString('Upload your worlds, plugins and configs here, or have us move them for you, for free: <a href="https://discord.gg/asMbYVQkWA" class="lv-link">ask in our Discord flock</a>.')
+            : null;
     }
 
     /** The folder's path heads the list, so the trail above the page would say it twice. */
@@ -634,7 +674,7 @@ class ServerFiles extends ListFiles
             'kind' => $kind = $this->kind($file),
             'size' => $kind === 'folder' ? '' : self::bytes((int) $file['size']),
             'modified' => self::when($file['modified']),
-        ] + ($kind === 'archive' ? ['into' => self::unpacked($file['name'])] : []), array_filter($files, fn (array $file) => !str_starts_with($file['name'], self::OWN)));
+        ] + ($kind === 'archive' ? ['into' => self::unpacked($file['name'])] : []), array_filter($files, fn (array $file) => !self::isOurs($file['name'])));
 
         // Folders first, then files, each by name.
         usort($entries, fn (array $a, array $b) => [$a['kind'] !== 'folder', 0] <=> [$b['kind'] !== 'folder', 0] ?: strnatcasecmp($a['name'], $b['name']));
@@ -846,7 +886,7 @@ class ServerFiles extends ListFiles
 
     private function may(SubuserPermission $permission): bool
     {
-        return $this->given($permission) && !(in_array($permission, self::CHANGES, true) && Standing::of($this->server()));
+        return $this->given($permission) && !(in_array($permission, self::CHANGES, true) && (Standing::of($this->server()) || Held::of($this->server())));
     }
 
     /** Whether the reader is its owner, or was given this by them. */

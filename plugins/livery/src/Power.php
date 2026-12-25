@@ -104,7 +104,7 @@ final class Power
         }
 
         return match ($server->status) {
-            ServerState::Installing => ['Setting up', 'blue'],
+            ServerState::Installing => ($held = Held::of($server)) === null ? ['Setting up', 'blue'] : [$held->word, $held->color],
             ServerState::RestoringBackup => ['Restoring', 'blue'],
             ServerState::Suspended => ($standing = Standing::of($server))?->tag ?? ($standing?->ended ? ['Ended', 'gray'] : ['Suspended', 'red']),
             ServerState::InstallFailed, ServerState::ReinstallFailed => ['Setup stopped', 'red'],
@@ -125,13 +125,17 @@ final class Power
      * the button or by its stop command in the console, without a name where a schedule did, "Stopped in the game at 01:30"
      * and "Stopped at 18:00, as an add-on can't be loaded" (stoppedFrom), "Stopped at 01:49, as nobody logged in" (Login),
      * "Stopped at 01:29, as its storage is full" (Storage), and "Stopped at 18:00: the EULA isn't accepted" (Eula). A suspended server's or an ended one's own line (Standing), which
-     * its machine isn't asked for, and a new one's (NewServer). What holds it, or did last, where that is known (doneFrom), and
+     * its machine isn't asked for, one's that a plugin has something longer under way with (Held), and a new one's (NewServer). What holds it, or did last, where that is known (doneFrom), and
      * when its set-up stopped. Nothing where none is known. It has one line under the server's name, a phone's wide at most.
      */
     public static function since(Server $server, ContainerStatus $status): ?string
     {
         if ($standing = Standing::of($server)) {
             return $standing->line;
+        }
+
+        if ($held = Held::of($server)) {
+            return $held->line;
         }
 
         if (NewServer::comes($server)) {

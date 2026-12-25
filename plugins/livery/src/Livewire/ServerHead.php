@@ -25,6 +25,7 @@ use QuackHost\Livery\Eula;
 use QuackHost\Livery\Fix;
 use QuackHost\Livery\FollowRestart;
 use QuackHost\Livery\Game;
+use QuackHost\Livery\Held;
 use QuackHost\Livery\Login;
 use QuackHost\Livery\Newer;
 use QuackHost\Livery\NewServer;
@@ -81,7 +82,8 @@ use QuackHost\Livery\Whose;
  * It also sees a server taken up by something longer: set up again (SetUpAgain) or restored. Pelican then refuses every
  * screen but the console, so whoever is on another is brought there, and so is the address of one (Standing). Settings
  * stays open while a server is set up or restored, and a plugin whose own screen stays open in some of that says so ($open). One
- * whose software couldn't be put on leads there, to whoever may set it up again, and a new one's console does it at once.
+ * whose software couldn't be put on leads there, to whoever may set it up again, and a new one's console does it at once. What
+ * a plugin holds it for longer has words, screens and a way there of its own (Held).
  *
  * What its bill sets for it is said there too, on every screen, to its owner: by when an unpaid renewal is to be paid, or how
  * to keep a server that ends on a day that is set, which stands beside its state (Bill). A suspended server's line says why it
@@ -97,6 +99,9 @@ class ServerHead extends Component
 
     /** @var array<string, ServerState|ServerState[]|Closure(Server): bool> the screens that stay open in a state that closes the rest, or while they say so themselves, by the word in their address */
     public static array $open = ['settings' => [...SetUpAgain::STATES, ServerState::RestoringBackup]];
+
+    /** @var list<Closure(Server): ?array{0: string, 1: string, 2: string[]}> what plugins have for its owner to do at some time or other, for a server that nothing holds: words, where they lead, and the screens that say so themselves */
+    public static array $leaves = [];
 
     #[Locked]
     public Server $server;
@@ -325,6 +330,9 @@ class ServerHead extends Component
         if ($this->onConsole) {
             return [];
         }
+        if ($held = Held::of($this->server)) {
+            return in_array($this->screen(), $held->on, true) ? [] : $held->lead ?? [];
+        }
         if (in_array($this->server->status, SetUpAgain::FAILED, true)) {
             return $this->screen() !== 'settings' && SetUpAgain::alone($this->server) && Whose::changes(user(), $this->server)
                 ? ['Set it up again', Settings::getUrl(tenant: $this->server) . '#software'] : [];
@@ -332,6 +340,19 @@ class ServerHead extends Component
         $fix = Fix::of($this->server);
 
         return $fix === null || $this->tells($fix->on) ? [] : $fix->lead;
+    }
+
+    /**
+     * What is left to do at some time or other, where no screen's way there is on it already.
+     *
+     * @return ?array{0: string, 1: string} words, and where they lead
+     */
+    private function leaves(): ?array
+    {
+        $all = collect(self::$leaves)->map(fn (Closure $leaves) => $leaves($this->server))->filter();
+        $left = $all->first(fn (array $one) => !in_array($this->screen(), $one[2], true));
+
+        return $left === null ? null : [$left[0], $left[1]];
     }
 
     /** Whether this screen leads to the console for why the server had crashed, before it was started again. */
@@ -372,7 +393,7 @@ class ServerHead extends Component
         }
         $open = self::$open[$screen] ?? [];
 
-        return $screen === 'console' || Standing::keeps($server, $screen)
+        return $screen === 'console' || Standing::keeps($server, $screen) || Held::keeps($server, $screen)
             || ($open instanceof Closure ? $open($server) : in_array($server->status, Arr::wrap($open), true));
     }
 
@@ -708,6 +729,9 @@ class ServerHead extends Component
 
         $full = $free && !$standing && $status->isStartable() && Storage::full($this->server) !== null;
         $newer = $free && !$standing ? Newer::of($this->server, $status) : null;
+        $held = Held::of($this->server);
+        $fixes = $status->isStartable() && Fix::stands($this->server);
+        $lead = !$standing && ($held || in_array($this->server->status, SetUpAgain::FAILED, true) || ($free && !$busy && $status->isStartable())) ? $this->lead() : [];
 
         // Players, whose first panel counts them, leaves them out here.
         $counts = $status === ContainerStatus::Running && $free && !str_ends_with($this->route, '.players');
@@ -728,8 +752,10 @@ class ServerHead extends Component
             // While it is down, since when, and by whom, is more to know than what can wait.
             'down' => $status !== ContainerStatus::Running,
             // The console has what starts a server that is down too, once its game is updated.
-            'main' => $busy || !$status->isStartable() || !(Fix::stands($this->server) || Login::refused($this->server) || ($this->onConsole && !$newer?->stays && $newer?->starts($status))),
-            'lead' => !$standing && (in_array($this->server->status, SetUpAgain::FAILED, true) || ($free && !$busy && $status->isStartable())) ? $this->lead() : [],
+            'main' => $busy || !$status->isStartable() || !($fixes || Login::refused($this->server) || ($this->onConsole && !$newer?->stays && $newer?->starts($status))),
+            'lead' => $lead,
+            // One thing at a time: what is in the way of a start comes before what can wait.
+            'left' => $standing || $this->held || $fixes ? null : $this->leaves(),
             'almost' => $free && !$standing && !in_array($this->screen(), ['console', 'files'], true) && Storage::room($this->server) === 'little' ? Storage::files($this->server, user()) : null,
             // What this tab may be sending, by the screen it is sent from: the way there, for whoever may open it.
             'sends' => $ended ? [] : array_filter([
@@ -755,7 +781,7 @@ class ServerHead extends Component
             'look' => match (true) {
                 $standing !== null => $standing->soon ? '5s' : '30s',
                 $busy, $this->fell => '2s',
-                $this->awaiting, in_array($this->server->status, [ServerState::Installing, ServerState::RestoringBackup], true) => '5s',
+                $this->awaiting, in_array($this->server->status, [ServerState::Installing, ServerState::RestoringBackup], true) && !$held?->waits => '5s',
                 default => null,
             },
             // The console hears of it from the server's machine itself, while that is there.

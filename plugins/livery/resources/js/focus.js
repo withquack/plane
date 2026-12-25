@@ -93,6 +93,10 @@ const panelOf = ({ panel }) => {
 const lastInRow = ({ within }) =>
     [...(within.find(({ group }) => group.isConnected && group.matches('[data-row]'))?.group.querySelectorAll('button') ?? [])].filter((one) => shown(one) && inUse(one)).at(-1);
 
+/** What says how it goes, nearest to where it was: that is the same panel all along, whatever it says by now, so nothing new has come. */
+const tellsOf = ({ within }) =>
+    within.map(({ group }) => [...group.children].find((one) => one.matches('section[role="status"], section[role="alert"]') && shown(one))).find((one) => one);
+
 /**
  * Back to the button, or on to what is there instead: to its title, where it has one. A server's head has none, so there any
  * button will do, one in use before one that isn't yet, as Start is a moment after a stop.
@@ -105,7 +109,7 @@ const giveBack = (spot) => {
     const [own, ...further] = came;
     const panel = panelOf(spot);
     const beside = panel || !spot.within.length ? [] : there(spot.within[0].group);
-    const next = own ?? lastInRow(spot) ?? titleIn(panel) ?? beside.find(inUse) ?? beside[0] ?? further.find((one) => one) ?? titleIn(document.querySelector('main'));
+    const next = own ?? lastInRow(spot) ?? titleIn(panel) ?? beside.find(inUse) ?? beside[0] ?? further.find((one) => one) ?? tellsOf(spot) ?? titleIn(document.querySelector('main'));
     if (!next) return;
     const title = titleIn(next);
     // A panel that is being read has its title once it is, and then that has the focus.

@@ -287,10 +287,10 @@
                     </div>
                 @endif
 
-                @if ($moving)
+                @if ($moving !== null)
                     <div class="lv-files-moving" x-show="! path.length" @if ($path) x-cloak @endif>
                         <p>Moving in from another host?</p>
-                        <p>Upload your worlds, plugins and configs here, or have us move them for you, for free: <a href="https://discord.gg/asMbYVQkWA" class="lv-link">ask in our Discord flock</a>.</p>
+                        <p>{{ $moving }}</p>
                     </div>
                 @endif
 

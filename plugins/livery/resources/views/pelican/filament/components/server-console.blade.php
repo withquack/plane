@@ -48,6 +48,7 @@
     use QuackHost\Livery\Bill;
     use QuackHost\Livery\Eula;
     use QuackHost\Livery\Fix;
+    use QuackHost\Livery\Held;
     use QuackHost\Livery\Login;
     use QuackHost\Livery\Newer;
     use QuackHost\Livery\NewServer;
@@ -92,7 +93,10 @@
     $ticks = $ended ? null : Ticks::follow($server);
     // The page has it, and what is drawn of the console anew after that leaves the log alone.
     $last = $down && ! $new && $server->status === null && ! Livewire::isLivewireRequest() && user()?->can(SubuserPermission::WebsocketConnect, $server) ? Standing::lastLog($server) : null;
+    // Something longer than a set-up has it, and says so in its own words.
+    $held = Held::of($server);
     $picture = match (true) {
+        $held !== null => null,
         $server->status === ServerState::Installing => 'setup',
         $new => 'stopped',
         default => null,
@@ -112,7 +116,7 @@
 
     // Settings says how far one that is set up again has got, or the screen that asked for what it is held for.
     $settings = in_array($server->status, SetUpAgain::STATES, true) && ! NewServer::comes($server) && ServerSettings::canAccess() ? Settings::getUrl() . '#software' : null;
-    $followed = $server->status === ServerState::Installing ? SetUpAgain::followed($server) ?? ($settings ? ['Settings', $settings] : null) : null;
+    $followed = $server->status === ServerState::Installing && ! $held ? SetUpAgain::followed($server) ?? ($settings ? ['Settings', $settings] : null) : null;
 
     // What is left of an ended one, for its owner to download: each screen that has something of it.
     $worlds = $ended ? collect(filament()->getCurrentPanel()->getPages())->first(fn (string $page) => $page::getSlug() === 'worlds' && $page::canAccess()) : null;
@@ -125,6 +129,7 @@
     $why = match (true) {
         $ended => 'The server has ended.',
         $server->isSuspended() && $standing => 'The server is suspended' . ($maySend ? ', so it takes no commands.' : '.') . ($standing->told ? ' ' . People::name($server->user) . ' has been told why.' : ''),
+        $held !== null => $held->foot,
         ! $maySend => People::name($server->user) . " hasn't let you send commands to {$server->name}.",
         $login !== null => 'Commands go in once the server has started.',
         NewServer::comes($server) => 'The server is being set up. Commands go in once it has started.',
@@ -396,7 +401,7 @@
                 last: @js($last ?: null),
                 standing: @js($standing ? ['log' => Standing::lastLog($server), 'says' => $standing->log] : null),
                 back: @js($standing ? [] : Bill::of($server, user())->log),
-                began: @js(! $standing && NewServer::untouched($server) ? NewServer::began($server) : null),
+                began: @js(! $standing && ! $held && NewServer::untouched($server) ? NewServer::began($server) : null),
             });
         </script>
     @endscript

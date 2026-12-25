@@ -15,6 +15,7 @@ use Illuminate\Support\Collection;
 use Livewire\Attributes\Locked;
 use QuackHost\Livery\Bill;
 use QuackHost\Livery\Game;
+use QuackHost\Livery\Held;
 use QuackHost\Livery\Invite;
 use QuackHost\Livery\LastDay;
 use QuackHost\Livery\Login;
@@ -222,7 +223,7 @@ class ServerList extends ListServers
         $name = match (true) {
             $server->node->isUnderMaintenance() => 'unseen',
             $server->transfer !== null => 'migrate',
-            $server->status === ServerState::Installing => 'setup',
+            $server->status === ServerState::Installing => Held::of($server)?->picture ?? 'setup',
             $server->status === ServerState::RestoringBackup => 'restoring',
             $server->isSuspended() => Standing::of($server)?->ended ? 'ended' : 'suspended',
             $server->status !== null => 'crashed',

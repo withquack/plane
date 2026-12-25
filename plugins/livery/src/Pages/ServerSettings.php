@@ -26,6 +26,7 @@ use Illuminate\Support\Facades\Validator;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use QuackHost\Livery\Email;
+use QuackHost\Livery\Held;
 use QuackHost\Livery\LiveryTheme;
 use QuackHost\Livery\Network;
 use QuackHost\Livery\NewServer;
@@ -251,7 +252,7 @@ class ServerSettings extends Settings
             $this->allow(SubuserPermission::StartupRead);
             abort_if($has === null, 403);
             if (SetUpAgain::under($server) || $server->status === ServerState::RestoringBackup) {
-                $this->say($its, 'The server is being ' . ($server->status === ServerState::RestoringBackup ? 'restored' : 'set up') . '. Save it once that is done.', true);
+                $this->say($its, (Held::of($server)?->says ?? 'The server is being ' . ($server->status === ServerState::RestoringBackup ? 'restored' : 'set up') . '.') . ' Save it once that is done.', true);
 
                 return;
             }

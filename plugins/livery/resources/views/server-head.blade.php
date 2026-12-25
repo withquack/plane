@@ -112,6 +112,9 @@
                 @foreach ($late['last'] ?? [] as $kind => $says)
                     @include('livery::late')
                 @endforeach
+                @if ($left)
+                    <a href="{{ $left[1] }}" class="lv-link lv-how-thing" wire:key="left">{{ $left[0] }}</a>
+                @endif
                 @if ($behind)
                     @if ($behind[1])
                         <a {{ \Filament\Support\generate_href_html($behind[1]) }} class="lv-link lv-how-thing lv-how-last" wire:key="behind">{{ $behind[0] }}</a>

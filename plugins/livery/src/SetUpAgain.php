@@ -197,7 +197,7 @@ final class SetUpAgain
         }
 
         if ($server->status === ServerState::Installing) {
-            return ['text' => "{$server->name} is being set up.", 'refused' => false];
+            return ['text' => Held::of($server)?->says ?? "{$server->name} is being set up.", 'refused' => false];
         }
 
         if ($ended = cache()->get(self::key($server, 'came'))) {
