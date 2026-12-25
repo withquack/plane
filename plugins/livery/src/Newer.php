@@ -27,7 +27,7 @@ final class Newer
      * @param string $failed that the last try stopped, said before that
      * @param ?string $act the press that puts it on, where the reader may: a backup first, and the server running after
      * @param ?string $stay the press that has the server stay where it is, where its game can
-     * @param bool $waits whether nothing but that press puts it on
+     * @param bool $waits whether that press is what the server needs most while it runs, as it waits for that and for nothing else
      */
     public function __construct(
         public readonly string $out,
