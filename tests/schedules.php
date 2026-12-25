@@ -36,6 +36,7 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 use QuackHost\Livery\Pages\ServerSchedules;
+use QuackHost\Livery\Power;
 use QuackHost\Livery\ScheduleRuns;
 use QuackHost\Livery\Schedules;
 
@@ -286,6 +287,39 @@ try {
     $results['one that lost its next step no longer counts as running'] = Schedules::underWay($lost->fresh()) === null;
     Schedules::letGo();
     $results['and is let go, to run at its next time'] = !$lost->fresh()->is_processing && !$lost->tasks()->first()->is_queued;
+
+    // What a run would have done that is passed over, as the server is down already, where something starts that again by itself.
+    $egg->update(['config_stop' => 'stop']);
+    $stays = [];
+    Power::returnsFrom(fn () => null, function (Server $its) use (&$stays) {
+        $stays[] = $its->name;
+    });
+    $passed = function (array $tasks, bool $onlyRunning = true) use ($set, $runs, &$stays) {
+        [$stays, $one] = [[], $set('0 6 * * *', $tasks, ['only_when_online' => $onlyRunning])];
+
+        return [$runs->handle($one), $stays];
+    };
+    $wings['state'] = 'offline';
+    cache()->flush();
+    $down = array_map(fn (array $tasks) => $passed($tasks), [
+        'a stop' => [['power', 'stop', 0]],
+        'a word first' => [['command', 'say Bye', 0], ['power', 'stop', 60]],
+        'without saving' => [['power', 'kill', 0]],
+        'its own command' => [['command', 'stop', 0]],
+        'a backup after it' => [['power', 'restart', 0], ['power', 'stop', 60], ['backup', '', 60]],
+    ]);
+    $results['one that is passed over as the server is down has it stay down, where it would have stopped it'] = $down === array_fill_keys(array_keys($down), [false, ['Goose Island']]) ?: $down;
+    $down = array_map(fn (array $tasks) => $passed($tasks), [
+        'a restart' => [['power', 'restart', 0]],
+        'a start after it' => [['power', 'stop', 0], ['backup', '', 60], ['power', 'start', 300]],
+        'its own command, and a start' => [['command', 'stop', 0], ['power', 'start', 300]],
+        'words' => [['command', 'say stop', 0]],
+    ]);
+    $results['but not where it would have it up in the end, or leaves that alone'] = $down === array_fill_keys(array_keys($down), [false, []]) ?: $down;
+    $results['one that runs does its steps itself'] = ($said = $passed([['power', 'stop', 0]], false)) === [true, []] ?: $said;
+    $wings['state'] = 'running';
+    cache()->flush();
+    $results['as it does on a server that is up'] = ($said = $passed([['power', 'stop', 0]])) === [true, []] ?: $said;
 
     /* Who may ------------------------------------------------------------------------------------------------------------ */
 

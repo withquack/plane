@@ -41,6 +41,7 @@ use QuackHost\Livery\Standing;
 use QuackHost\Livery\Storage;
 use QuackHost\Livery\Ticks;
 use QuackHost\Livery\Whose;
+use QuackHost\Livery\Withheld;
 
 /**
  * The head of a server's screens, as the drawing's (drawings/plane, components/server-head.astro in design): what it
@@ -359,6 +360,14 @@ class ServerHead extends Component
         return $left === null ? null : [$left[0], $left[1]];
     }
 
+    /** And what would keep one that runs from starting again: words, and where they lead, if anywhere. @return array<int, ?string> */
+    private function ahead(): array
+    {
+        $fix = Fix::ahead($this->server);
+
+        return $fix === null || $this->tells($fix->on) ? [] : $fix->lead;
+    }
+
     /** Whether this screen leads to the console for why the server had crashed, before it was started again. */
     private function recalls(ContainerStatus $status): bool
     {
@@ -521,6 +530,7 @@ class ServerHead extends Component
             return;
         }
 
+        $stays = $signal === 'stop' && $this->server->retrieveStatus()->isStartable();
         try {
             $accepted = $signal === 'start' && $this->accepts && Eula::accept($this->server);
             if ($waits) {
@@ -529,6 +539,10 @@ class ServerHead extends Component
             } else {
                 app(DaemonServerRepository::class)->setServer($this->server)->power($signal);
             }
+        } catch (Withheld $withheld) {
+            $this->withheld($signal, $withheld->getMessage());
+
+            return;
         } catch (ConnectionException|RequestException $exception) {
             $this->unanswered($exception);
 
@@ -536,12 +550,35 @@ class ServerHead extends Component
         }
 
         $this->server->forgetStatus();
+        $this->server->refresh();
+        // What goes in with this start is put in place first: the server is Setting up from here on.
+        if ($this->server->isInConflictState()) {
+            $this->dispatch('livery-power');
+
+            return;
+        }
         $this->expects = $leadsTo->value;
         $this->until = time() + self::WAIT;
         $this->dispatch('livery-power');
+        // One that is down already is in no other state for it, so nothing else tells the foot of its log that it isn't started again.
+        if ($stays && $this->onConsole) {
+            $this->dispatch('console-status');
+        }
         if ($accepted) {
             $this->dispatch('livery-says', words: People::name(user()) . ' accepted the Minecraft EULA by starting the server: eula.txt says eula=true');
         }
+    }
+
+    /** A start or a restart that isn't made, as it would cost too much: that is why, where it was pressed. */
+    private function withheld(string $signal, string $why): void
+    {
+        if ($this->onConsole) {
+            $this->dispatch('livery-says', words: "The server isn't {$signal}ed: " . rtrim($why, '.'));
+        } else {
+            $this->fault = $why;
+        }
+        // What led to the press goes on, if the server does.
+        $this->dispatch('console-status');
     }
 
     private function unanswered(ConnectionException|RequestException $exception): void
@@ -578,11 +615,10 @@ class ServerHead extends Component
     }
 
     /**
-     * As something takes the server or lets go of it, a screen that stays open meanwhile is told, and also where all of that
-     * was between two looks: one that was down before goes neither up nor down as another of its people has it restored. On the
-     * console, what is at the foot of the log and the menu change too, as most of its screens are closed then; Settings and the
-     * others that stay open tell the menu themselves. What was done to it then stands in the log: the head says so only until
-     * the server has started.
+     * As something takes the server or lets go of it, the menu is told, as most of its screens are closed then, and a screen that
+     * stays open meanwhile. That one is told too where all of it was between two looks: one that was down before goes neither up
+     * nor down as another of its people has it restored. On the console, what is at the foot of the log changes too, and what was
+     * done to it then stands in the log: the head says so only until the server has started.
      */
     private function holds(bool $up): void
     {
@@ -590,6 +626,9 @@ class ServerHead extends Component
         [$looked, $this->looked] = [$this->looked, time()];
         $other = $was !== null && $was !== $this->held;
         if (!$this->onConsole) {
+            if ($other) {
+                $this->dispatch('refresh-topbar')->to(Navbar::class);
+            }
             if (($other || ($was === false && Power::did($this->server, $looked) !== null)) && self::keeps($this->server, $this->screen())) {
                 $this->dispatch('livery-settled', running: $up);
             }
@@ -764,12 +803,14 @@ class ServerHead extends Component
             // The console has what starts a server that is down too, once its game is updated.
             'main' => $busy || !$status->isStartable() || !($fixes || Login::refused($this->server) || ($this->onConsole && !$newer?->stays && $newer?->starts($status))),
             'lead' => $lead,
+            'ahead' => $free && !$standing && $status === ContainerStatus::Running ? $this->ahead() : [],
             // One thing at a time: what is in the way of a start comes before what can wait.
             'left' => $standing || $this->held || $fixes ? null : $this->leaves(),
             'almost' => $free && !$standing && !in_array($this->screen(), ['console', 'files'], true) && Storage::room($this->server) === 'little' ? Storage::files($this->server, user()) : null,
             // What this tab may be sending, by the screen it is sent from: the way there, for whoever may open it.
             'sends' => $ended ? [] : array_filter([
-                'worlds' => $this->screen() === 'worlds' ? null : ServerFiles::worlds($this->server),
+                'worlds' => $this->screen() === 'worlds' ? null : ServerFiles::screen('worlds', $this->server),
+                'add-ons' => $this->screen() === 'add-ons' ? null : ServerFiles::screen('add-ons', $this->server),
                 'files' => $this->screen() !== 'files' && $may(SubuserPermission::FileRead) ? ListFiles::getUrl(panel: 'server', tenant: $this->server) : null,
             ]),
             'slow' => $free && !$this->onConsole && $status === ContainerStatus::Running && Ticks::slow($this->server),
@@ -799,7 +840,8 @@ class ServerHead extends Component
             'buttons' => $ended || $standing?->settles ? [] : array_filter([
                 'start' => $may(SubuserPermission::ControlStart) ? ['Start', $free && !$busy && $status->isStartable()] : null,
                 'restart' => $may(SubuserPermission::ControlRestart) ? ['Restart', $free && !$busy && $status === ContainerStatus::Running] : null,
-                'stop' => $may(SubuserPermission::ControlStop) ? ['Stop', $free && in_array($status, [ContainerStatus::Running, ContainerStatus::Starting], true)] : null,
+                'stop' => $may(SubuserPermission::ControlStop)
+                    ? ['Stop', $free && (in_array($status, [ContainerStatus::Running, ContainerStatus::Starting], true) || ($status->isStartable() && Power::returns($this->server)))] : null,
             ]),
             'stopping' => $free && $status === ContainerStatus::Stopping && $may(SubuserPermission::ControlStop),
             // A phone has two places for the three: Stop in one, and in the other Start or Restart, whichever the server can

@@ -25,7 +25,7 @@ final class Fix
      * @param ?string $href where it leads, when it is put right on another screen
      * @param array{0?: string, 1?: ?string} $or another way that is as good, quiet beside it: its words, and where it leads, or null where it is a press too
      * @param bool $looking whether it isn't known yet, and is to be looked for
-     * @param array{0?: string, 1?: string} $lead what the head of the server's other screens says of it: words, and where they lead
+     * @param array{0?: string, 1?: ?string} $lead what the head of the server's other screens says of it: words, and where they lead, if anywhere
      * @param string[] $on the screens that say it themselves, by their routes: "mods"
      * @param ?array{path: string, line: ?int, why: string} $at the file it is in, for Files: where that is, on which line, if that is known, and what is wrong there, as a clause after "Line 3"
      * @param bool $short whether the press alone says enough on a phone, as the log has just said why
@@ -66,6 +66,18 @@ final class Fix
     public static function of(Server $server): ?self
     {
         return self::full($server, user()) ?? self::told($server)[1];
+    }
+
+    /** The same of a server that runs: what would keep it from starting again, once it is down. */
+    public static function ahead(Server $server): ?self
+    {
+        foreach (self::$by as $by) {
+            if ($by instanceof Foresees && $fix = $by->ahead($server, user())) {
+                return $fix;
+            }
+        }
+
+        return null;
     }
 
     /** Whether what puts it right is still to be done, as far as was last looked. */

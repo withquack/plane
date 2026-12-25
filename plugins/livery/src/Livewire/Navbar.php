@@ -47,7 +47,7 @@ class Navbar extends Component implements HasActions, HasSchemas
     use ShowsSupportPin;
 
     /** A server's screens, by the last part of their address, in the order of the strip. */
-    private const SCREENS = ['console', 'files', 'plugins', 'mods', 'worlds', 'backups', 'schedules', 'players', 'staff', 'settings'];
+    private const SCREENS = ['console', 'files', 'plugins', 'mods', 'add-ons', 'worlds', 'backups', 'schedules', 'players', 'staff', 'settings'];
 
     /** A screen reached from another: what the menu's button calls it, and the ones the strip marks while it is open. */
     private const UNDER = ['modpack' => ['Modpack', ['plugins', 'mods']], 'migrate' => ['Migrate', ['worlds']], 'place' => ['One place', ['backups']]];

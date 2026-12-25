@@ -97,6 +97,9 @@ const lastInRow = ({ within }) =>
 const tellsOf = ({ within }) =>
     within.map(({ group }) => [...group.children].find((one) => one.matches('section[role="status"], section[role="alert"]') && shown(one))).find((one) => one);
 
+/** What it went to last by itself, as what had it was gone, or for no longer than something is looked at: nobody chose that. */
+let fallen = null;
+
 /**
  * Back to the button, or on to what is there instead: to its title, where it has one. A server's head has none, so there any
  * button will do, one in use before one that isn't yet, as Start is a moment after a stop.
@@ -115,7 +118,8 @@ const giveBack = (spot) => {
     // A panel that is being read has its title once it is, and then that has the focus.
     if (!title && asked && next.querySelector('h1, h2, h3')) return void setTimeout(look, SENDING / 2);
     // A label over a field of its own, as Upload is: the field is what is pressed.
-    give(title ?? next.control ?? next);
+    fallen = title ?? next.control ?? next;
+    give(fallen);
 };
 
 /* ---- Never lost ------------------------------------------------------------------------------------------------- */
@@ -146,6 +150,8 @@ let due = false;
 /** Looks once the press is over and what it brings up is there: x-show shows a moment later. */
 const look = () => {
     if (due || !had || !nowhere()) return;
+    // Hidden, if only for a moment, it wasn't its reader who let go of it.
+    if (!shown(had.button)) had.since ??= Date.now();
     due = true;
     setTimeout(() =>
         setTimeout(() => {
@@ -164,11 +170,16 @@ new MutationObserver(look).observe(document, { subtree: true, childList: true, a
 // The reader does something else while it is nowhere: it is theirs.
 document.addEventListener('pointerdown', () => nowhere() && (had = null), true);
 
+/** What a page's own script has stay where it is, whatever the answer to what it asks for next brings in over it. */
+let named = null;
+const stays = (element) => (named = element);
+
 const drawing = () => {
     // Over once it has drawn, and its form is in use again: Livewire disables the whole form while it is sent.
     window.Livewire.interceptMessage(({ message, onSuccess, onFinish, onSkipped }) => {
-        const stays = [...message.actions].map(({ origin }) => origin?.targetEl ?? origin?.el).find((element) => element?.matches('[data-stays]'));
-        if (stays) onSuccess(({ onSync }) => onSync(() => stay(stays)));
+        let one = [...message.actions].map(({ origin }) => origin?.targetEl ?? origin?.el).find((element) => element?.matches('[data-stays]'));
+        if (!one && message.component.el.contains(named)) [one, named] = [named, null];
+        if (one) onSuccess(({ onSync }) => onSync(() => stay(one)));
         asked += 1;
         let over = () => {
             over = () => {};
@@ -192,9 +203,10 @@ else document.addEventListener('livewire:init', drawing);
 /**
  * What a finder finds has it next, once what a press brings is there. Where that isn't shown, it goes where it would have.
  * What `yields` waits for any other place given meanwhile, and leaves it that: back in a list, it is on what was pressed
- * there, unless what was then pressed has it go elsewhere.
+ * there, unless what was then pressed has it go elsewhere. What has it `meanwhile` leaves it to the question that comes, as
+ * where a file that was chosen elsewhere is read.
  */
-const giveNext = (find, { scroll = false, yields = false } = {}) => {
+const giveNext = (find, { scroll = false, yields = false, meanwhile = false } = {}) => {
     const before = given;
     promised += 1;
     const now = () =>
@@ -205,6 +217,7 @@ const giveNext = (find, { scroll = false, yields = false } = {}) => {
             if (!shown(one)) return look();
             given += 1;
             give(one);
+            if (meanwhile) fallen = one;
             // Nobody writes in a field that isn't in sight.
             if (scroll || one.matches('input, select, textarea')) intoSight(one);
         });
@@ -242,7 +255,7 @@ const goesOn = (same, { root = document, at = 0, title }) =>
     );
 
 // For the other scripts, our plugins' too, and for a page's own methods: $this->dispatch('livery-go-to', id: 'chosen-title', scroll: true).
-window.Livery = { ...window.Livery, giveNext, goTo, giveNth, goesOn };
+window.Livery = { ...window.Livery, giveNext, goTo, giveNth, goesOn, stays };
 window.addEventListener('livery-go-to', ({ detail }) => goTo(detail.id, detail));
 window.addEventListener('livery-goes-on', ({ detail }) => goesOn(detail.next, { title: detail.title }));
 
@@ -302,7 +315,7 @@ let brought = 0;
 /**
  * A press that brings something in over it, as an invite sent has its row in the list there: what was pressed, data-stays, is
  * where it was on the screen, as far as the page scrolls, but for what its answer needs to be in sight. The reader's own next
- * scroll or key has the page.
+ * scroll or key has the page. What a page's own script asks for itself has no press to find it by: it names it, stays().
  */
 const stay = (element) => {
     const { top } = element.getBoundingClientRect();
@@ -409,7 +422,8 @@ document.addEventListener('scroll', () => {
 /**
  * What is asked in place, a question or the name of something new: x-question, on what x-show or Livewire brings up
  * while it is asked. It is brought into view where it opened out of it. What a screen gives the focus to keeps it, and so
- * does the reader's own choice, who may be in another field by the time a question comes, as after a wait.
+ * does the reader's own choice, who may be in another field by the time a question comes, as after a wait. While a file that
+ * was chosen is read, its field is gone and the title over it has the focus, which the question then takes over.
  */
 const asking = new Set();
 const question = (el, _directive, { cleanup }) => {
@@ -430,7 +444,7 @@ const question = (el, _directive, { cleanup }) => {
         setTimeout(() => {
             promised -= 1;
             // A link to another of our pages leaves it in the field it was in: Livewire takes the press before the link is given it.
-            if (!free() && ![asker && still(asker), asker?.focused].includes(document.activeElement)) return;
+            if (!free() && ![asker && still(asker), asker?.focused, fallen].includes(document.activeElement)) return;
             [...el.querySelectorAll('input, select, button')].find((one) => shown(one) && inUse(one))?.focus({ preventScroll: true });
             intoSight(el);
         });

@@ -31,6 +31,9 @@ final class Power
     /** @var array<int, Closure(Server): ?array{0: ?DateTimeInterface, 1: string, 2?: ?string, 3?: ?string}> */
     private static array $does = [];
 
+    /** @var array{0: Closure(Server): ?DateTimeInterface, 1: Closure(Server): mixed}|null */
+    private static ?array $returns = null;
+
     /**
      * Wings says "offline" of a server that crashed and of one that was stopped. It tells the panel each change as it
      * happens, though, so a plugin that listens says when a server last crashed, if it has not run or been stopped since
@@ -53,6 +56,30 @@ final class Power
     public static function stoppedFrom(Closure $tell): void
     {
         self::$stops = $tell;
+    }
+
+    /**
+     * When a server that is down is started again by itself, where a plugin does that for one that is down of nothing of its own;
+     * and what has it stay down instead, as somebody, or a schedule, wants that. Stop can be pressed until then.
+     *
+     * @param Closure(Server): ?DateTimeInterface $tell
+     * @param Closure(Server): mixed $stays
+     */
+    public static function returnsFrom(Closure $tell, Closure $stays): void
+    {
+        self::$returns = [$tell, $stays];
+    }
+
+    /** Whether it is down, and is started again by itself. */
+    public static function returns(Server $server): bool
+    {
+        return self::$returns !== null && (self::$returns[0])($server) !== null;
+    }
+
+    /** It is down, and is to stay so. */
+    public static function stays(Server $server): void
+    {
+        self::$returns !== null && (self::$returns[1])($server);
     }
 
     /**

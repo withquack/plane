@@ -98,6 +98,14 @@
                         x-bind:hidden="! says[1]"
                     ><span x-text="says[0]"></span><span x-text="says[1]"></span><span x-text="says[2]"></span></a>
                 @endforeach
+                {{-- What would keep it from starting again. --}}
+                @if ($ahead)
+                    @if ($ahead[1] ?? null)
+                        <a {{ \Filament\Support\generate_href_html($ahead[1]) }} class="lv-link lv-how-thing" wire:key="ahead">{{ $ahead[0] }}</a>
+                    @else
+                        <span class="lv-how-thing" wire:key="ahead">{{ $ahead[0] }}</span>
+                    @endif
+                @endif
                 {{-- What holds it back. --}}
                 @foreach ($late['then'] ?? [] as $kind => $says)
                     @include('livery::late')

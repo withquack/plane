@@ -238,9 +238,10 @@ try {
     $page = $later($head($owner, $island, onSettings: true), $island);
     $island->update(['status' => ServerState::RestoringBackup]);
     $results['one that is down and is restored by somebody else goes neither up nor down for it, and the screen hears of it'] = $told($later($page, $island), 'livery-settled') === [false] && $polls($page) === 'look 5s' ?: json_encode($told($page, 'livery-settled')) . $polls($page);
-    $results['once, however long that takes'] = $told($page->call('look'), 'livery-settled') === [] ?: json_encode($told($page, 'livery-settled'));
+    $results['and the menu, most of whose screens are closed then'] = $told($page, 'refresh-topbar') === [null] ?: json_encode($page->effects['dispatches'] ?? []);
+    $results['once, however long that takes'] = $told($page->call('look'), 'livery-settled') === [] && $told($page, 'refresh-topbar') === [] ?: json_encode($page->effects['dispatches'] ?? []);
     $island->update(['status' => null]);
-    $results['and again once it is over'] = $told($page->call('look'), 'livery-settled') === [false] && $polls($page) === 'glance 15s' ?: json_encode($told($page, 'livery-settled')) . $polls($page);
+    $results['and again once it is over'] = $told($page->call('look'), 'livery-settled') === [false] && $told($page, 'refresh-topbar') === [null] && $polls($page) === 'glance 15s' ?: json_encode($told($page, 'livery-settled')) . $polls($page);
     $done = null;
     Power::doneFrom(function (Server $server) use (&$done, $island) {
         return $server->is($island) ? $done : null;

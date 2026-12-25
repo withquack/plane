@@ -3,6 +3,7 @@
 namespace QuackHost\Livery;
 
 use App\Models\Schedule;
+use App\Models\Task;
 use App\Services\Schedules\ProcessScheduleService;
 
 /**
@@ -13,7 +14,7 @@ use App\Services\Schedules\ProcessScheduleService;
  * next time instead.
  *
  * And Last is when it last ran: Pelican writes the time there too when it passes a run over, as for one that is only for
- * a running server.
+ * a running server. Where that one would have had it stop, a server that is to be started again by itself stays down (Power).
  */
 final class ScheduleRuns extends ProcessScheduleService
 {
@@ -32,6 +33,12 @@ final class ScheduleRuns extends ProcessScheduleService
         $ran = parent::handle($schedule, $now);
         if (!$ran) {
             Schedule::query()->whereKey($schedule->getKey())->update(['last_run_at' => $last]);
+            $server = $schedule->server;
+            // Its own word for that, sent as a command, has it stop as well.
+            $ends = $schedule->tasks->sortBy('sequence_id')->last(fn (Task $task) => $task->action === 'power' || ($task->action === 'command' && $task->payload === $server->egg->inherit_config_stop));
+            if ($ends !== null && ($ends->action === 'command' || in_array($ends->payload, ['stop', 'kill'], true))) {
+                Power::stays($server);
+            }
         }
 
         return $ran;

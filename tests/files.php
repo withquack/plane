@@ -24,7 +24,9 @@ use App\Models\Server;
 use App\Models\Subuser;
 use App\Models\User;
 use Filament\Facades\Filament;
+use Filament\Pages\Page;
 use Filament\Support\Facades\FilamentView;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -265,7 +267,7 @@ try {
 
     /** What a page has for files on their way up: the places in its head by the screen they lead to, and what sends them, which is one and the same from page to page. */
     $carries = fn (string $page) => [
-        preg_match_all('#href="[^"]*/server/' . $short . '/([a-z]+)"[^>]*x-data="[^"]*\$store\.liverySends\.head\(\'([a-z]+)\', \'' . $server->uuid . '\'\)#', $page, $match) ? array_combine($match[2], $match[1]) : [],
+        preg_match_all('#href="[^"]*/server/' . $short . '/([a-z-]+)"[^>]*x-data="[^"]*\$store\.liverySends\.head\(\'([a-z-]+)\', \'' . $server->uuid . '\'\)#', $page, $match) ? array_combine($match[2], $match[1]) : [],
         substr_count($page, 'x-persist="file-upload-manager"'),
     ];
     $settings = $open($owner, "/server/$short/settings");
@@ -274,6 +276,29 @@ try {
     $results['Files says it itself'] = ($said = $carries($open($owner, "/server/$short/files"))) === [[], 1] ?: json_encode($said);
     $lets(May::WebsocketConnect, May::FileCreate);
     $results['and staff who may not open Files are not led there'] = ($said = $carries($open($staff, "/server/$short/console"))) === [[], 1] ?: json_encode($said);
+    // Another plugin's screen that sends some of its own, as Worlds does, which not all of a server's people may open.
+    $sends = new class() extends Page
+    {
+        protected static ?string $slug = 'add-ons';
+
+        protected static bool $shouldRegisterNavigation = false;
+
+        public static bool $opens = true;
+
+        public static function canAccess(): bool
+        {
+            return self::$opens;
+        }
+
+        public static function getUrl(array $parameters = [], bool $isAbsolute = true, ?string $panel = null, ?Model $tenant = null, bool $shouldGuessMissingParameters = false, ?string $configuration = null): string
+        {
+            return "/server/$tenant->uuid_short/add-ons";
+        }
+    };
+    Filament::getPanel('server')->pages([$sends::class]);
+    $results['what another plugin sends has its place there too, with the way to its screen'] = ($said = $carries($open($owner, "/server/$short/settings"))) === [['add-ons' => 'add-ons', 'files' => 'files'], 1] ?: json_encode($said);
+    $sends::$opens = false;
+    $results['for whoever may open that'] = ($said = $carries($open($owner, "/server/$short/settings"))) === [['files' => 'files'], 1] ?: json_encode($said);
     $results['the servers have what sends them too, so they go on from one server to another'] = ($said = $carries($open($owner, '/'))) === [[], 1] ?: json_encode($said);
     $results["from the console another screen comes in the page's place, as from any other"] = (bool) preg_match('#<a (?=[^>]*href="[^"]*/server/' . $short . '/files")(?=[^>]*wire:navigate)#', $console);
     $version = fn (string $page) => preg_match('#<meta name="livery" content="(\w+)">#', $page, $match) ? $match[1] : null;

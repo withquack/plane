@@ -1,10 +1,10 @@
 /*
  * What this tab sends up to a server from one of its screens: files, from Files (uploads.js), and what a plugin's screen
- * sends, as Worlds a world. It goes on while its reader is on another screen, as that comes in the page's place, also where
- * the page is led there by itself. Each is said there under the server's name, until the screen it is sent from is opened
- * (server-head.blade.php). While any is on its way the browser asks before the tab is closed, what leads out of QuackPlane
- * opens in a tab of its own, and the screen stays on: a phone whose screen is off sends nothing, and a computer that is left
- * alone goes to sleep.
+ * sends, as Worlds a world and Add-ons an add-on. It goes on while its reader is on another screen, as that comes in the
+ * page's place, also where the page is led there by itself. Each is said there under the server's name, until the screen it is
+ * sent from is opened (server-head.blade.php). While any is on its way the browser asks before the tab is closed, what leads
+ * out of QuackPlane opens in a tab of its own, and the screen stays on: a phone whose screen is off sends nothing, and a
+ * computer that is left alone goes to sleep.
  *
  *     window.Livery.sends('worlds', {
  *         head: (server) => ['Sending ', 'Smol Pond', ': 45%'],   // by the server's uuid, '' for nothing
