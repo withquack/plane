@@ -46,7 +46,7 @@ final class KeyAddress
     private static function lets(ApiKey $key, string $address): bool
     {
         $here = new IP($address);
-        // IPTools compares bytes alone, so 42.1.0.0/16 would have every IPv6 address in it that begins with 2a01.
+        // Only a range of the address's own version, 4 or 6, can have it.
         $has = fn (Range $range) => $range->getFirstIP()->getVersion() === $here->getVersion() && $range->contains($here);
 
         return !$key->allowed_ips || collect($key->allowed_ips)->contains(fn (string $one) => $has(Range::parse($one)));
