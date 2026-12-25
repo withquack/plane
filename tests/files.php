@@ -1,7 +1,8 @@
 <?php
 // Opens Files in the local panel, against a made-up Wings, for what it knows of the server's own software: which files
 // that is, by each game's start command and what else its game names (Game::startsBy); that deleting one says first what it
-// is and what brings it back; and that it keeps the name the server is started by. And for what the page knows of files on
+// is and what brings it back; and that it keeps the name the server is started by. For which archives it unzips, where a plugin
+// of the panel takes only some, and what it says of the rest. And for what the page knows of files on
 // their way up: how much room there is, how bigger ones come in, that every other screen has a place for how far they are,
 // and that they go on from any screen to any other. From .local/panel, after ./local.sh:
 //   ../php/php.exe ../../tests/files.php
@@ -29,6 +30,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 use QuackHost\Livery\Game;
+use QuackHost\Livery\Pages\ServerFileEditor;
 use QuackHost\Livery\Pages\ServerFiles;
 
 config(['cache.default' => 'array', 'app.debug' => false, 'session.driver' => 'array']);
@@ -42,9 +44,14 @@ register_shutdown_function(fn () => @unlink($hot));
 
 $there = [];
 $renamed = [];
+$packed = ''; // what is in an archive
 $named = ''; // as Wings names itself in each answer, without which the panel takes a refusal for no answer
 Http::preventStrayRequests();
-Http::fake(function ($request) use (&$there, &$renamed, &$named) {
+Http::fake(function ($request) use (&$there, &$renamed, &$named, &$packed) {
+    // A plugin may look at an archive before it is unzipped.
+    if (parse_url($request->url(), PHP_URL_PATH) === '/download/file') {
+        return Http::response($packed, 206, ['Content-Range' => 'bytes 0-' . strlen($packed) - 1 . '/' . strlen($packed)]);
+    }
     $action = preg_replace('#^/api/servers/[^/]*/?#', '', (string) parse_url($request->url(), PHP_URL_PATH));
     $answer = fn (mixed $body = '', int $status = 200) => Http::response($body, $status, ['User-Agent' => $named]);
     if ($action === 'files/rename') {
@@ -55,10 +62,16 @@ Http::fake(function ($request) use (&$there, &$renamed, &$named) {
 
         return $answer(status: 204);
     }
+    if ($action === 'files/decompress') {
+        return $answer(status: 204);
+    }
     if ($action === 'files/list-directory') {
         $at = '2026-12-20T03:00:00Z';
 
-        return $answer(array_map(fn (string $name) => ['name' => rtrim($name, '/'), 'created' => $at, 'modified' => $at, 'mode' => '', 'mode_bits' => '644', 'size' => 4096, 'directory' => str_ends_with($name, '/'), 'file' => !str_ends_with($name, '/'), 'symlink' => false, 'mime' => str_ends_with($name, '/') ? 'inode/directory' : 'text/plain'], $there[$request['directory']] ?? []));
+        return $answer(array_map(fn (string $name) => ['name' => rtrim($name, '/'), 'created' => $at, 'modified' => $at, 'mode' => '', 'mode_bits' => '644', 'size' => 4096, 'directory' => str_ends_with($name, '/'), 'file' => !str_ends_with($name, '/'), 'symlink' => false, 'mime' => match (true) {
+            str_ends_with($name, '/') => 'inode/directory',
+            default => ['zip' => 'application/zip', 'gz' => 'application/gzip', '7z' => 'application/x-7z-compressed', 'rar' => 'application/x-rar-compressed'][pathinfo($name, PATHINFO_EXTENSION)] ?? 'text/plain',
+        }], $there[$request['directory']] ?? []));
     }
 
     return $answer(['state' => 'offline', 'utilization' => ['uptime' => 0, 'memory_bytes' => 0, 'disk_bytes' => 5000]]);
@@ -182,6 +195,44 @@ try {
     $there['/'] = ['.quackplane-download-0123abcd/', '.quackplane-world-0123abcd/', '.quackplane.json', 'logs/', 'server.jar'];
     $names = array_column($files($owner, $server)->data['first']['entries'], 'name');
     $results['what QuackPlane keeps there for a while is not in the list'] = $names === ['logs', '.quackplane.json', 'server.jar'] ?: json_encode($names);
+
+    /* Its archives ------------------------------------------------------------------------------------------------------------- */
+
+    $there['/'] = ['world.zip', 'world.tar.gz', '2026-12-23-1.log.gz', 'world.7z', 'world.rar'];
+    $was = ServerFiles::$unzips;
+    ServerFiles::$unzips = null;
+    $kinds = fn () => array_column($files($owner, $server)->data['first']['entries'], 'kind', 'name');
+    /** One of them opened by its address: what the first frame says of it, and whether the press to unzip it shows. */
+    $opens = function (string $name) {
+        $html = html_entity_decode(Livewire::test(ServerFileEditor::class, ['path' => $name])->html(), ENT_QUOTES);
+        preg_match('#<p x-text="tells\(\)">(.*?)</p>#s', $html, $says);
+        preg_match('#<button[^>]*x-on:click="unzip\(\)"[^>]*>#', $html, $press);
+
+        return [$says[1] ?? null, $press !== [] && !str_contains($press[0], 'x-cloak')];
+    };
+    $unzips = function (string $name, string $holds) use (&$packed) {
+        $packed = $holds;
+
+        return preg_replace('#\d\d:\d\d#', '00:00', Livewire::test(ServerFiles::class)->call('unzip', '/', $name)->effects['returns'][0]['said'] ?? '');
+    };
+    $said = $kinds();
+    ksort($said);
+    $all = ['2026-12-23-1.log.gz' => 'archive', 'world.7z' => 'archive', 'world.rar' => 'archive', 'world.tar.gz' => 'archive', 'world.zip' => 'archive'];
+    $results['every archive that Wings knows is one to unzip'] = $said === $all ?: json_encode($said);
+    $results['and says what it unzips to'] = ($said = [$opens('world.rar'), $opens('2026-12-23-1.log.gz')]) === [
+        ['world.rar is an archive of 4 KiB. Unzipped, what is in it stands in world/, beside it.', true],
+        ['2026-12-23-1.log.gz is an archive of 4 KiB. Unzipped, 2026-12-23-1.log stands beside it.', true],
+    ] ?: json_encode($said);
+    $results['as what it unzipped to is said'] = ($said = [$unzips('world.zip', "PK\x05\x06" . str_repeat("\0", 18)), $unzips('2026-12-23-1.log.gz', gzencode('Honk'))]) === ['Unzipped world.zip into world/ at 00:00.', 'Unzipped 2026-12-23-1.log.gz as 2026-12-23-1.log at 00:00.'] ?: json_encode($said);
+    ServerFiles::$unzips = ['application/zip', 'application/gzip'];
+    $said = $kinds();
+    ksort($said);
+    $results['where a plugin takes only some, the others are told apart'] = $said === array_replace($all, ['world.7z' => 'sealed', 'world.rar' => 'sealed']) ?: json_encode($said);
+    $results['and say so with no press for it'] = ($said = [$opens('world.7z'), $opens('world.tar.gz')]) === [
+        ["world.7z can't be unzipped here, as QuackPlane opens .zip and .tar.gz files. Unzip it on your computer, and upload it as a .zip. It is 4 KiB.", false],
+        ['world.tar.gz is an archive of 4 KiB. Unzipped, what is in it stands in world/, beside it.', true],
+    ] ?: json_encode($said);
+    ServerFiles::$unzips = $was;
 
     /* What goes up to it --------------------------------------------------------------------------------------------------------- */
 

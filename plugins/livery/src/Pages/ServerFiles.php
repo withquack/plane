@@ -85,6 +85,9 @@ class ServerFiles extends ListFiles
     /** @var string[] what plugins have there for a while under another name, whole */
     public static array $kept = [];
 
+    /** @var ?string[] the kinds of archive that are unzipped here, by their MIME types, as a plugin that looks through each first may know some alone: null for every kind Wings knows */
+    public static ?array $unzips = null;
+
     /** The folders a download is packed in on the server, which SweepDownload deletes. */
     public const PACKED = self::OWN . 'download-';
 
@@ -361,9 +364,9 @@ class ServerFiles extends ListFiles
             }
 
             Activity::event('server:file.decompress')->property('directory', $path)->property('file', $name)->log();
-            $shown = $alone ? $into : "$into/";
+            $shown = $alone ? "as $into" : "into $into/";
 
-            return ['said' => $answered ? "Unzipped $name into $shown at {$this->now()}." : "$name is big, so it is still being unzipped into $shown. It goes on without this page."]
+            return ['said' => $answered ? "Unzipped $name $shown at {$this->now()}." : "$name is big, so it is still being unzipped $shown. It goes on without this page."]
                 + $this->listing($path);
         });
     }
@@ -686,7 +689,7 @@ class ServerFiles extends ListFiles
         return ['entries' => $entries];
     }
 
-    /** What a press on a name does: "folder", "text", "big" (text the editor doesn't take), "archive" or "other". */
+    /** What a press on a name does: "folder", "text", "big" (text the editor doesn't take), "archive", "sealed" (an archive that isn't unzipped here) or "other". */
     private function kind(array $file): string
     {
         $type = strtolower(trim(explode(';', $file['mime'])[0]));
@@ -695,7 +698,7 @@ class ServerFiles extends ListFiles
         return match (true) {
             $file['directory'] => 'folder',
             !$file['file'] || $file['symlink'] || $jar => 'other',
-            in_array($type, File::ARCHIVE_MIMES, true) => 'archive',
+            in_array($type, File::ARCHIVE_MIMES, true) => in_array($type, self::$unzips ?? File::ARCHIVE_MIMES, true) ? 'archive' : 'sealed',
             in_array($type, ['application/octet-stream', 'application/java-archive', 'application/jar', 'application/pdf'], true),
             (bool) preg_match('#^(image/(?!svg)|audio/|video/|font/)#', $type) => 'other',
             $file['size'] > $this->editLimit() => 'big',

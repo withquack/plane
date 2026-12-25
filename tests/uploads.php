@@ -7,6 +7,7 @@
 //   ../php/php.exe ../../tests/uploads.php
 // It leaves no user, key, node, egg or server behind.
 define('LARAVEL_START', microtime(true)); // as public/index.php does; Pelican's footer reads it
+$_ENV['CACHE_STORE'] = $_SERVER['CACHE_STORE'] = 'array'; // from the start, as Pelican goes on counting requests in the cache it starts with
 require 'vendor/autoload.php';
 $app = require 'bootstrap/app.php';
 $kernel = $app->make(Illuminate\Contracts\Http\Kernel::class);

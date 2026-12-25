@@ -44,7 +44,8 @@
     };
     $tells = fn (array $file) => match ($file['kind']) {
         'big' => "$file[name] is $file[size]. The editor opens text up to $about[editLimit], so download it to read it.",
-        'archive' => "$file[name] is " . ($file['into'][1] ? 'a packed file' : 'an archive') . " of $file[size]." . ($has['create'] ? ' Unzipped, ' . ($file['into'][1] ? "it stands as {$file['into'][0]}" : "what is in it stands in {$file['into'][0]}/") . ', beside it.' : ''),
+        'archive' => "$file[name] is an archive of $file[size]." . ($has['create'] ? ' Unzipped, ' . ($file['into'][1] ? "{$file['into'][0]} stands beside it." : "what is in it stands in {$file['into'][0]}/, beside it.") : ''),
+        'sealed' => $has['create'] ? "$file[name] can't be unzipped here, as QuackPlane opens .zip and .tar.gz files. Unzip it on your computer, and upload it as a .zip. It is $file[size]." : "$file[name] is an archive of $file[size].",
         default => "$file[name] is not text, so it can't be opened here. It is $file[size].",
     };
     $other = $open && ! isset($open['text']);

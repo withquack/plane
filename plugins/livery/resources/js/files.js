@@ -1411,10 +1411,11 @@ const files = () => {
             if (!this.open) return '';
             const { name, size, kind, into } = this.open;
             if (kind === 'big') return `${name} is ${size}. The editor opens text up to ${this.about.editLimit}, so download it to read it.`;
-            if (kind !== 'archive') return `${name} is not text, so it can't be opened here. It is ${size}.`;
-            const what = `${name} is ${into[1] ? 'a packed file' : 'an archive'} of ${size}.`;
+            if (kind !== 'archive' && kind !== 'sealed') return `${name} is not text, so it can't be opened here. It is ${size}.`;
+            const what = `${name} is an archive of ${size}.`;
             if (!this.about.unzips) return what;
-            return `${what} Unzipped, ${into[1] ? `it stands as ${into[0]}` : `what is in it stands in ${into[0]}/`}, beside it.`;
+            if (kind === 'sealed') return `${name} can't be unzipped here, as QuackPlane opens .zip and .tar.gz files. Unzip it on your computer, and upload it as a .zip. It is ${size}.`;
+            return `${what} Unzipped, ${into[1] ? `${into[0]} stands beside it.` : `what is in it stands in ${into[0]}/, beside it.`}`;
         },
 
         /** Whether what is open is of the server's own software, or holds some of it (Game::startsBy). */
