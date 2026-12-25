@@ -117,7 +117,8 @@ $open = function (User $user, ?Server $server = null, string $screen = 'console'
         'status' => $response->getStatusCode(),
         'all' => html_entity_decode($html, ENT_QUOTES),
         'head' => $text($part('<header[^>]* class="lv-head', '</header>')),
-        'foot' => $text($foot),
+        'foot' => $text((string) preg_replace('#<span class="lv-files-unsaid".*?</span>#s', '', $foot)),
+        'room' => preg_match('#<span class="lv-files-unsaid" aria-hidden="true">(.*?)</span>#s', $foot, $match) ? $text($match[1]) : '',
         'hidden' => (bool) preg_match('#^<div [^>]* hidden#', $foot),
         'button' => preg_match('#<a ([^>]*)>#', $foot, $match) ? html_entity_decode($match[1], ENT_QUOTES) : '',
         // What its head has ready for what comes by itself, and what became of that once it is over.
@@ -257,6 +258,7 @@ try {
     $page = $open($owner, $server);
     $results['the console says so at the foot of its log, and what comes of it'] = !$page->hidden && $page->foot === "Its storage is almost full: 33.1 of 36 GiB in use. Once it is full, the server is stopped, and can't start until there is room. Make room on Files" ?: $page->foot;
     $results['with the way to Files, in orange, as nothing else there is to be done'] = str_contains($page->button, 'lv-btn-main') && str_contains($page->button, "/server/$server->uuid_short/files") ?: $page->button;
+    $results['with room for nothing longer, as it is the longest'] = $page->room === '' ?: $page->room;
     $results['which its head leaves to it'] = !str_contains($page->head, 'almost full') ?: $page->head;
     $results['the head of its other screens says it in a line'] = str_contains($head = $open($owner, $server, 'settings')->head, 'Storage is almost full: make room') ?: $head;
     $results['but not on Files, which has it over the folder'] = !str_contains($head = $open($owner, $server, 'files')->head, 'almost full') ?: $head;
@@ -344,6 +346,7 @@ try {
     $uses($server, 34 * GIB);
     $page = $open($owner, $server);
     $results['almost full while it is down, it says what then comes of it, beside Start in orange'] = !$page->hidden && str_starts_with($page->foot, "Its storage is almost full: 34 of 36 GiB in use. Once it is full, the server can't start until there is room.") && str_contains($page->button, 'lv-btn-second') ?: "$page->foot $page->button";
+    $results['in the room of what it says while it runs, so the log over it stays where it is as it goes down'] = $page->room === "Once it is full, the server is stopped, and can't start until there is room." ?: $page->room;
     $page = $files($owner, $server);
     $results['and so does Files'] = str_starts_with($page->says, "Its storage is almost full: 34 of 36 GiB in use. Once it is full, the server can't start until there is room.") ?: $page->says;
 

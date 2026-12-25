@@ -212,7 +212,13 @@
                         <div class="lv-log-foot" data-almost-full @if (Storage::room($server) !== 'little') hidden @endif>
                             <div>
                                 <p>Its storage is almost full: <span data-in-use>{{ Storage::said($server) }}</span> in use.</p>
-                                <p class="lv-secondary">Once it is full, the server {{ $down ? '' : 'is stopped, and ' }}can't start until there is room.{{ $files ? '' : ' ' . People::name($server->user) . ' can make some.' }}</p>
+                                {{-- A server that goes down by itself has the shorter one in the room of the longer: the log's last lines stay where they are. --}}
+                                <p class="lv-files-swap lv-secondary">
+                                    <span>Once it is full, the server {{ $down ? '' : 'is stopped, and ' }}can't start until there is room.{{ $files ? '' : ' ' . People::name($server->user) . ' can make some.' }}</span>
+                                    @if ($down)
+                                        <span class="lv-files-unsaid" aria-hidden="true">Once it is full, the server is stopped, and can't start until there is room.{{ $files ? '' : ' ' . People::name($server->user) . ' can make some.' }}</span>
+                                    @endif
+                                </p>
                             </div>
                             @if ($files)
                                 <a href="{{ $files }}" @class(['lv-btn lv-btn-sm', $down ? 'lv-btn-second' : 'lv-btn-main'])>Make room on Files</a>
