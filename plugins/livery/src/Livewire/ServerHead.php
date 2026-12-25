@@ -172,6 +172,10 @@ class ServerHead extends Component
     #[Locked]
     public ?int $heldFrom = null;
 
+    /** When what the log was last told of was done to it. */
+    #[Locked]
+    public ?int $did = null;
+
     /** It was starting or stopping when last drawn, so the screen under it is told how that ended (render). */
     #[Locked]
     public bool $settling = false;
@@ -599,10 +603,16 @@ class ServerHead extends Component
         }
         if ($this->held) {
             $this->heldFrom ??= time();
-        } elseif ($this->heldFrom !== null && ($did = Power::did($this->server, $this->heldFrom)) !== null) {
-            // Known a moment after it was let go of, where this is drawn in between.
-            $this->heldFrom = null;
-            $this->dispatch('livery-says', words: $did, over: true);
+
+            return;
+        }
+        $since = $this->heldFrom ?? ($was === false ? $looked : null);
+        $did = $since === null ? null : Power::did($this->server, $since);
+        // Known a moment after it was let go of, where this is drawn in between. And what is done after a crash by itself may be over
+        // before this looks again.
+        if ($did !== null && ($this->heldFrom !== null || ($did['fell'] !== null && $did['at'] !== $this->did))) {
+            [$this->heldFrom, $this->did] = [null, $did['at']];
+            $this->dispatch('livery-says', words: $did['says'], over: true, fell: $did['fell']);
         }
     }
 

@@ -111,6 +111,8 @@ const TELLS = 1500;
 const LAST = 300;
 /** And how long at most it takes to start the server again, before that is taken to have failed. */
 const COMES = 20000;
+/** How long after it went down the panel may still have why it did the time before, in ms: that is another crash's, and has its own. */
+const PASSES_ON = 3000;
 
 /* A line -------------------------------------------------------------------------------------------------------------- */
 
@@ -1441,6 +1443,7 @@ window.LiveryConsole = ($wire, about) => {
     let held = false;
     /** It went down by itself, which isn't said yet: when, whether for its memory, by which command, whether in order, whether for its EULA, and whether QuackPlane kept it from starting. */
     let fell = null;
+    let fellAt = 0;
     let falling = 0;
     /** Whether a crash was said here before, or a stop for its EULA, and the states the last thing said tells of already. */
     let crashed = false;
@@ -1510,7 +1513,7 @@ window.LiveryConsole = ($wire, about) => {
             again: `The server ${what} at ${at}, and is started again`,
             stays: asked ? `The server ${what} at ${at}, and stays down` : `${crashed ? 'It' : 'The server'} crashed again at ${at}, so it stays down`,
         }[then] || `The server ${asked ? what : 'crashed'} at ${at}`;
-        fall = { line: log.own(words), whole: spent, not: recovered?.dataset.at };
+        fall = { line: log.own(words), whole: spent, not: recovered?.dataset.at, stays: then === 'stays' && !asked };
         crashed ||= !asked && !(ended && then === 'again');
     };
     const falls = (then, after) => {
@@ -1617,6 +1620,7 @@ window.LiveryConsole = ($wire, about) => {
             // someone in the game stopped it.
             const alone = followed && state === 'offline' && ['starting', 'running'].includes(known);
             if (alone) {
+                fellAt = Date.now();
                 fell = { at: hms(new Date()), asked: stopped, ended: known === 'running' && ends && !broke, eula: unaccepted, kept: held };
                 falls('', TELLS);
             } else if (fell) {
@@ -1727,7 +1731,7 @@ window.LiveryConsole = ($wire, about) => {
         const until = Date.now() + COMES;
         const say = () => {
             telling = 0;
-            if (fell || (!about.last && Date.now() < opened + THERE) || (said.includes('starting') && Date.now() < until)) telling = setTimeout(say, 250);
+            if (fell || (!about.last && Date.now() < opened + THERE) || (said.includes('starting') && Date.now() < until) || Date.now() < fellAt + PASSES_ON) telling = setTimeout(say, 250);
             else if (why().of === of) log.own(lineOf(cause), false, !watching);
         };
         say();
@@ -1774,7 +1778,9 @@ window.LiveryConsole = ($wire, about) => {
     const deaf = window.Livewire.on('setServerState', ({ state, uuid }) => uuid === about.uuid && connection?.send('set state', [state]));
     // What a press in the server's head did beside what was pressed, such as accepting Minecraft's EULA; or, once something that
     // held the server is over, what was done to it. That is known a moment after its start has begun, which it was done before.
-    const mute = window.Livewire.on('livery-says', ({ words, over = false }) => {
+    // Where it was done as the server crashed twice, that no longer stays down of it, and the line that says so ends in this.
+    const mute = window.Livewire.on('livery-says', ({ words, over = false, fell: instead = null }) => {
+        if (instead && fall?.stays) fall.line.textContent = fall.line.textContent.replace(/, so it stays down$/, `, and ${instead}`);
         const above = over && ['starting', 'running'].includes(known) ? starts?.previousElementSibling : null;
         if (!above || !log.put(words, starts.dataset.at, above)) log.own(words);
     });

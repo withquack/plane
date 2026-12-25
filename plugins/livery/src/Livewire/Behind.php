@@ -20,8 +20,9 @@ use QuackHost\Livery\Players;
  * stay on the version there is. What the first takes is said beside it, so neither asks anything more.
  *
  * It is the press to make, in orange, where nothing happens without it, and where the server is down, as that is when its
- * owner comes to start it, which this does too, so the head's Start gives it the orange (ServerHead). Where something else is
- * in the way of a start, what puts that right has it (Mending); and where that is this very press, nothing is said here.
+ * owner comes to start it, which this does too, so the head's Start gives it the orange (ServerHead). But not of one that the
+ * server didn't come up on, as the same press would most likely come to the same. Where something else is in the way of a
+ * start, what puts that right has it (Mending); and where that is this very press, nothing is said here.
  *
  * When a press has become something else since it was drawn, as others see this screen too, it is drawn anew instead. And
  * where a start puts a game's newest version on, whether it has is asked again until that is known.
@@ -134,7 +135,7 @@ class Behind extends Component
             'looks' => $status === ContainerStatus::Running && Newer::looks($this->server),
             'asks' => $newer?->act !== null && $status === ContainerStatus::Running,
             'busy' => $status->isStartingOrStopping(),
-            'main' => $down ? !Fix::stands($this->server) && !Login::refused($this->server) : (bool) $newer?->waits,
+            'main' => $down ? (bool) $newer?->starts($status) && !Fix::stands($this->server) && !Login::refused($this->server) : (bool) $newer?->leads(),
         ]);
     }
 }

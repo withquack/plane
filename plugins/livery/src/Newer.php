@@ -4,6 +4,7 @@ namespace QuackHost\Livery;
 
 use App\Enums\ContainerStatus;
 use App\Models\Server;
+use Illuminate\Contracts\Support\Htmlable;
 
 /**
  * A newer version of its game than a server has, for one reader, as told by what keeps servers on their game's newest
@@ -23,7 +24,7 @@ final class Newer
      * @param bool $sure whether players who have it are known to be kept out, or only may be
      * @param bool $stays whether the server's owner has it stay on the version it runs
      * @param string $says that it is out, and whom that keeps out
-     * @param string $then when it is put on by itself, or why it isn't, then what having it now takes, or who can do that
+     * @param string|Htmlable $then when it is put on by itself, or why it isn't, then what having it now takes, or who can do that
      * @param string $failed that the last try stopped, said before that
      * @param ?string $act the press that puts it on, where the reader may: a backup first, and the server running after
      * @param ?string $stay the press that has the server stay where it is, where its game can
@@ -34,11 +35,12 @@ final class Newer
         public readonly bool $sure,
         public readonly bool $stays,
         public readonly string $says = '',
-        public readonly string $then = '',
+        public readonly string|Htmlable $then = '',
         public readonly string $failed = '',
         public readonly ?string $act = null,
         public readonly ?string $stay = null,
         public readonly bool $waits = false,
+        public readonly bool $balks = false,
     ) {}
 
     public static function from(Keeper $by): void
@@ -78,7 +80,13 @@ final class Newer
     /** Whether its press starts a server that is down, in Start's place. */
     public function starts(ContainerStatus $status): bool
     {
-        return $this->act !== null && $status->isStartable();
+        return $this->act !== null && !$this->balks && $status->isStartable();
+    }
+
+    /** Whether it is what the server needs most while it runs. */
+    public function leads(): bool
+    {
+        return $this->waits && !$this->balks;
     }
 
     /** In few words, where a server's own name is beside them: "Minecraft 26.70 can't join", "Minecraft 26.70 is out". */

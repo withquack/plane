@@ -32,6 +32,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
 use Livewire\Component;
 use Livewire\Features\SupportTesting\Testable;
@@ -217,7 +218,7 @@ $says = fn (Testable $page) => $text($read($page->html())->body);
 $acts = fn (Testable $page) => $buttons($read($page->html())->body);
 $has = fn (Testable $page, string $what) => $read($page->html())->querySelector($what) !== null;
 /** What a page told the others on its screen, as it last answered, each with what it said. */
-$told = fn (Testable $page) => collect($page->effects['dispatches'] ?? [])->map(fn (array $one) => trim($one['name'] . ' ' . ($one['params']['words'] ?? '') . (($one['params']['over'] ?? false) ? ' (over)' : '')))->all();
+$told = fn (Testable $page) => collect($page->effects['dispatches'] ?? [])->map(fn (array $one) => trim($one['name'] . ' ' . ($one['params']['words'] ?? '') . (($one['params']['over'] ?? false) ? ' (over)' : '') . (isset($one['params']['fell']) ? " ({$one['params']['fell']})" : '')))->all();
 /** The head by itself, as it is on a screen or on the console, which it tells by the page's address. */
 $console = new class() extends ServerHead
 {
@@ -399,6 +400,15 @@ try {
     $results['the head\'s Start gives it the orange there, and nowhere else'] = $starts === ['Start, outlined', 'Start, orange', 'Start, orange'] ?: json_encode($starts);
     $keeper->owners = $newer(stays: true, act: null, stay: null);
     $results['nor where the server is to stay on what it runs'] = $start($head($owner, $server, onConsole: true)) === 'Start, orange';
+    // One that the server didn't come up on would most likely come to the same, up or down.
+    $keeper->owners = $newer(waits: true, balks: true, then: new HtmlString('Put its newest version in <a href="/there">mods/</a> first.'));
+    $page = $foot($owner, $server);
+    $down = [$acts($page), $start($head($owner, $server, onConsole: true))];
+    $results['one that it didn\'t come up on leaves the orange to Start'] = $down === [['Back up and update, outlined', 'Stay on 26.66, quiet'], 'Start, orange'] ?: json_encode($down);
+    $results['and what is to be done first may lead there'] = str_contains($page->html(), 'Put its newest version in <a href="/there">mods/</a> first.') ?: $page->html();
+    $wings['states'][$server->uuid] = 'running';
+    $results['nor is it orange while the server runs, though it waits'] = $acts($foot($owner, $server)) === ['Back up and update, outlined', 'Stay on 26.66, quiet'] ?: json_encode($acts($foot($owner, $server)));
+    $wings['states'][$server->uuid] = 'offline';
     $keeper->owners = $newer();
     $fixer->has = new Fix('one', 'It crashed.', 'Something is in its way.', 'Put it right');
     $both = [$acts($foot($owner, $server))[0], $start($head($owner, $server, onConsole: true))];
@@ -533,6 +543,13 @@ try {
     $server->update(['status' => null]);
     $done = [...$ended(time(), 'Updating to Minecraft 26.70'), 'Starting the server again, which puts Minecraft 26.70 on'];
     $results['or in words of its own, where a log has more to say of it than the head'] = $told($page->call('look')) === ['console-status', 'refresh-topbar', 'livery-says Starting the server again, which puts Minecraft 26.70 on (over)'] ?: json_encode($told($page));
+    // What is done by itself after a crash may be over before the head looks again, and the crash's own line ends in it then.
+    $page = $head($owner, $server, onConsole: true);
+    $page->call('look');
+    $done = [...$ended(time(), 'Putting Minecraft 26.66 back'), 'Minecraft 26.66, which it ran on before, is put back', 'never came up on Minecraft 26.70'];
+    $results['what put the version before back is said though nobody saw it hold the server, with how the crash ended'] = $told($page->call('look')) === ['livery-says Minecraft 26.66, which it ran on before, is put back (over) (never came up on Minecraft 26.70)'] ?: json_encode($told($page));
+    $results['and that once'] = $told($page->call('look')) === [] ?: json_encode($told($page));
+    $results['nor to whoever comes later'] = $told($head($owner, $server, onConsole: true)) === [];
     $page = $head($owner, $server);
     $server->update(['status' => ServerState::Installing]);
     $page->call('glance');

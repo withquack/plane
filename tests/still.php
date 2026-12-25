@@ -190,10 +190,11 @@ try {
     $results['where there is no such page, it isn\'t spoken of'] = !str_contains($all = $open($owner, "$at/console")->all, 'data-fault') && str_contains($all, 'data-still') && !str_contains($all, 'Service Status');
     config(['livery.status_url' => 'https://status.test']);
 
-    $island->update(['status' => ServerState::Suspended]);
+    // Quietly, as another plugin may tell a head that looks within the same second that the server is back.
+    $island->forceFill(['status' => ServerState::Suspended])->saveQuietly();
     $page = $open($owner, "$at/console");
     $results['a console whose log has nothing more to come says it in the head, as any other screen'] = $page->status === 200 && str_contains($page->head, "<span $thing") && !str_contains($page->all, 'data-still') ?: "$page->status $page->head";
-    $island->update(['status' => null]);
+    $island->forceFill(['status' => null])->saveQuietly();
 
     $lists = ['servers' => $open($owner, '/'), 'everyone\'s servers' => $open($admin, '/all'), 'API keys' => $open($owner, '/api-keys')];
     foreach ($lists as $name => $page) {
