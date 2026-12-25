@@ -351,6 +351,10 @@ class ServerFiles extends ListFiles
                 if (self::full($exception)) {
                     throw $exception;
                 }
+                // A plugin that looks after what is unzipped says why in words of its own.
+                if (is_string($why = $exception->response->json('why'))) {
+                    return ['trouble' => $why];
+                }
                 report($exception);
 
                 return ['trouble' => "$name couldn't be unzipped: it is damaged, or not an archive QuackPlane can open."];

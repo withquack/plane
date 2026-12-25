@@ -118,6 +118,10 @@ Http::fake(function (Asked $asked) use (&$heard, &$refuses, $file) {
     $path = (string) parse_url($asked->url(), PHP_URL_PATH);
     $heard[] = $asked->method() . ' ' . Str::after($path, '/api/servers/') . ' ' . $asked->body();
     throw_if($refuses === 'gone', new ConnectionException('cURL error 28: Operation timed out'));
+    // A plugin may look at an archive before it is unzipped: here it is an empty zip.
+    if ($path === '/download/file') {
+        return Http::response("PK\x05\x06" . str_repeat("\0", 18), 206, ['Content-Range' => 'bytes 0-21/22']);
+    }
     if ($refuses) {
         return Http::response(['error' => $refuses[1], 'request_id' => 'made-up'], $refuses[0], ['User-Agent' => 'Pelican Wings/v1.0.0 (id:made-up)']);
     }
