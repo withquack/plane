@@ -224,6 +224,9 @@ try {
         ['2026-12-23-1.log.gz is an archive of 4 KiB. Unzipped, 2026-12-23-1.log stands beside it.', true],
     ] ?: json_encode($said);
     $results['as what it unzipped to is said'] = ($said = [$unzips('world.zip', "PK\x05\x06" . str_repeat("\0", 18)), $unzips('2026-12-23-1.log.gz', gzencode('Honk'))]) === ['Unzipped world.zip into world/ at 00:00.', 'Unzipped 2026-12-23-1.log.gz as 2026-12-23-1.log at 00:00.'] ?: json_encode($said);
+    $there['/'][] = 'world/';
+    $results['nothing is unzipped over what has its name'] = ($said = Livewire::test(ServerFiles::class)->call('unzip', '/', 'world.zip')->effects['returns'][0]) === ['trouble' => 'world is here already, where this unzips to. Rename it first, and unzip again.'] ?: json_encode($said);
+    array_pop($there['/']);
     ServerFiles::$unzips = ['application/zip', 'application/gzip'];
     $said = $kinds();
     ksort($said);

@@ -335,7 +335,7 @@ class ServerFiles extends ListFiles
 
         return $this->attempt("$name wasn't unzipped", function () use ($path, $name, $into, $alone) {
             if ($this->has($path, $into)) {
-                return ['trouble' => "There is already a $into here, where this unzips to. Rename it first, and unzip again."];
+                return ['trouble' => "$into is here already, where this unzips to. Rename it first, and unzip again."];
             }
 
             // Wings unpacks an archive into the folder it is told to look for it from, so it is told of a new one.
@@ -729,7 +729,7 @@ class ServerFiles extends ListFiles
             $name === '.', $name === '..' => "$name already means a folder here: give it another name.",
             strlen($name) > 255 => 'A name is 255 characters at most.',
             (bool) preg_match('/[\x00-\x1f\x7f]/', $name) => 'A name is one line of text.',
-            $this->has($path, $name) => "There is already a $name here: give it another name.",
+            $this->has($path, $name) => "$name is here already: give this one another name.",
             default => '',
         };
     }
