@@ -5,6 +5,7 @@ namespace QuackHost\Livery;
 use App\Models\Allocation;
 use App\Models\Server;
 use App\Services\Servers\StartupCommandService;
+use Closure;
 use Illuminate\Support\Str;
 
 /**
@@ -13,6 +14,19 @@ use Illuminate\Support\Str;
  */
 final class Game
 {
+    /** @var ?Closure(Server): ?string */
+    private static ?Closure $runs = null;
+
+    /**
+     * What runs a server of a game that more than one can play, as its settings have it: a plugin that looks after those tells.
+     *
+     * @param Closure(Server): ?string $tell null for one of any other game
+     */
+    public static function softwareFrom(Closure $tell): void
+    {
+        self::$runs = $tell;
+    }
+
     public static function name(Server $server): string
     {
         return config("livery.games.{$server->egg->uuid}.name", $server->egg->name);
@@ -21,7 +35,7 @@ final class Game
     /** What runs it: "Paper", "Bedrock Dedicated Server", by the name its maker gives it where that isn't its egg's. */
     public static function software(Server $server): string
     {
-        return config("livery.games.{$server->egg->uuid}.software", $server->egg->name);
+        return (self::$runs === null ? null : (self::$runs)($server)) ?? config("livery.games.{$server->egg->uuid}.software", $server->egg->name);
     }
 
     /** Whether it runs a game we know, which keeps a world: an egg of one's own may keep anything. */
